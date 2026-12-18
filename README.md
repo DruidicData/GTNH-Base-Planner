@@ -56,7 +56,7 @@ bundled), `blocks.json` (the block catalogue) and `core.json` (the planner versi
 SHA-256, which the mod checks at start). They come from the planner repository's `tools/core-bundle`. To update:
 
 ```bash
-tools/update-core.sh core-v1.9.0
+tools/update-core.sh core-v1.14.1
 ```
 
 or, from a core built locally in a checkout of the planner:

@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.9.0 core (5a69a0453f68). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.14.1 core (7e8704bdb7d1). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -29,6 +29,404 @@ var PlannerCore = (() => {
     themes: () => themes2,
     version: () => version
   });
+
+  // ../../docs/js/oddrooms.js
+  var KEEP_CLEAR = null;
+  var PASSAGE = 9;
+  function oddRooms(g) {
+    KEEP_CLEAR = KEEP_CLEAR || /* @__PURE__ */ new Set([GROUND.ROAD, GROUND.LINE, GROUND.WALK, GROUND.PATH, GROUND.PLAZA, GROUND.MOAT]);
+    const changed = /* @__PURE__ */ new Set();
+    const { W: W2, L, type } = g;
+    const floor0 = Uint8Array.from(type, (t) => t === FLOOR ? 1 : 0), wall0 = Uint8Array.from(type, (t) => t === WALL ? 1 : 0);
+    for (let round = 0; round < 3; round++) {
+      let any = false;
+      for (const ax of ["x", "z"]) {
+        const fixed = /* @__PURE__ */ new Set();
+        for (let it = 0; it < 12; it++) {
+          const r = pass(g, ax, fixed, changed);
+          any = any || r.moved;
+          if (r.done) break;
+        }
+      }
+      if (!any || !evenRooms(g).length) break;
+    }
+    for (const id of evenRooms(g)) for (const ax of ["x", "z"]) for (const ids of trimAll(g, id, ax)) changed.add(ids);
+    if (g.mask) {
+      const near = (i, f) => {
+        const x = i % W2, z = i / W2 | 0;
+        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+          const X = x + dx, Z = z + dz;
+          if (X >= 0 && Z >= 0 && X < W2 && Z < L && f(X + Z * W2)) return true;
+        }
+        return false;
+      };
+      for (let i = 0; i < W2 * L; i++) {
+        if (type[i] !== FLOOR && type[i] !== VOID && (floor0[i] || near(i, (j) => floor0[j]))) {
+          type[i] = WALL;
+          g.sid[i] = -1;
+        }
+      }
+    }
+    for (const s of g.spaces) s.area = 0;
+    for (let i = 0; i < g.W * g.L; i++) if (g.type[i] === FLOOR) g.spaces[g.sid[i]].area++;
+    const walls = [];
+    for (let i = 0; i < W2 * L; i++) if (type[i] === WALL && !wall0[i]) walls.push(i);
+    return { changed, even: evenRooms(g), walls };
+  }
+  function trimAll(g, id, ax) {
+    const { W: W2, L, type, sid, spaces } = g;
+    const first = sid.findIndex((s, i) => s === id && type[i] === FLOOR);
+    if (first < 0) return [];
+    const x = first % W2, z = first / W2 | 0, imgs = /* @__PURE__ */ new Map([[id, false]]);
+    const sym = g.sym || [];
+    for (const mx of sym.includes("x") ? [0, 1] : [0]) for (const mz of sym.includes("z") ? [0, 1] : [0]) {
+      const i = (mx ? W2 - 1 - x : x) + (mz ? L - 1 - z : z) * W2;
+      if (type[i] !== FLOOR) return [];
+      const flip = !!(ax === "x" ? mx : mz);
+      if (imgs.has(sid[i]) && imgs.get(sid[i]) !== flip) return [];
+      imgs.set(sid[i], flip);
+    }
+    const keep = [type.slice(), sid.slice(), spaces.map((s) => s.area)];
+    for (const out of [1, -1]) {
+      if ([...imgs].every(([r, flip]) => trim(g, r, ax, flip ? -out : out))) return [...imgs.keys()];
+      type.set(keep[0]);
+      sid.set(keep[1]);
+      spaces.forEach((s, k) => {
+        s.area = keep[2][k];
+      });
+    }
+    return [];
+  }
+  function trim(g, id, ax, side2) {
+    const { W: W2, L, type, sid, spaces } = g;
+    const cells = [];
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < W2 * L; i++) if (type[i] === FLOOR && sid[i] === id) {
+      const u = ax === "x" ? i % W2 : i / W2 | 0;
+      cells.push(i);
+      lo = Math.min(lo, u);
+      hi = Math.max(hi, u);
+    }
+    if (!cells.length || (hi - lo) % 2 === 0) return false;
+    const step = ax === "x" ? 1 : W2;
+    const uOf = (i) => ax === "x" ? i % W2 : i / W2 | 0;
+    const inb = (i, k) => {
+      const x = i % W2 + (ax === "x" ? k : 0), z = (i / W2 | 0) + (ax === "z" ? k : 0);
+      return x >= 0 && z >= 0 && x < W2 && z < L;
+    };
+    for (const [edge, out] of [[hi, 1], [lo, -1]].filter(([, o]) => o === side2)) {
+      const row = cells.filter((i) => uOf(i) === edge);
+      const linked = new Set((g.links || []).flatMap((l) => l.a === id ? [l.b] : l.b === id ? [l.a] : []));
+      const before = doorRoom(g, id, linked);
+      const rest = new Set(cells.filter((i) => uOf(i) !== edge));
+      const seen = /* @__PURE__ */ new Set([rest.values().next().value]), todo = [...seen];
+      while (todo.length) {
+        const i = todo.pop(), x = i % W2;
+        for (const j of [x > 0 ? i - 1 : -1, x < W2 - 1 ? i + 1 : -1, i - W2, i + W2]) if (rest.has(j) && !seen.has(j)) {
+          seen.add(j);
+          todo.push(j);
+        }
+      }
+      if (seen.size !== rest.size) continue;
+      for (const i of row) type[i] = 0;
+      let x0 = W2, z0 = L, x1 = -1, z1 = -1;
+      for (const i of rest) {
+        const x = i % W2, z = i / W2 | 0;
+        x0 = Math.min(x0, x);
+        z0 = Math.min(z0, z);
+        x1 = Math.max(x1, x);
+        z1 = Math.max(z1, z);
+      }
+      for (const i of row) sid[i] = -1;
+      const after = doorRoom(g, id, linked);
+      if (!usable({ W: W2, L, type, sid }, { id, area: rest.size, box: { x0, z0, x1, z1 } }) || [...linked].some((t) => after.get(t) < Math.min(3, before.get(t)))) {
+        for (const i of row) {
+          type[i] = FLOOR;
+          sid[i] = id;
+        }
+        continue;
+      }
+      for (const i of row) {
+        sid[i] = -1;
+        const x = i % W2, z = i / W2 | 0;
+        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+          const X = x + dx, Z = z + dz, j = X + Z * W2;
+          if (X >= 0 && Z >= 0 && X < W2 && Z < L && type[j] !== FLOOR && type[j] !== VOID) type[j] = WALL;
+        }
+      }
+      spaces[id].area = rest.size;
+      return true;
+    }
+    return false;
+  }
+  function doorRoom({ W: W2, L, type, sid }, id, ids) {
+    const out = new Map([...ids].map((t) => [t, 0]));
+    if (!ids.size) return out;
+    const fl = (x, z) => x >= 0 && z >= 0 && x < W2 && z < L && type[x + z * W2] === FLOOR ? sid[x + z * W2] : -1;
+    const runs2 = /* @__PURE__ */ new Map();
+    for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
+      if (type[x + z * W2] === FLOOR) continue;
+      for (const [dx, dz] of [[1, 0], [0, 1]]) {
+        const a = fl(x - dx, z - dz), b = fl(x + dx, z + dz);
+        const t = a === id ? b : b === id ? a : -1;
+        if (!ids.has(t)) continue;
+        const key = `${t},${dx},${dx ? x : z}`;
+        runs2.set(key, (runs2.get(key) || 0) + 1);
+        out.set(t, Math.max(out.get(t), runs2.get(key)));
+      }
+    }
+    return out;
+  }
+  function evenRooms({ W: W2, L, type, sid, spaces }) {
+    const box = /* @__PURE__ */ new Map();
+    for (let i = 0; i < W2 * L; i++) {
+      if (type[i] !== FLOOR || spaces[sid[i]].kind === "corridor") continue;
+      const x = i % W2, z = i / W2 | 0, b = box.get(sid[i]);
+      if (!b) box.set(sid[i], { x0: x, z0: z, x1: x, z1: z });
+      else {
+        b.x0 = Math.min(b.x0, x);
+        b.z0 = Math.min(b.z0, z);
+        b.x1 = Math.max(b.x1, x);
+        b.z1 = Math.max(b.z1, z);
+      }
+    }
+    return [...box].filter(([, b]) => (b.x1 - b.x0) % 2 || (b.z1 - b.z0) % 2).map(([id]) => id);
+  }
+  function pass(g, ax, fixed, changed) {
+    const { W: W2, L, type, sid, spaces, mask, sym, ground } = g;
+    const U = ax === "x" ? W2 : L, V = ax === "x" ? L : W2;
+    const I2 = (u, v) => ax === "x" ? u + v * W2 : v + u * W2;
+    const inb = (u, v) => u >= 0 && v >= 0 && u < U && v < V;
+    const fl = (u, v) => inb(u, v) && type[I2(u, v)] === FLOOR ? sid[I2(u, v)] : -1;
+    const room = (s) => spaces[s].kind !== "corridor";
+    const segs = [], segAt = [new Int32Array(U * V).fill(-1), new Int32Array(U * V).fill(-1)];
+    for (const side2 of [0, 1]) {
+      const d = side2 ? 1 : -1;
+      for (let u = 0; u < U; u++) for (let v = 0; v < V; v++) {
+        const s = fl(u, v);
+        if (s < 0 || fl(u + d, v) === s) continue;
+        const prev = v > 0 ? segAt[side2][u + (v - 1) * U] : -1;
+        if (prev >= 0 && segs[prev].s === s) {
+          segs[prev].v1 = v;
+          segAt[side2][u + v * U] = prev;
+          continue;
+        }
+        segAt[side2][u + v * U] = segs.length;
+        segs.push({ s, side: side2, u, v0: v, v1: v });
+      }
+    }
+    const seg = (side2, u, v) => inb(u, v) ? segAt[side2][u + v * U] : -1;
+    const par = segs.map((_, i) => i), sg = segs.map(() => 1), hold = [];
+    const find = (i) => {
+      if (par[i] === i) return i;
+      const p2 = par[i], r = find(p2);
+      sg[i] *= sg[p2];
+      par[i] = r;
+      return r;
+    };
+    const unite = (a, b, k) => {
+      const ra = find(a), rb = find(b), sa = sg[a], sb = sg[b];
+      if (ra === rb) {
+        if (sa !== k * sb) hold.push(a);
+        return;
+      }
+      par[ra] = rb;
+      sg[ra] = sa * k * sb;
+    };
+    for (let i = 0; i < segs.length; i++) {
+      const sgm = segs[i], d = sgm.side ? 1 : -1;
+      for (let v = sgm.v0; v <= sgm.v1; v++) {
+        const u1 = sgm.u + d;
+        if (!inb(u1, v)) {
+          hold.push(i);
+          continue;
+        }
+        const t1 = type[I2(u1, v)];
+        if (t1 === FLOOR || t1 === VOID) {
+          hold.push(i);
+          continue;
+        }
+        const other = fl(sgm.u + 2 * d, v);
+        if (other >= 0) unite(i, seg(1 - sgm.side, sgm.u + 2 * d, v), 1);
+      }
+      if (fixed.size) {
+        for (let v = sgm.v0; v <= sgm.v1; v++) if (fixed.has(`${sgm.side}|${sgm.u}|${v}`)) {
+          hold.push(i);
+          break;
+        }
+      }
+    }
+    for (let i = 0; i < segs.length; i++) {
+      const sgm = segs[i];
+      if (sgm.side !== 1 || room(sgm.s)) continue;
+      for (let v = sgm.v0; v <= sgm.v1; v++) {
+        let uL = sgm.u;
+        while (fl(uL - 1, v) === sgm.s) uL--;
+        let a = v, b = v;
+        while (fl(sgm.u, a - 1) === sgm.s) a--;
+        while (fl(sgm.u, b + 1) === sgm.s) b++;
+        if (sgm.u - uL + 1 <= Math.min(PASSAGE, b - a + 1)) {
+          const p2 = seg(0, uL, v);
+          if (p2 >= 0) unite(i, p2, 1);
+        }
+      }
+    }
+    const ext = /* @__PURE__ */ new Map();
+    for (let i = 0; i < segs.length; i++) {
+      const sgm = segs[i];
+      if (!room(sgm.s)) continue;
+      let e = ext.get(sgm.s);
+      if (!e) ext.set(sgm.s, e = { lo: [], hi: [], umin: Infinity, umax: -Infinity });
+      if (sgm.side === 0) {
+        if (sgm.u < e.umin) {
+          e.umin = sgm.u;
+          e.lo = [i];
+        } else if (sgm.u === e.umin) e.lo.push(i);
+      } else if (sgm.u > e.umax) {
+        e.umax = sgm.u;
+        e.hi = [i];
+      } else if (sgm.u === e.umax) e.hi.push(i);
+    }
+    for (const e of ext.values()) {
+      for (const i of e.lo.slice(1)) unite(i, e.lo[0], 1);
+      for (const i of e.hi.slice(1)) unite(i, e.hi[0], 1);
+    }
+    const oth = ax === "x" ? "z" : "x";
+    if (sym) for (let i = 0; i < segs.length; i++) {
+      const sgm = segs[i];
+      if (sym.includes(ax)) {
+        const m = seg(1 - sgm.side, U - 1 - sgm.u, sgm.v0);
+        if (m >= 0) unite(i, m, -1);
+        else hold.push(i);
+      }
+      if (sym.includes(oth)) {
+        const m = seg(sgm.side, sgm.u, V - 1 - sgm.v0);
+        if (m >= 0) unite(i, m, 1);
+        else hold.push(i);
+      }
+    }
+    const held = new Set(hold.map(find));
+    const adj = /* @__PURE__ */ new Map(), eqs = [];
+    for (const [s, e] of ext) {
+      const need = (e.umax - e.umin) % 2 ? 1 : 0, a = find(e.hi[0]), b = find(e.lo[0]);
+      eqs.push({ s, a, b, need });
+      if (a === b) continue;
+      for (const [p2, q] of [[a, b], [b, a]]) {
+        if (!adj.has(p2)) adj.set(p2, []);
+        adj.get(p2).push([q, need]);
+      }
+    }
+    if (!eqs.some((q) => q.need)) return { moved: false, done: true };
+    const p = /* @__PURE__ */ new Map();
+    const colour = (start, val) => {
+      const comp = [start];
+      p.set(start, val);
+      for (let k = 0; k < comp.length; k++) for (const [q, need] of adj.get(comp[k]) || []) if (!p.has(q)) {
+        p.set(q, p.get(comp[k]) ^ need);
+        comp.push(q);
+      }
+      return comp;
+    };
+    for (const r of held) if (adj.has(r) && !p.has(r)) colour(r, 0);
+    for (const r of adj.keys()) if (!p.has(r)) {
+      const comp = colour(r, 0);
+      if (comp.filter((q) => p.get(q)).length * 2 > comp.length) for (const q of comp) p.set(q, p.get(q) ^ 1);
+    }
+    const members = /* @__PURE__ */ new Map();
+    for (let i = 0; i < segs.length; i++) {
+      const r = find(i);
+      if (!members.has(r)) members.set(r, []);
+      members.get(r).push(i);
+    }
+    let moved = false, blocked = false;
+    for (const [r, val] of p) {
+      if (!val || held.has(r)) continue;
+      const grow = members.get(r).reduce((n, i) => n + sg[i] * (segs[i].side ? 1 : -1) * (segs[i].v1 - segs[i].v0 + 1), 0);
+      const ok = (grow < 0 ? [-1, 1] : [1, -1]).some((d) => tryMove(members.get(r), d));
+      if (ok) {
+        moved = true;
+        continue;
+      }
+      blocked = true;
+      for (const i of members.get(r)) for (let v = segs[i].v0; v <= segs[i].v1; v++) fixed.add(`${segs[i].side}|${segs[i].u}|${v}`);
+    }
+    return { moved, done: !moved && !blocked };
+    function tryMove(list, d) {
+      const add = [], del = [];
+      for (const i of list) {
+        const sgm = segs[i], di = sg[i] * d, out = sgm.side ? 1 : -1;
+        for (let v = sgm.v0; v <= sgm.v1; v++) {
+          if (di === out) add.push([sgm.u + out, v, sgm.s]);
+          else del.push([sgm.u, v, sgm.s]);
+        }
+      }
+      const old = /* @__PURE__ */ new Map();
+      const set = (i, t, s) => {
+        if (!old.has(i)) old.set(i, [type[i], sid[i]]);
+        type[i] = t;
+        sid[i] = s;
+      };
+      const undo = () => {
+        for (const [i, [t, s]] of old) {
+          type[i] = t;
+          sid[i] = s;
+        }
+        return false;
+      };
+      const usableBefore = /* @__PURE__ */ new Map();
+      for (const [u, v, s] of [...del, ...add]) if (room(s) && !usableBefore.has(s)) usableBefore.set(s, isUsable(s));
+      const runOf = (u, v, s) => {
+        let n = 0;
+        for (const k of [1, -1]) {
+          let m = 0;
+          for (let w = u + k; fl(w, v) === s; w += k) m++;
+          n = Math.max(n, m);
+        }
+        return n;
+      };
+      const before = del.map(([u, v, s]) => runOf(u, v, s) + 1);
+      for (const [u, v] of del) set(I2(u, v), 0, -1);
+      for (const [u, v, s] of add) {
+        const i = I2(u, v);
+        if (u < 1 || v < 1 || u > U - 2 || v > V - 2 || type[i] === FLOOR || type[i] === VOID || mask && !mask[i]) return undo();
+        if (ground) for (let dv = -1; dv <= 1; dv++) for (let du = -1; du <= 1; du++) {
+          const j = I2(u + du, v + dv);
+          if (inb(u + du, v + dv) && type[j] !== FLOOR && KEEP_CLEAR.has(ground[j]) && !nearFloor(u + du, v + dv)) return undo();
+        }
+        set(i, FLOOR, s);
+      }
+      for (let k = 0; k < del.length; k++) {
+        const [u, v, s] = del[k], n = runOf(u, v, s);
+        if (n < 3 && n < before[k] && before[k] >= 3) return undo();
+      }
+      for (const [u, v, s] of add) for (let dv = -1; dv <= 1; dv++) for (let du = -1; du <= 1; du++) {
+        const o = fl(u + du, v + dv);
+        if (o >= 0 && o !== s) return undo();
+      }
+      for (const [s, was] of usableBefore) if (was && !isUsable(s)) return undo();
+      for (const [, , s] of [...add, ...del]) changed.add(s);
+      return true;
+    }
+    function nearFloor(u, v) {
+      for (let dv = -1; dv <= 1; dv++) for (let du = -1; du <= 1; du++) {
+        const j = I2(u + du, v + dv);
+        if (inb(u + du, v + dv) && (du || dv) && type[j] === FLOOR) return true;
+      }
+      return false;
+    }
+    function isUsable(s) {
+      let x0 = W2, z0 = L, x1 = -1, z1 = -1, area = 0;
+      for (let i = 0; i < W2 * L; i++) if (type[i] === FLOOR && sid[i] === s) {
+        const x = i % W2, z = i / W2 | 0;
+        x0 = Math.min(x0, x);
+        z0 = Math.min(z0, z);
+        x1 = Math.max(x1, x);
+        z1 = Math.max(z1, z);
+        area++;
+      }
+      return area > 0 && usable({ W: W2, L, type, sid }, { id: s, area, box: { x0, z0, x1, z1 } });
+    }
+  }
 
   // ../../docs/js/layout.js
   var OUT = 0;
@@ -1266,11 +1664,16 @@ var PlannerCore = (() => {
     castle: { label: "Castle (curtain wall, towers and a gatehouse round a bailey)", gen: genCastle, district: true, castle: true }
   };
   function generate(cfg, mask = null, atrium = null) {
-    const W2 = clamp(cfg.width | 0, 24, 300), L = clamp(cfg.length | 0, 24, 300);
+    let W2 = clamp(cfg.width | 0, 24, 300), L = clamp(cfg.length | 0, 24, 300);
+    if (cfg.oddRooms) {
+      W2 = oddSize(W2);
+      L = oddSize(L);
+    }
     const o = { corridor: clamp(cfg.corridor | 0, 2, 9), door: clamp(cfg.door | 0, 1, 9), hall: clamp(cfg.hall | 0 || 6, 1, 40), noHalls: !!cfg.noHalls, roomShape: cfg.roomShape || "rect", seed: cfg.seed | 0, entrances: cfg.entrances || ["N", "S", "E", "W"], center: cfg.center || "hub", sym: false, hang: cfg.hang | 0 };
     const up = (cfg.floors | 0) > 1 ? Math.max(3, cfg.storeyH | 0 || 6) + 1 + (cfg.service ? clamp(cfg.serviceH | 0 || 2, 1, 4) : 0) : 0;
     const down = cfg.basement ? Math.max(2, cfg.basementH | 0) + 1 : 0;
     o.run = Math.max(up, down) ? Math.max(up, down) + 4 : 0;
+    o.odd = !!cfg.oddRooms;
     o.deep = 0;
     const rand = rng(cfg.seed || 1);
     const style = STYLES[cfg.style] || STYLES.cross;
@@ -1283,6 +1686,7 @@ var PlannerCore = (() => {
     const plan = style.gen(W2, L, clamp(cfg.rooms | 0, 1, 40), o, rand);
     return rasterize(plan, o, mask, atrium);
   }
+  var oddSize = (n) => n % 2 ? n : n < 300 ? n + 1 : n - 1;
   function symAxes(cfg, W2 = cfg.width | 0, L = cfg.length | 0, style = STYLES[cfg.style] || STYLES.cross) {
     if (cfg.symmetric) return ["x", "z"];
     if (!cfg.mirror) return null;
@@ -1403,9 +1807,9 @@ var PlannerCore = (() => {
       const g = generate({ ...cfg, width: W2, length: L, seed }, mask, atrium);
       const rooms = g.spaces.filter((s) => s.area > 0 && s.kind !== "corridor").length;
       g.seedUsed = seed;
-      const score = g.unreachable.length * 1e3 - rooms;
+      const score = g.unreachable.length * 1e3 + (g.oddLeft || 0) * 50 - rooms;
       if (!best || score < best.score) best = { g, score };
-      if (!g.unreachable.length && rooms > 0) break;
+      if (!g.unreachable.length && rooms > 0 && !g.oddLeft) break;
     }
     return best.g;
   }
@@ -1464,6 +1868,28 @@ var PlannerCore = (() => {
       mergeSmall();
     }
     if (o.sym) symmetrize();
+    let oddLeft = 0, oddMoved = false, oddWalls = null;
+    if (o.odd) {
+      const r = oddRooms({ W: W2, L, type, sid, spaces: plan.spaces, mask, sym: o.sym, ground: plan.ground, links: plan.links });
+      oddLeft = r.even.length;
+      oddMoved = r.changed.size > 0;
+      if (r.walls.length) {
+        oddWalls = new Uint8Array(N);
+        for (const i of r.walls) oddWalls[i] = 1;
+      }
+      for (const id of r.changed) {
+        const s = plan.spaces[id];
+        let x0 = W2, z0 = L, x1 = -1, z1 = -1;
+        for (let i = 0; i < N; i++) if (type[i] === FLOOR && sid[i] === id) {
+          const x = i % W2, z = i / W2 | 0;
+          x0 = Math.min(x0, x);
+          z0 = Math.min(z0, z);
+          x1 = Math.max(x1, x);
+          z1 = Math.max(z1, z);
+        }
+        if (x1 >= 0 && (x1 - x0 + 1) * (z1 - z0 + 1) === s.area) s.rects = [{ x0, z0, x1, z1 }];
+      }
+    }
     for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
       const i = at(x, z);
       if (type[i] === FLOOR || type[i] === VOID) continue;
@@ -1683,7 +2109,7 @@ var PlannerCore = (() => {
     const unreachable = plan.spaces.filter((s) => !reach.has(s.id) && !outside.has(s.id) && s.area > 0).map((s) => s.name);
     for (const s of plan.spaces) {
       let x0 = W2, z0 = L, x1 = -1, z1 = -1;
-      if (mask || o.sym) {
+      if (mask || o.sym || oddMoved) {
         for (let i = 0; i < N; i++) if (sid[i] === s.id && type[i] === FLOOR) {
           const x = i % W2, z = i / W2 | 0;
           x0 = Math.min(x0, x);
@@ -1719,6 +2145,7 @@ var PlannerCore = (() => {
       noHalls: !!plan.noHalls,
       district: !!plan.district,
       ground,
+      ...o.odd ? { oddLeft } : {},
       ...plan.moat ? { moat: plan.moat, bridge: plan.bridge || null } : {},
       ...plan.castleFell ? { castleFell: plan.castleFell } : {}
     };
@@ -1729,7 +2156,7 @@ var PlannerCore = (() => {
         const own = s.shape === "round" || s.shape === "octagon";
         if (!own && o.roomShape === "rect") continue;
         if (!own && o.roomShape === "hub" && s.kind !== "hub") continue;
-        if (!own && o.roomShape === "mixed" && !roundPick(o.seed, plan.spaces[s.twinOf ?? s.id])) continue;
+        if (!own && (o.roomShape === "mixed" || o.roomShape === "octmixed") && !roundPick(o.seed, plan.spaces[s.twinOf ?? s.id])) continue;
         let x0 = W2, z0 = L, x1 = -1, z1 = -1;
         for (let i = 0; i < N; i++) if (type[i] === FLOOR && sid[i] === s.id) {
           const x = i % W2, z = i / W2 | 0;
@@ -1743,7 +2170,7 @@ var PlannerCore = (() => {
         const r = Math.min(w, l) / 2;
         const ln = w >= l ? { ax: x0 + r, az: z0 + r, bx: x1 + 1 - r, bz: z0 + r } : { ax: x0 + r, az: z0 + r, bx: x0 + r, bz: z1 + 1 - r };
         const keep = new Uint8Array(N);
-        const oct = s.shape === "octagon", c = Math.round(Math.min(w, l) * 0.29);
+        const oct = s.shape === "octagon" || !own && (o.roomShape === "octagon" || o.roomShape === "octmixed"), c = Math.round(Math.min(w, l) * 0.29);
         for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++)
           if (oct ? Math.min(x - x0, x1 - x) + Math.min(z - z0, z1 - z) >= c : segDist(x + 0.5, z + 0.5, ln) <= r + 0.2) keep[at(x, z)] = 1;
         for (const dr of doorsOf(s.id)) for (const [x, z] of dr.cells) {
@@ -1769,6 +2196,7 @@ var PlannerCore = (() => {
         }
         s.area = area;
         if (!oct) s.round = { ...ln, r };
+        else s.octCut = c;
       }
       for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
         const i = at(x, z);
@@ -1778,11 +2206,11 @@ var PlannerCore = (() => {
           near = true;
           break;
         }
-        type[i] = near ? WALL : OUT;
+        type[i] = near || oddWalls?.[i] ? WALL : OUT;
       }
     }
     function grow(may = (s) => plan.spaces[s].kind !== "corridor", free = (i) => mask[i]) {
-      for (let pass = 0; pass < 80; pass++) {
+      for (let pass2 = 0; pass2 < 80; pass2++) {
         const cand = [];
         for (let z = 1; z < L - 1; z++) for (let x = 1; x < W2 - 1; x++) {
           const i = at(x, z);
@@ -2540,28 +2968,112 @@ var PlannerCore = (() => {
     return { lays: st.lays, noWell: well === false, rise: st.rise, atriumCut };
   }
   function detailMargin(S, { lays, rise }) {
-    if (STYLES[S.style]?.castle || !(S.machicolations || S.bartizans || S.talus)) return { lays, rise };
-    const need = S.bartizans ? 2 : 1;
+    const district2 = !!STYLES[S.style]?.district, grand = !!S.grandEntrance && !district2, wall = !!S.perimeterWall;
+    if (STYLES[S.style]?.castle || !(S.machicolations || S.bartizans || S.talus || grand || wall)) return { lays, rise };
+    const need = wall ? district2 ? 2 : 10 : grand ? 4 : S.bartizans ? 2 : 1;
     let m = need;
     for (const l of new Set(lays)) for (let i = 0; i < l.W * l.L; i++) if (l.type[i] !== OUT) {
       const x = i % l.W, z = i / l.W | 0;
       m = Math.min(m, x, z, l.W - 1 - x, l.L - 1 - z);
     }
-    const d = need - m;
-    if (d <= 0) return { lays, rise };
-    const padded = /* @__PURE__ */ new Map();
-    const out = lays.map((l) => {
-      if (!padded.has(l)) padded.set(l, { ...padLay(l, d), floor: l.floor });
-      return padded.get(l);
-    });
-    Object.assign(out, Object.fromEntries(Object.entries(lays).filter(([k]) => !/^\d+$/.test(k))));
-    let pr = rise;
-    if (rise) {
-      const W0 = lays[0].W, W2 = W0 + 2 * d;
-      pr = new Uint8Array(W2 * (lays[0].L + 2 * d));
-      for (let i = 0; i < rise.length; i++) pr[i % W0 + d + ((i / W0 | 0) + d) * W2] = rise[i];
+    const d = Math.max(0, need - m);
+    let out = lays, pr = rise;
+    if (d > 0) {
+      const padded = /* @__PURE__ */ new Map();
+      out = lays.map((l) => {
+        if (!padded.has(l)) padded.set(l, { ...padLay(l, d), floor: l.floor });
+        return padded.get(l);
+      });
+      Object.assign(out, Object.fromEntries(Object.entries(lays).filter(([k]) => !/^\d+$/.test(k))));
+      if (rise) {
+        const W0 = lays[0].W, W2 = W0 + 2 * d;
+        pr = new Uint8Array(W2 * (lays[0].L + 2 * d));
+        for (let i = 0; i < rise.length; i++) pr[i % W0 + d + ((i / W0 | 0) + d) * W2] = rise[i];
+      }
+    }
+    if (wall) {
+      const g0 = out[0], w0 = { ...g0, ...perimeter(S, g0, lays[0], d, district2) };
+      const keep = Object.fromEntries(Object.entries(out).filter(([k]) => !/^\d+$/.test(k)));
+      out = Object.assign(out.map((l) => l === g0 ? w0 : l), keep);
     }
     return { lays: out, rise: pr };
+  }
+  function perimeter(S, g, g0, d, district2) {
+    const { W: W2, L } = g, N = W2 * L, ground = new Uint8Array(N);
+    const ring = (i) => {
+      const x = i % W2, z = i / W2 | 0;
+      return !x || !z || x === W2 - 1 || z === L - 1;
+    };
+    if (district2) {
+      for (let i = 0; i < N; i++) {
+        const x = i % W2, z = i / W2 | 0, ox = Math.min(g0.W - 1, Math.max(0, x - d)), oz = Math.min(g0.L - 1, Math.max(0, z - d));
+        ground[i] = g0.ground ? g0.ground[ox + oz * g0.W] : 0;
+        if (g.type[i] === OUT && !ground[i]) ground[i] = GROUND.WALK;
+        if (g.type[i] !== OUT && (x - d !== ox || z - d !== oz)) ground[i] = 0;
+      }
+    } else for (let i = 0; i < N; i++) if (g.type[i] === OUT) ground[i] = GROUND.YARD;
+    const SIDES = { S: [W2, (t) => t + (L - 1) * W2, 0, -1], N: [W2, (t) => t, 0, 1], E: [L, (t) => W2 - 1 + t * W2, -1, 0], W: [L, (t) => t * W2, 1, 0] };
+    const gate = /* @__PURE__ */ new Set();
+    let side2 = null, bent = false;
+    if (district2) {
+      const find = (kinds) => {
+        const on = (i) => kinds.includes(ground[i]);
+        for (const sd of ["S", "N", "E", "W"]) {
+          const [n, cell] = SIDES[sd];
+          let best2 = null;
+          for (let t = 2; t < n - 2; t++) {
+            if (!on(cell(t)) || on(cell(t - 1))) continue;
+            let e = t;
+            while (e + 1 < n - 2 && on(cell(e + 1))) e++;
+            const score = Math.abs((t + e) / 2 - (n - 1) / 2);
+            if (!best2 || score < best2.score) best2 = { sd, t, e, score };
+          }
+          if (best2) return best2;
+        }
+        return null;
+      };
+      const mid = W2 - 1 >> 1;
+      const best = find([GROUND.ROAD, GROUND.LINE]) || find([GROUND.PATH, GROUND.WALK, GROUND.PLAZA]) || { sd: "S", t: mid - 2, e: mid + 2 };
+      {
+        const [n, cell] = SIDES[best.sd];
+        let a = best.t, b = best.e;
+        for (let k = 0; k < 3 && a > 1 && ground[cell(a - 1)] === GROUND.WALK; k++) a--;
+        for (let k = 0; k < 3 && b < n - 2 && ground[cell(b + 1)] === GROUND.WALK; k++) b++;
+        for (let t = a; t <= b; t++) gate.add(cell(t));
+        side2 = best.sd;
+      }
+    } else {
+      const e = ["S", "N", "E", "W"].map((sd) => (g.entrances || []).find((en) => en.side === sd)).find(Boolean);
+      if (e) {
+        side2 = e.side;
+        const [n, cell, dx, dz] = SIDES[side2], along = ([x, z]) => side2 === "N" || side2 === "S" ? x : z;
+        const ts = e.cells.map(along), t0 = Math.min(...ts), t1 = Math.max(...ts), w = t1 - t0 + 1;
+        let g0t = t0 - 1, g1t = t1 + 1;
+        if (S.bentApproach) for (const dir of [1, -1]) {
+          const sh = dir * (w + 8);
+          if (g0t + sh >= 4 && g1t + sh <= n - 5) {
+            g0t += sh;
+            g1t += sh;
+            bent = true;
+            break;
+          }
+        }
+        for (let t = g0t; t <= g1t; t++) gate.add(cell(t));
+        const walk = (t, k) => {
+          const i = cell(t) + k * (dx + dz * W2);
+          if (ground[i] === GROUND.YARD) ground[i] = GROUND.WALK;
+        };
+        if (bent) {
+          for (let t = Math.min(g0t + 1, t0); t <= Math.max(g1t - 1, t1); t++) for (let k = 0; k <= w; k++) walk(t, k);
+        }
+        for (let t = bent ? t0 : g0t + 1; t <= (bent ? t1 : g1t - 1); t++) for (let k = 0; ; k++) {
+          const i = cell(t) + k * (dx + dz * W2);
+          if (k && g.type[i] !== OUT) break;
+          walk(t, k);
+        }
+      }
+    }
+    return { ground, wall: { gate: [...gate], side: side2, bent } };
   }
   function massFloor(S, fp, k, below, opt, rise, pad, bump, ground) {
     const { W: W2, L } = ground;
@@ -2854,6 +3366,7 @@ var PlannerCore = (() => {
         const ca = padCell(ax.n, ax.u, p, bx), cb = padCell(ax.m, ax.v, p, bz);
         if (!ca.kind || !cb.kind) return "floor";
         if (opts.r && Math.hypot(ca.far + 1, cb.far + 1) > opts.r - WALK) return "floor";
+        if (opts.cut && ax.A - ca.far - EDGE + (ax.B - cb.far - EDGE) < opts.cut + 1) return "floor";
         return ca.kind === "pad" && cb.kind === "pad" ? "aisle" : "accent";
       }
       default:
@@ -3117,6 +3630,7 @@ var PlannerCore = (() => {
     dirt: { id: "minecraft:dirt", meta: 0, label: "Dirt", color: "8e6945", flags: 0, light: 0, tile: -1 },
     grass: { id: "minecraft:grass", meta: 0, label: "Grass", color: "6c9a3f", flags: 0, light: 0, tile: -1 }
   };
+  var WATER = { id: "minecraft:water", meta: 0, label: "Water", color: "3f76e4", flags: 1 | 4, light: 0, tile: -1 };
   function wallBarCells(W2, L, S, TT) {
     const bars = new Uint8Array(W2 * L);
     const wl = (t) => t === WALL || t === DOOR;
@@ -3208,7 +3722,8 @@ var PlannerCore = (() => {
     const lowH = Math.max(3, cfg.storeyH | 0 || 6);
     const BF = cfg.basement ? Math.max(2, cfg.basementH | 0) + 1 : 0;
     const MD = lay.moat && STYLES[cfg.style]?.castle ? 3 : 0;
-    const F2 = Math.max(BF, MD);
+    const WD = cfg.water && (lay.ground || (lay.courts || []).length) ? 2 : 0;
+    const F2 = Math.max(BF, MD, WD);
     const G2 = cfg.service && N > 1 && !STYLES[cfg.style]?.castle ? Math.max(2, Math.min(6, cfg.serviceH | 0 || 2)) + 1 : 0;
     const rise = lowH + 1 + G2;
     const storeys = [];
@@ -3216,6 +3731,8 @@ var PlannerCore = (() => {
     const domes = cfg.roundRoof === "dome", spires = cfg.roundRoof === "spire";
     const domeRise = (sp) => Math.min(20, Math.round(sp.round.r + 0.5));
     const castleStyle = !!STYLES[cfg.style]?.castle;
+    const roofSlopes = [];
+    const crest = new Uint8Array(W2 * L);
     const pointed = (sp) => castleStyle && cfg.towerRoof === "spire" && !!sp.tower && sp.area > 0;
     const flatTop = (sp) => castleStyle && cfg.towerRoof === "battlements" && !!sp.tower;
     const rad = (sp) => sp.round ? sp.round.r : Math.min(sp.box.x1 - sp.box.x0 + 1, sp.box.z1 - sp.box.z0 + 1) / 2;
@@ -3260,7 +3777,7 @@ var PlannerCore = (() => {
       const k = `${r.id}|${r.meta | 0}|${glow ? 1 : 0}|${shape ?? ""}|${sh ? sh.side : ""}|${sh ? sh.turn : ""}|${sh && sh.cut || ""}`;
       if (!palKey.has(k)) {
         palKey.set(k, pal.length);
-        const p = { id: r.id, meta: r.meta | 0, glow, label: !glow && r.glow && r.label ? r.label.replace(/^Glowing /, "") : r.label, color: r.color, light: r.light | 0, flags: r.flags | 0, tile: r.tile ?? -1, tier: r.tier ?? 0 };
+        const p = { id: r.id, meta: r.meta | 0, glow, label: !glow && r.glow && r.label ? r.label.replace(/^Glowing /, "") : r.label, color: r.color, light: r.light | 0, flags: r.flags | 0, tile: r.tile ?? -1, top: r.top ?? -1, tier: r.tier ?? 0 };
         if (shape != null) {
           Object.assign(p, {
             shape,
@@ -3307,7 +3824,8 @@ var PlannerCore = (() => {
       const P = { lay: l, spaces: l.spaces, type: l.type, sid: l.sid };
       P.T = (x, z) => inb(x, z) ? l.type[at(x, z)] : OUT;
       P.SID = (x, z) => inb(x, z) ? l.sid[at(x, z)] : -1;
-      P.owner = (list) => list.slice().sort((a, b) => prio[l.spaces[b].kind] - prio[l.spaces[a].kind] || a - b)[0];
+      const mir = !!(cfg.symmetric || cfg.mirror);
+      P.owner = (list) => list.slice().sort((a, b) => prio[l.spaces[b].kind] - prio[l.spaces[a].kind] || mir && (l.spaces[b].area | 0) - (l.spaces[a].area | 0) || a - b)[0];
       P.entrance = new Uint8Array(W2 * L);
       for (const e of l.entrances) for (const [x, z] of e.cells) P.entrance[at(x, z)] = 1;
       return P;
@@ -3447,6 +3965,8 @@ var PlannerCore = (() => {
     const outdoor = lay.ground ? outdoors() : null;
     const moat = MD ? digMoat() : null;
     if (cfg.talus) talus();
+    if (cfg.grandEntrance && (!STYLES[cfg.style]?.district || castleStyle)) grandEntrance();
+    if (lay.wall) perimeterWall();
     if (AC) for (const st of storeys) {
       curAcc = accs[st.k];
       shapes(st);
@@ -3457,7 +3977,11 @@ var PlannerCore = (() => {
     }
     curAcc = accs[0];
     if (castle) gatehouse();
+    if (roofSlopes.length) fixRoofEdges();
     if (grads.length) gradients();
+    const water = { pools: 0, fountains: 0, canals: 0, bridges: 0, courts: 0, moat: 0, cells: 0 };
+    if (WD) waterFeatures(water);
+    if (moat && cfg.moatWater) floodMoat(water);
     const earth = cfg.groundFill && BF > 0 && !MD ? fillEarth() : moat ? moat.earth : 0;
     if (noLights) unlight();
     let topY = H - 1;
@@ -3489,7 +4013,10 @@ var PlannerCore = (() => {
       outdoor: outdoor && outdoor.paved,
       poles: outdoor ? outdoor.poles : 0,
       poleSpots: outdoor ? outdoor.poleSpots : [],
-      groundLights: outdoor ? outdoor.groundLights : 0
+      groundLights: outdoor ? outdoor.groundLights : 0,
+      crest,
+      sym: symAxes(cfg, W2, L) || [],
+      water
     };
     model.counts = new Uint32Array(pal.length);
     for (const v of model.vox) model.counts[v]++;
@@ -3728,6 +4255,7 @@ var PlannerCore = (() => {
             if (r === role("wall", own)) mark(x, Y + y, z, wallPart(near.some((q) => spaces2[q].round), exterior), own);
           }
           set(x, h + 1, z, topCut ? shaped("slope", topCut) : role("base", own));
+          if (topCut) roofSlopes.push([x, Y + h + 1, z, own]);
           if (exterior) outMark(x, Y + h + 1, z, own);
           if (exterior && roofEdge && !topCut) {
             if (!castleStyle && machi(own)) machiWalls.push({ x, z, h, own });
@@ -3775,6 +4303,7 @@ var PlannerCore = (() => {
           else if (exterior && (r === role("skirting", own) || r === role("pillar", own))) outMark(x, Y + y, z, own);
         }
         set(x, h + 1, z, topCut ? shaped("slope", topCut) : role("base", own));
+        if (topCut) roofSlopes.push([x, Y + h + 1, z, own]);
         if (exterior) outMark(x, Y + h + 1, z, own);
         if ((exterior || court) && roofEdge && !topCut) {
           if (exterior && machi(own)) machiWalls.push({ x, z, h, own });
@@ -3851,6 +4380,7 @@ var PlannerCore = (() => {
               if (v === role("wall", s)) outMark(x, Y + y, z, s);
             }
             set(x, h + 4, z, roof);
+            crest[at(x, z)] = 1;
             if (dx === 0 || dz === 0) set(x, h - 1, z, role("base", s));
           }
           set(mx, h + 5, mz, roof);
@@ -3861,8 +4391,10 @@ var PlannerCore = (() => {
       function parapet(x, z, h, own, ext) {
         const P2 = cren ? cren[0] + cren[1] : 0, t = ((x + z) % (P2 || 1) + (P2 || 1)) % (P2 || 1);
         const merlon = cren && t < cren[0];
-        const lamp = merlon && !noLights && ((x + z) % (3 * P2) + 3 * P2) % (3 * P2) === 0;
+        const every = cfg.parapetLamps ? cren ? P2 * Math.max(1, Math.round(S / P2)) : S : 3 * P2, md = (n) => ((x + z) % n + n) % n;
+        const lamp = !noLights && (cren ? merlon && md(every) === 0 : cfg.parapetLamps && md(every) === 0);
         set(x, h + 2, z, lamp ? role("light") : role("base", own));
+        crest[at(x, z)] = 1;
         if (ext && !lamp) outMark(x, Y + h + 2, z, own);
         if (merlon) {
           set(x, h + 3, z, role("base", own));
@@ -3966,6 +4498,7 @@ var PlannerCore = (() => {
           pad: padFor(cfg.padSize, cfg.progress),
           shrink: !+cfg.padSize,
           r: sp.round ? sp.round.r : 0,
+          cut: sp.octCut || 0,
           bias: [toMid(b.x0, b.x1, W2), toMid(b.z0, b.z1, L)]
         };
         for (let z = b.z0; z <= b.z1; z++) for (let x = b.x0; x <= b.x1; x++) {
@@ -4090,7 +4623,7 @@ var PlannerCore = (() => {
       };
       let left = [];
       for (let i = 0; i < vox.length; i++) if (lit(vox[i])) left.push(i);
-      for (let pass = 0; pass < 8 && left.length; pass++) {
+      for (let pass2 = 0; pass2 < 8 && left.length; pass2++) {
         const next = [], put = [];
         for (const i of left) {
           const y = Math.floor(i / (W2 * L)), c = i - y * W2 * L, x = c % W2, z = c / W2 | 0;
@@ -4207,7 +4740,7 @@ var PlannerCore = (() => {
       const byIdx = new Map(items.map((it) => [it.i, it]));
       const order = (list) => list.sort((a, b) => b.col - a.col);
       let work = order(items.filter((it) => cost(it, vox[it.i]) > 0));
-      for (let pass = 0; pass < 6 && work.length; pass++) {
+      for (let pass2 = 0; pass2 < 6 && work.length; pass2++) {
         const next = /* @__PURE__ */ new Set();
         for (const it of work) {
           const cur = vox[it.i];
@@ -4277,7 +4810,7 @@ var PlannerCore = (() => {
           while (y >= F2 && !vox[idx(x, y, z)]) y--;
           return y + 1;
         };
-        const place = (c, fixed) => {
+        const place2 = (c, fixed) => {
           let x = c % W2, z = c / W2 | 0;
           const held = pal[vox[idx(x, st.y, z)]];
           let cut = held && held.shape === SHAPE.roof && VERTICAL.find((w) => w.side === held.side && w.turn === held.turn);
@@ -4346,9 +4879,9 @@ var PlannerCore = (() => {
           return c;
         };
         const group = (c) => {
-          const fin = place(canon(c));
+          const fin = place2(canon(c));
           if (fin >= 0) {
-            for (const t of orbit(fin)) if (t !== fin) place(t, true);
+            for (const t of orbit(fin)) if (t !== fin) place2(t, true);
           }
         };
         const chosen = [];
@@ -4584,6 +5117,96 @@ var PlannerCore = (() => {
       }
       if (h >= 7 && palette.bar) setAbs(x, Math.min(top - 3, base + 3), z, role("bar"));
     }
+    function fixRoofEdges() {
+      const Pv = (x, y, z) => {
+        if (!inb(x, z) || y < 0 || y >= H) return null;
+        const v = vox[idx(x, y, z)];
+        return v ? pal[v] : null;
+      };
+      const D5 = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]];
+      for (let pass2 = 0; pass2 < 4; pass2++) {
+        const bad = roofSlopes.filter(([x, y, z]) => {
+          const p = Pv(x, y, z);
+          return p && p.cut === "slope" && D5.some((d) => faceSeam(Pv, x, y, z, d));
+        });
+        if (!bad.length) break;
+        for (const [x, y, z, own] of bad) setAbs(x, y, z, role("base", own));
+      }
+    }
+    function grandEntrance() {
+      const OUTV = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] };
+      const nameOf = (e) => (lay.spaces.find((s) => s.id === e.space) || {}).name || "";
+      const outward = (e) => {
+        const [ox, oz] = OUTV[e.side], [x, z] = e.cells[0];
+        return ox * (x - (W2 - 1) / 2) + oz * (z - (L - 1) / 2) > 0;
+      };
+      const barbican = (lay.entrances || []).some((e) => /^Barbican/.test(nameOf(e)));
+      const main = (e) => {
+        const n = nameOf(e);
+        return /^(Keep|Great Hall)\b/.test(n) || /^Inner Gate Passage/.test(n) || outward(e) && (barbican ? /^Barbican/.test(n) : /^(Outer )?Gate Passage/.test(n));
+      };
+      const ents = lay.entrances || [];
+      if (!castleStyle) ents.forEach(place);
+      else if (!ents.filter(main).map(place).some(Boolean)) ents.filter((e) => !outward(e) && /^(Outer )?Gate Passage/.test(nameOf(e))).forEach(place);
+    }
+    function place(e) {
+      const OUTV = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] };
+      const g = lay.ground, lamp = noLights ? role("base") : role("light");
+      {
+        const [ox, oz] = OUTV[e.side], tx = oz ? 1 : 0, tz = ox ? 1 : 0;
+        const ts = e.cells.map(([x, z]) => x * tx + z * tz), t0 = Math.min(...ts), t1 = Math.max(...ts);
+        const [wx, wz] = e.cells[0];
+        const cell = (t, d) => [tx ? t : wx + ox * d, tz ? t : wz + oz * d];
+        const wallTop = Math.max(...[t0 - 1, t1 + 1].map((t) => {
+          const [x, z] = cell(t, 0);
+          return wallTops[0][at(x, z)];
+        }));
+        if (!(wallTop > F2)) return false;
+        const top = wallTop + 3;
+        const pylon = [], lintel = [];
+        for (const [a, b] of [[t0 - 3, t0 - 1], [t1 + 1, t1 + 3]]) for (let t = a; t <= b; t++) for (let d = 1; d <= 3; d++) pylon.push([...cell(t, d), t, d, a]);
+        for (let t = t0; t <= t1; t++) for (const d of [2, 3]) lintel.push(cell(t, d));
+        const open = ([x, z]) => inb(x, z) && !(g && g[at(x, z)] === GROUND.MOAT) && storeys.every((st) => st.y > top || plans[st.k].T(x, z) === OUT);
+        if (!pylon.every(open) || !lintel.every(open)) return false;
+        const doorTop = F2 + Math.max(2, cfg.doorH | 0);
+        for (const [x, z, t, d, a] of pylon) {
+          const mid = t === a + 1, front = d === 3;
+          for (let y = F2 + 1; y <= top; y++) setAbs(x, y, z, y === F2 + 1 ? role("skirting") : front && mid && y === doorTop ? lamp : role("pillar"));
+          setAbs(x, top + 1, z, role("base"));
+          if (mid && d === 2) {
+            setAbs(x, top + 2, z, role("base"));
+            setAbs(x, top + 3, z, role("bar"));
+          }
+        }
+        for (const [x, z] of lintel) for (let y = top - 1; y <= top; y++) setAbs(x, y, z, y === top ? role("base") : role("frame"));
+        return true;
+      }
+    }
+    function perimeterWall() {
+      const gate = new Set(lay.wall.gate), lamp = noLights ? role("base") : role("light");
+      const edge = (x, z) => !x || !z || x === W2 - 1 || z === L - 1;
+      const t = (x, z) => !z || z === L - 1 ? x : z;
+      const corner = (x, z) => (!x || x === W2 - 1) && (!z || z === L - 1);
+      const byGate = (x, z) => D4.some(([, dx, dz]) => gate.has(at(x + dx, z + dz)));
+      for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
+        if (!edge(x, z) || gate.has(at(x, z)) || plans[0].T(x, z) !== OUT) continue;
+        const gp = byGate(x, z), post = gp || corner(x, z) || t(x, z) % 8 === 0;
+        const top = F2 + (gp ? 7 : post ? 6 : 5);
+        for (let y = F2 + 1; y < top; y++) setAbs(x, y, z, y === F2 + 1 ? role("skirting") : role(post ? "pillar" : "wall"));
+        setAbs(x, top, z, post ? lamp : role("base"));
+        if (gp) setAbs(x, top + 1, z, role("base"));
+      }
+      const cells = lay.wall.gate.map((i) => [i % W2, i / W2 | 0]);
+      for (const [x, z] of cells) for (let y = F2 + 1; y <= F2 + 6; y++) setAbs(x, y, z, 0);
+      if (outdoor) {
+        outdoor.poleSpots = outdoor.poleSpots.filter(([x, z]) => !gate.has(at(x, z)) && !edge(x, z));
+        if (outdoor.poles) outdoor.poles = outdoor.poleSpots.length;
+      }
+      if (cells.length && cells.length <= 9) for (const [x, z] of cells) {
+        setAbs(x, F2 + 7, z, role("frame"));
+        setAbs(x, F2 + 8, z, role("base"));
+      }
+    }
     function talus() {
       const T2 = plans[0].T;
       const outer = new Uint8Array(W2 * L), q = [];
@@ -4690,6 +5313,211 @@ var PlannerCore = (() => {
         }
       }
       return { y: yb, bed, earth: earth2 };
+    }
+    function pour(cells, y0, y1, out) {
+      const wv = ref(WATER), wet = /* @__PURE__ */ new Set(), key = (x, y, z) => idx(x, y, z);
+      let list = cells.filter(([x, z]) => inb(x, z) && !(sub && sub[at(x, z)]));
+      for (const [x, z] of list) for (let y = y0; y <= y1; y++) wet.add(key(x, y, z));
+      for (let changed = true; changed; ) {
+        changed = false;
+        list = list.filter(([x, z]) => {
+          const bad = x < 1 || z < 1 || x > W2 - 2 || z > L - 2 || D4.some(([, dx, dz]) => sub && inb(x + dx, z + dz) && sub[at(x + dx, z + dz)]);
+          if (bad) {
+            for (let y = y0; y <= y1; y++) wet.delete(key(x, y, z));
+            changed = true;
+          }
+          return !bad;
+        });
+      }
+      for (const [x, z] of list) for (let y = y0; y <= y1; y++) setAbs(x, y, z, wv);
+      const seal = role("base");
+      for (const [x, z] of list) for (let y = y0; y <= y1; y++) {
+        for (const [, dx, dz] of D4) {
+          const nx = x + dx, nz = z + dz;
+          if (inb(nx, nz) && !wet.has(key(nx, y, nz)) && !vox[idx(nx, y, nz)]) setAbs(nx, y, nz, seal);
+        }
+        if (y === y0 && y0 > 0 && !vox[idx(x, y0 - 1, z)]) setAbs(x, y0 - 1, z, seal);
+      }
+      if (outdoor) for (const [x, z] of list) outdoor.paved[at(x, z)] = 0;
+      out.cells += list.length * (y1 - y0 + 1);
+      return list;
+    }
+    function floodMoat(out) {
+      const cells = [];
+      for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) if (moat.bed[at(x, z)]) cells.push([x, z]);
+      const yb = moat.y;
+      const wv = ref(WATER), seal = role("base");
+      let n = 0;
+      for (const [x, z] of cells) for (let y = yb + 1; y <= yb + 2; y++) if (!vox[idx(x, y, z)]) {
+        setAbs(x, y, z, wv);
+        n++;
+      }
+      for (const [x, z] of cells) for (let y = yb + 1; y <= yb + 2; y++) for (const [, dx, dz] of D4) {
+        const nx = x + dx, nz = z + dz;
+        if (inb(nx, nz) && !vox[idx(nx, y, nz)]) setAbs(nx, y, nz, seal);
+      }
+      out.moat = n;
+      out.cells += n;
+    }
+    function waterFeatures(out) {
+      const g = lay.ground, P0 = plans[0], y0 = F2 - 1, y1 = F2;
+      const axes2 = symAxes(cfg, W2, L) || [];
+      const lamp = noLights ? role("base") : role("light");
+      const used2 = new Uint8Array(W2 * L);
+      for (const cells of lay.courts || []) {
+        const cl = cells.map((c) => [c % W2, c / W2 | 0]).filter(([x, z]) => P0.T(x, z) === COURT && !vox[idx(x, F2, z)] && !vox[idx(x, F2 + 1, z)]);
+        if (cl.length < 4) continue;
+        const laid = pour(cl, y0, y1, out);
+        if (laid.length) out.courts++;
+      }
+      if (!g) return;
+      const nearDoor = new Uint8Array(W2 * L);
+      for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) if (P0.T(x, z) === DOOR) {
+        for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) if (inb(x + dx, z + dz)) nearDoor[at(x + dx, z + dz)] = 1;
+      }
+      const kinds = [[GROUND.PLAZA, "pool"]];
+      if (lay.wall && !STYLES[cfg.style]?.district) kinds.push([GROUND.YARD, "pool"]);
+      kinds.push([GROUND.GREEN, "canal"]);
+      for (const [kind, use] of kinds) {
+        const ok = new Uint8Array(W2 * L);
+        for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
+          const i = at(x, z);
+          if (nearDoor[i] || used2[i]) continue;
+          let good = true;
+          for (let dz = -2; dz <= 2 && good; dz++) for (let dx = -2; dx <= 2 && good; dx++) {
+            const nx = x + dx, nz = z + dz;
+            if (!inb(nx, nz) || g[at(nx, nz)] !== kind || P0.T(nx, nz) !== OUT || outdoor && !outdoor.paved[at(nx, nz)]) good = false;
+            else if (vox[idx(nx, F2 + 1, nz)] && Math.max(Math.abs(dx), Math.abs(dz)) <= 1) good = false;
+          }
+          if (good && !vox[idx(x, F2 + 1, z)]) ok[i] = 1;
+        }
+        const comp = new Int32Array(W2 * L).fill(-1), areas = [];
+        for (let i = 0; i < W2 * L; i++) {
+          if (!ok[i] || comp[i] >= 0) continue;
+          const q = [i], cells = [];
+          comp[i] = areas.length;
+          while (q.length) {
+            const c = q.pop();
+            cells.push(c);
+            const x = c % W2, z = c / W2 | 0;
+            for (const [, dx, dz] of D4) {
+              const j = at(x + dx, z + dz);
+              if (inb(x + dx, z + dz) && ok[j] && comp[j] < 0) {
+                comp[j] = areas.length;
+                q.push(j);
+              }
+            }
+          }
+          areas.push(cells);
+        }
+        for (const cells of areas) {
+          if (cells.some((c) => used2[c])) continue;
+          const r = bestRect(cells, comp[cells[0]], comp);
+          if (!r) continue;
+          const w = r.x1 - r.x0 + 1, l = r.z1 - r.z0 + 1, sh = Math.min(w, l), lg = Math.max(w, l);
+          let plan = null;
+          if (use === "pool" && sh >= 3) plan = "pool";
+          else if (use === "canal" && sh >= 7 && lg >= 13) plan = "canal";
+          else if (use === "canal" && sh >= 5) plan = "pond";
+          if (!plan) continue;
+          for (const rr of mirrors(r)) {
+            if (!rectFree(rr, ok)) continue;
+            feature(plan, rr);
+            for (let z = rr.z0 - 2; z <= rr.z1 + 2; z++) for (let x = rr.x0 - 2; x <= rr.x1 + 2; x++) if (inb(x, z)) used2[at(x, z)] = 1;
+          }
+        }
+      }
+      function rectFree(r, ok) {
+        for (let z = r.z0; z <= r.z1; z++) for (let x = r.x0; x <= r.x1; x++) if (!inb(x, z) || !ok[at(x, z)] || used2[at(x, z)]) return false;
+        return true;
+      }
+      function mirrors(r) {
+        const list = [r], seen = /* @__PURE__ */ new Set([`${r.x0},${r.z0},${r.x1},${r.z1}`]);
+        for (const ax of axes2) for (const q of list.slice()) {
+          const m = ax === "x" ? { x0: W2 - 1 - q.x1, x1: W2 - 1 - q.x0, z0: q.z0, z1: q.z1 } : { x0: q.x0, x1: q.x1, z0: L - 1 - q.z1, z1: L - 1 - q.z0 };
+          const k = `${m.x0},${m.z0},${m.x1},${m.z1}`;
+          if (!seen.has(k)) {
+            seen.add(k);
+            list.push(m);
+          }
+        }
+        return list;
+      }
+      function bestRect(cells, id, comp) {
+        let x0 = W2, z0 = L, x1 = -1, z1 = -1;
+        for (const c of cells) {
+          const x = c % W2, z = c / W2 | 0;
+          x0 = Math.min(x0, x);
+          x1 = Math.max(x1, x);
+          z0 = Math.min(z0, z);
+          z1 = Math.max(z1, z);
+        }
+        const cw = x1 - x0 + 1, hgt = new Int32Array(cw);
+        let best = null;
+        const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+        for (let z = z0; z <= z1; z++) {
+          for (let k = 0; k < cw; k++) hgt[k] = comp[at(x0 + k, z)] === id ? hgt[k] + 1 : 0;
+          const st = [];
+          for (let k = 0; k <= cw; k++) {
+            const h = k < cw ? hgt[k] : 0;
+            let start = k;
+            while (st.length && st[st.length - 1][1] >= h) {
+              const [s0, hh] = st.pop();
+              const r = { x0: x0 + s0, x1: x0 + k - 1, z0: z - hh + 1, z1: z }, a = (r.x1 - r.x0 + 1) * hh;
+              const d = Math.abs((r.x0 + r.x1) / 2 - mx) + Math.abs((r.z0 + r.z1) / 2 - mz);
+              if (hh > 0 && (!best || a > best.a || a === best.a && d < best.d - 1e-9)) best = { ...r, a, d };
+              start = s0;
+            }
+            st.push([start, h]);
+          }
+        }
+        if (!best) return null;
+        const clip = (a0, a1, n) => {
+          const len = a1 - a0 + 1;
+          if (len <= n) return [a0, a1];
+          const s = a0 + (len - n >> 1);
+          return [s, s + n - 1];
+        };
+        const wide = best.x1 - best.x0 >= best.z1 - best.z0;
+        const [ax0, ax1] = clip(best.x0, best.x1, wide ? 21 : 7), [az0, az1] = clip(best.z0, best.z1, wide ? 7 : 21);
+        return { x0: ax0, x1: ax1, z0: az0, z1: az1 };
+      }
+      function feature(kind, r) {
+        const w = r.x1 - r.x0 + 1, l = r.z1 - r.z0 + 1, along = w >= l ? "x" : "z";
+        const cells = [];
+        if (kind === "canal") {
+          const c = along === "x" ? r.z0 + r.z1 >> 1 : r.x0 + r.x1 >> 1;
+          for (let z = r.z0; z <= r.z1; z++) for (let x = r.x0; x <= r.x1; x++) if (Math.abs((along === "x" ? z : x) - c) <= 1) cells.push([x, z]);
+        } else for (let z = r.z0; z <= r.z1; z++) for (let x = r.x0; x <= r.x1; x++) cells.push([x, z]);
+        const wet = new Set(cells.map(([x, z]) => at(x, z)));
+        const laid = pour(cells, y0, y1, out);
+        if (!laid.length) return;
+        for (const [x, z] of laid) for (const [, dx, dz] of [...D4, [0, 1, 1], [0, 1, -1], [0, -1, 1], [0, -1, -1]]) {
+          const nx = x + dx, nz = z + dz;
+          if (inb(nx, nz) && !wet.has(at(nx, nz)) && !vox[idx(nx, F2 + 1, nz)] && outdoor?.paved[at(nx, nz)]) setAbs(nx, F2, nz, role("base"));
+        }
+        if (kind === "pool" || kind === "pond") out.pools++;
+        if (kind === "pool" && Math.min(w, l) >= 5) {
+          const cx2 = r.x0 + r.x1 >> 1, cz2 = r.z0 + r.z1 >> 1;
+          for (let y = y0; y <= F2 + 1; y++) setAbs(cx2, y, cz2, role("pillar"));
+          setAbs(cx2, F2 + 2, cz2, role("base"));
+          setAbs(cx2, F2 + 3, cz2, lamp);
+          out.fountains++;
+        }
+        if (kind === "canal") {
+          out.canals++;
+          const m = along === "x" ? r.x0 + r.x1 >> 1 : r.z0 + r.z1 >> 1;
+          const c = along === "x" ? r.z0 + r.z1 >> 1 : r.x0 + r.x1 >> 1;
+          const deck = role("bridgeDeck"), rail = role("bridgeFrame");
+          for (let a = m - 1; a <= m + 2; a++) for (let b = c - 2; b <= c + 2; b++) {
+            const [x, z] = along === "x" ? [a, b] : [b, a];
+            setAbs(x, F2, z, deck);
+            if (outdoor) outdoor.paved[at(x, z)] = 1;
+            if ((a === m - 1 || a === m + 2) && Math.abs(b - c) <= 1) setAbs(x, F2 + 1, z, rail);
+          }
+          out.bridges++;
+        }
+      }
     }
     function gatehouse() {
       if (!cfg.portcullis || N < 2) return;
@@ -5093,14 +5921,15 @@ var PlannerCore = (() => {
       return false;
     }
   }
+  var LIGHT_HEADROOM = 2;
   function computeLight(model) {
     const { W: W2, L, H, vox, pal } = model;
-    const N = W2 * L * H;
+    const Hl = H + LIGHT_HEADROOM, N = W2 * L * Hl, NV = vox.length;
     const light = new Uint8Array(N);
     const emit = pal.map((p) => p ? p.glow ? 15 : p.light | 0 : 0);
     const passes = pal.map((p) => !p || (p.flags & 1) === 1);
     const buckets = Array.from({ length: 16 }, () => []);
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; i < NV; i++) {
       const e = emit[vox[i]];
       if (e) {
         light[i] = e;
@@ -5120,9 +5949,9 @@ var PlannerCore = (() => {
         if (z > 0) nb.push(i - W2);
         if (z < L - 1) nb.push(i + W2);
         if (y > 0) nb.push(i - WL);
-        if (y < H - 1) nb.push(i + WL);
+        if (y < Hl - 1) nb.push(i + WL);
         for (const j of nb) {
-          if (!passes[vox[j]]) continue;
+          if (j < NV && !passes[vox[j]]) continue;
           if (light[j] < lv - 1) {
             light[j] = lv - 1;
             buckets[lv - 1].push(j);
@@ -5134,8 +5963,8 @@ var PlannerCore = (() => {
     return light;
   }
   function spread(model, start, lv) {
-    const { W: W2, L, H, vox, pal, light } = model;
-    const WL = W2 * L;
+    const { W: W2, L, vox, pal, light } = model;
+    const WL = W2 * L, Hl = light.length / WL, NV = vox.length;
     const passes = pal.map((p) => !p || (p.flags & 1) === 1);
     light[start] = Math.max(light[start], lv);
     let front = [start];
@@ -5151,8 +5980,8 @@ var PlannerCore = (() => {
         if (z > 0) nb.push(i - W2);
         if (z < L - 1) nb.push(i + W2);
         if (y > 0) nb.push(i - WL);
-        if (y < H - 1) nb.push(i + WL);
-        for (const j of nb) if (passes[vox[j]] && light[j] < v) {
+        if (y < Hl - 1) nb.push(i + WL);
+        for (const j of nb) if ((j >= NV || passes[vox[j]]) && light[j] < v) {
           light[j] = v;
           next.push(j);
         }
@@ -5204,6 +6033,31 @@ var PlannerCore = (() => {
       const f = x + W2 * (z + L * y);
       if (ok(x + z * W2) && !bad(f)) dark.push(f);
     }
+    const roof = roofTops(model, lay);
+    model.roofLights = 0;
+    for (let c = 0; c < WL; c++) if (roof[c] >= 0 && !bad(roof[c])) dark.push(roof[c]);
+    const images = (c) => {
+      const set = [c];
+      for (const ax of model.sym || []) for (const o of set.slice()) {
+        const x = o % W2, z = o / W2 | 0, m = ax === "x" ? W2 - 1 - x + z * W2 : x + (L - 1 - z) * W2;
+        if (!set.includes(m)) set.push(m);
+      }
+      return set.slice(1);
+    };
+    const lightRoof = (f, mirrored) => {
+      const g = glowOf(vox[f], f), put = g || li;
+      model.counts[vox[f]]--;
+      model.counts[put]++;
+      vox[f] = put;
+      spread(model, f, g ? 15 : lv);
+      let n = 1;
+      if (mirrored) for (const o of images(f % WL)) {
+        const f2 = roof[o];
+        if (f2 < 0 || (f2 / WL | 0) !== (f / WL | 0) || model.pal[vox[f2]]?.glow || model.pal[vox[f2]]?.light) continue;
+        n += lightRoof(f2, false);
+      }
+      return n;
+    };
     let added = 0;
     if (model.outdoor) {
       const y = model.floorY | 0, h = GROUND_GRID / 2;
@@ -5221,7 +6075,16 @@ var PlannerCore = (() => {
         added++;
       }
     }
-    for (let pass = added; pass < maxAdd; pass++) {
+    for (let c = 0; c < WL && added < maxAdd; c++) {
+      const f = roof[c], x = c % W2, z = c / W2 | 0;
+      if (f < 0) continue;
+      const a = Math.min(x, W2 - 1 - x) % GROUND_GRID, b = Math.min(z, L - 1 - z) % GROUND_GRID;
+      if (a !== b || a && a !== GROUND_GRID / 2 || bad(f) || !canGlow(model.pal[vox[f]])) continue;
+      const n = lightRoof(f, true);
+      added += n;
+      model.roofLights += n;
+    }
+    for (let pass2 = added; pass2 < maxAdd; pass2++) {
       let worst = -1, wl = 8, n = 0;
       for (const f of dark) {
         if (bad(f)) continue;
@@ -5233,6 +6096,12 @@ var PlannerCore = (() => {
       }
       dark.length = n;
       if (worst < 0) break;
+      if (roof[worst % WL] === worst) {
+        const n2 = lightRoof(worst, true);
+        added += n2;
+        model.roofLights += n2;
+        continue;
+      }
       const out = model.outdoor, i0 = worst % WL;
       let at = worst, g = glowOf(vox[worst], worst);
       if (!g && out && out[i0]) {
@@ -5282,6 +6151,23 @@ var PlannerCore = (() => {
       added++;
     }
     return added;
+  }
+  function roofTops(model, lay) {
+    const { W: W2, L, H, vox, pal } = model, WL = W2 * L;
+    const floors = model.storeys || [{ y: model.floorY | 0, lay }];
+    const types = floors.map((st) => (st.lay || lay).type);
+    const y0 = (floors[0].y | 0) + 3;
+    const out = new Int32Array(WL).fill(-1);
+    for (let c = 0; c < WL; c++) {
+      if (model.crest?.[c] || !types.some((t) => t[c] !== OUT)) continue;
+      let y = H - 1;
+      while (y >= y0 && !vox[c + WL * y]) y--;
+      if (y < y0) continue;
+      const p = pal[vox[c + WL * y]];
+      if (!p || p.flags & 1 || p.shape != null || p.fixed || p.light || p.glow) continue;
+      out[c] = c + WL * y;
+    }
+    return out;
   }
   function walkLevels(model, lay, doors) {
     const floors = model.storeys || [{ y: model.floorY | 0, lay }];
@@ -5554,6 +6440,9 @@ var PlannerCore = (() => {
     const hs = Math.imul((out.seed | 0) ^ 1013904242, 2654435761) >>> 0;
     out.stairTowers = has("stairTowers") ? fixed.stairTowers : out.floors > 1 && ["cross", "ring", "spine", "grid"].includes(out.style) && hs % 100 < 25 ? ["1", "2", "4"][(hs >>> 8) % 3] : "0";
     if (out.stairTowers !== "0" && !has("overhang")) out.overhang = 0;
+    const ho = Math.imul((out.seed | 0) ^ 668265263, 2654435761) >>> 0;
+    if (!has("roomShape") && !tower && ho % 100 < 12) out.roomShape = out.roomShape === "mixed" || out.roomShape === "hub" ? "octmixed" : "octagon";
+    out.parapetLamps = has("parapetLamps") ? fixed.parapetLamps : (ho >>> 8) % 100 < 33;
     const hc = Math.imul((out.seed | 0) ^ 625341585, 2654435761) >>> 0;
     if (!has("style") && !(opts.symmetric || opts.mirror) && !tower && hc % 13 === 0) {
       Object.assign(out, { style: "castle", service: false, overhang: 0, atrium: 1, massing: "none", width: Math.max(56, out.width), length: Math.max(56, out.length) });
@@ -5577,6 +6466,15 @@ var PlannerCore = (() => {
     if (!castle) {
       for (const [k, on] of [["machicolations", hx % 100 < 12], ["bartizans", (hx >>> 8) % 100 < 12], ["talus", (hx >>> 16) % 100 < 16]]) if (!has(k)) out[k] = on;
     }
+    const he = Math.imul((out.seed | 0) ^ 374761393, 2654435761) >>> 0, dist2 = !!STYLES[out.style]?.district;
+    if (!has("grandEntrance")) out.grandEntrance = (castle || !dist2) && he % 100 < 16;
+    if (!has("perimeterWall")) out.perimeterWall = !castle && (he >>> 8) % 100 < 10;
+    const hw = Math.imul((out.seed | 0) ^ 2146121005, 2654435761) >>> 0;
+    if (!has("moatWater")) out.moatWater = !!out.moat && hw % 3 < 2;
+    if (!has("water")) out.water = (!!STYLES[out.style]?.district || !!out.perimeterWall || out.center === "courtyard") && (hw >>> 8) % 100 < 25;
+    const hr = Math.imul((out.seed | 0) ^ 739982445, 2654435761) >>> 0;
+    if (!has("oddRooms")) out.oddRooms = hr % 100 < 20;
+    if (!has("bentApproach")) out.bentApproach = !!out.perimeterWall && !dist2 && (he >>> 16) % 100 < 50;
     out.towerRoof = has("towerRoof") ? fixed.towerRoof : castle ? ["auto", "auto", "spire", "battlements"][(hd >>> 3) % 4] : "auto";
     if (castle && !has("castleTowers") && (hd >>> 10) % 100 < 15) out.castleTowers = "octagon";
     if (castle && !has("windows") && (hd >>> 17) % 100 < 60) out.windows = (hd >>> 24) % 2 ? "cross" : "arrow";
@@ -6304,12 +7202,18 @@ var PlannerCore = (() => {
     portcullis: false,
     barbican: false,
     moat: false,
+    moatWater: false,
     drawbridge: false,
     towerRoof: "auto",
     flankTowers: false,
     machicolations: false,
     bartizans: false,
     talus: false,
+    grandEntrance: false,
+    perimeterWall: false,
+    bentApproach: false,
+    water: false,
+    parapetLamps: false,
     corridorEdges: "light",
     windows: "slots",
     courtyard: "glass",
@@ -6342,6 +7246,7 @@ var PlannerCore = (() => {
     locks: [],
     roomShape: "rect",
     roundRoof: "dome",
+    oddRooms: false,
     origin: [0, 64, 0],
     facing: 0,
     gradients: {},
@@ -6400,6 +7305,10 @@ var PlannerCore = (() => {
     }));
     cat2.byKey = /* @__PURE__ */ new Map();
     for (const r of cat2.rows) cat2.byKey.set(blockKey(r.id, r.meta), r);
+    for (const [id, meta, t] of d.tops || []) {
+      const r = cat2.byKey.get(blockKey(id, meta));
+      if (r) r.top = t;
+    }
     setOtherGroup(d.groups.indexOf("Other"));
     return cat2;
   }
@@ -6508,6 +7417,10 @@ var PlannerCore = (() => {
       bump[f] += 1;
     }
     const model = best.model, lay = best.plan.lays[0];
+    if (S.oddRooms) {
+      const even = [...new Set(best.plan.lays)].reduce((n, l) => n + evenRooms(l).length, 0);
+      if (even) model.warnings.push(`${even} room${even > 1 ? "s are" : " is"} still an even number of blocks across: no wall next to ${even > 1 ? "them" : "it"} could move. Try another seed, or a slightly different footprint.`);
+    }
     if (best.plan.atriumCut) model.warnings.push("With massing, the atrium stops one floor below where only the core rises on, so the stairs up have floor to stand on.");
     if (best.plan.noWell) model.warnings.push("The ground floor has no room large enough for an atrium. Make the core or largest room bigger.");
     else if ((S.atrium | 0) > 1 && S.floors > 1 && !STYLES[S.style]?.castle && !floorPlan(S, 1).own) model.warnings.push("The atrium needs floor 2 to have its own plan.");
@@ -6794,7 +7707,7 @@ var PlannerCore = (() => {
     let s = seed >>> 0;
     return () => (s = Math.imul(s, 1103515245) + 12345 >>> 0) / 4294967296;
   }
-  var version = "1.9.0";
+  var version = "1.14.1";
   function init(blocksJsonText) {
     CAT = catalogFrom(JSON.parse(blocksJsonText));
     return CAT.rows.length;
