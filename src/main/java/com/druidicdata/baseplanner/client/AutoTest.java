@@ -286,14 +286,30 @@ final class AutoTest {
             if (ServerLink.busy() || wait % 20 != 0) return;
             Built b = Placement.current();
             net.minecraft.world.World w = checked();
-            int i = 0, same = 0;
-            for (int x = 0; x < b.width; x++) for (int y = 0; y < b.height; y++) for (int z = 0; z < b.length; z++)
-                if (before[i++] == cell(w, Placement.x0 + x, Placement.y0 + y, Placement.z0 + z)) same++;
+            int i = 0, same = 0, turf = 0;
+            String first = null;
+            for (int x = 0; x < b.width; x++) for (int y = 0; y < b.height; y++) for (int z = 0; z < b.length; z++) {
+                int was = before[i++], now = cell(w, Placement.x0 + x, Placement.y0 + y, Placement.z0 + z);
+                if (was == now) same++;
+                else if (turf(was) && turf(now)) { // grass the base covered, gone to dirt (Build now left it as it was)
+                    same++;
+                    turf++;
+                } else if (first == null) first = (Placement.x0 + x) + ","
+                    + (Placement.y0 + y)
+                    + ","
+                    + (Placement.z0 + z)
+                    + " "
+                    + now
+                    + " not "
+                    + was;
+            }
             if (same != before.length && ++tries < 30) return; // look again in a second
             BasePlanner.LOG.info(
-                "BASEPLANNER AUTOTEST undo cells={} restored={} status: {}",
+                "BASEPLANNER AUTOTEST undo cells={} restored={} grassToDirt={} firstDifference={} status: {}",
                 before.length,
                 same,
+                turf,
+                first,
                 ServerLink.status);
             if (same != before.length)
                 throw new IllegalStateException("Undo left " + (before.length - same) + " cells changed");
@@ -341,6 +357,13 @@ final class AutoTest {
 
     private static int[] before;
     private static int tries;
+
+    // grass or dirt, as cell() gives them
+    private static boolean turf(int c) {
+        int id = c >> 4;
+        return id == net.minecraft.block.Block.getIdFromBlock(net.minecraft.init.Blocks.grass)
+            || id == net.minecraft.block.Block.getIdFromBlock(net.minecraft.init.Blocks.dirt);
+    }
 
     private static int cell(net.minecraft.world.World w, int x, int y, int z) {
         return net.minecraft.block.Block.getIdFromBlock(w.getBlock(x, y, z)) << 4 | w.getBlockMetadata(x, y, z);
