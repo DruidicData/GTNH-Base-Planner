@@ -41,6 +41,12 @@ public class ClientProxy extends CommonProxy {
         right = key("right", Keyboard.KEY_RIGHT), up = key("up", Keyboard.KEY_PRIOR),
         down = key("down", Keyboard.KEY_NEXT);
     private boolean openNextTick;
+    private static KeyBinding openBinding;
+
+    /** The key that opens the planner (it closes it too). */
+    static int openKey() {
+        return openBinding == null ? Keyboard.KEY_B : openBinding.getKeyCode();
+    }
 
     private static KeyBinding key(String name, int code) {
         return new KeyBinding("key.baseplanner." + name, code, "key.categories.baseplanner");
@@ -55,6 +61,7 @@ public class ClientProxy extends CommonProxy {
     public void init(FMLInitializationEvent e) {
         for (KeyBinding k : new KeyBinding[] { open, lock, cancel, turn, ahead, back, left, right, up, down })
             ClientRegistry.registerKeyBinding(k);
+        openBinding = open;
         FMLCommonHandler.instance()
             .bus()
             .register(this);

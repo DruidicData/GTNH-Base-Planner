@@ -63,6 +63,28 @@ public final class Engine implements AutoCloseable {
         return run(() -> core.invokeString("adopt", settingsJson));
     }
 
+    /**
+     * The settings controls for this plan, ready to draw (the planner's settings.js form()): panels of groups of
+     * controls, each with its label, choices, range, help, whether it shows, its padlock and its value; as JSON.
+     */
+    public Future<String> form(String settingsJson) {
+        return run(() -> core.invokeString("form", settingsJson));
+    }
+
+    /** One setting changed as the page's control changes it; null when the value isn't one it takes. */
+    public Future<String> set(String settingsJson, String key, String valueJson) {
+        return run(() -> {
+            try (V8Value v = core.invoke("set", settingsJson, key, valueJson)) {
+                return v.isNullOrUndefined() ? null : v.toString();
+            }
+        });
+    }
+
+    /** Padlocks toggled: all of keys locked, or unlocked when they all are already. */
+    public Future<String> lock(String settingsJson, String keysJson) {
+        return run(() -> core.invokeString("lock", settingsJson, keysJson));
+    }
+
     /** What the page's Randomize button does from these settings, with this seed for its random numbers. */
     public Future<Randomized> randomize(String settingsJson, int seed) {
         return run(() -> {

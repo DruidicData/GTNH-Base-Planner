@@ -53,7 +53,7 @@ final class Placement {
     private static int shownQ = -1, weDue = -1;
     private static String shownKey, weKey;
     private static File file;
-    private static boolean toSchematica;
+    private static boolean toSchematica, quiet;
     static String note;
 
     private Placement() {}
@@ -64,6 +64,7 @@ final class Placement {
         session = s;
         plan = s.settings();
         name = baseName(plan);
+        quiet = false;
         built.clear();
         pending = null;
         shownQ = -1;
@@ -73,6 +74,26 @@ final class Placement {
         Built b = s.built();
         if (b != null && b.settings.equals(plan)) built.put(b.facing, b);
         mode = Mode.FOLLOW;
+    }
+
+    /**
+     * The plan changed in the planner screen while placing: build the new plan where the old one stands, so the
+     * base in the world (Schematica's hologram, WorldEdit's clipboard) follows the settings.
+     */
+    static void replan(Session s) {
+        if (mode == Mode.OFF || s.settings() == null
+            || s.settings()
+                .equals(plan))
+            return;
+        plan = s.settings();
+        built.clear();
+        pending = null;
+        shownQ = -1;
+        shownKey = null;
+        weKey = null;
+        quiet = true;
+        Built b = s.built();
+        if (b != null && b.settings.equals(plan)) built.put(b.facing, b);
     }
 
     static void cancel() {
@@ -157,7 +178,8 @@ final class Placement {
         }
         Built b = current();
         if (b != null) {
-            if (mode == Mode.LOCKED && shownKey == null) placed(b, true); // locked before its base was built
+            if (mode == Mode.LOCKED && shownKey == null) placed(b, !quiet); // locked before its base was built
+            quiet = false;
             corner(b);
             show(b);
         }

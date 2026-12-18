@@ -26,6 +26,7 @@ final class AutoTest {
     static final int SEED = Integer.getInteger("baseplanner.autotest.seed", 2026);
     private static PlannerScreen screen;
     private static int step, wait;
+    private static boolean widthWas; // whether the plan had the width locked before the padlock was pressed
 
     private AutoTest() {}
 
@@ -166,6 +167,11 @@ final class AutoTest {
             step = 6;
             wait = 80; // let the chunks there load
         } else {
+            // the planner as a side panel over the world, beside the last base (for a screenshot)
+            PlannerScreen.side = true;
+            Minecraft.getMinecraft()
+                .displayGuiScreen(new PlannerScreen(ClientProxy.session()));
+            BasePlanner.LOG.info("BASEPLANNER AUTOTEST side panel open");
             step = 10;
             wait = 160;
         }
@@ -219,6 +225,161 @@ final class AutoTest {
         return true;
     }
 
+    // the form the screen drew, after the changes: the castle's section shows, the atrium goes up to the floors,
+    // the width is locked, and the base was rebuilt from the changed plan
+    private static void formCheck() {
+        com.google.gson.JsonObject s = PlannerScreen.parse(
+            ClientProxy.session()
+                .settings()),
+            form = screen.form();
+        Built b = ClientProxy.session()
+            .built();
+        boolean castleShown = false, atrium3 = false, widthLocked = false;
+        for (com.google.gson.JsonElement p : form.getAsJsonArray("panels"))
+            for (com.google.gson.JsonElement g : p.getAsJsonObject()
+                .getAsJsonArray("groups")) {
+                    com.google.gson.JsonObject go = g.getAsJsonObject();
+                    if ("castleF".equals(SettingsColumn.str(go, "id")))
+                        castleShown = !SettingsColumn.bool(go, "hidden");
+                    for (com.google.gson.JsonElement i : go.getAsJsonArray("items")) {
+                        com.google.gson.JsonObject io = i.getAsJsonObject();
+                        if ("atrium".equals(SettingsColumn.str(io, "key")))
+                            atrium3 = SettingsColumn.num(io, "max") == 3;
+                        if ("width".equals(SettingsColumn.str(io, "key")))
+                            widthLocked = SettingsColumn.bool(io, "locked");
+                    }
+                }
+        boolean ok = SettingsColumn.num(s, "floors") == 3 && "castle".equals(SettingsColumn.str(s, "style"))
+            && castleShown
+            && atrium3
+            && widthLocked != widthWas
+            && b != null
+            && b.settings.equals(
+                ClientProxy.session()
+                    .settings());
+        BasePlanner.LOG.info(
+            "BASEPLANNER AUTOTEST form castle={} atriumMax3={} widthLock={}->{} rebuilt={} base={}x{}x{} {}",
+            castleShown,
+            atrium3,
+            widthWas,
+            widthLocked,
+            b != null && b.settings.equals(
+                ClientProxy.session()
+                    .settings()),
+            b == null ? 0 : b.width,
+            b == null ? 0 : b.height,
+            b == null ? 0 : b.length,
+            ok ? "OK" : "WRONG");
+        if (!ok) throw new IllegalStateException("The settings screen did not change the plan as expected");
+    }
+
+    // the screen used as a player uses it: mouse presses and keys at the places the controls were drawn
+    private static void ui() {
+        if (--wait > 0 || screen.isBusy()) return;
+        SettingsColumn col = screen.column();
+        com.google.gson.JsonObject s = PlannerScreen.parse(
+            ClientProxy.session()
+                .settings());
+        wait = 2;
+        switch (step) {
+            case 40: { // a dropdown: open it
+                click(col.where("select:roomShape"));
+                if (col.dropdown() == null) throw new IllegalStateException("the Room shape dropdown did not open");
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui dropdown open");
+                step = 41;
+                wait = 120;
+                break;
+            }
+            case 41: { // ...and pick its second choice
+                int[] d = col.dropdown();
+                screen.mouseClicked(d[0] + 10, d[1] + 11 + 5, 0);
+                step = 42;
+                break;
+            }
+            case 42: { // a number box: type a value
+                expect("roomShape", "round", s);
+                click(col.where("box:width"));
+                for (int n = 0; n < 4; n++) screen.keyTyped('\b', org.lwjgl.input.Keyboard.KEY_BACK);
+                for (char c : "100".toCharArray()) screen.keyTyped(c, 0);
+                screen.keyTyped('\r', org.lwjgl.input.Keyboard.KEY_RETURN);
+                step = 43;
+                break;
+            }
+            case 43: { // a slider: drag it to the end
+                expect("width", "100", s);
+                int[] r = col.where("range:length");
+                screen.mouseClicked(r[0] + 3, r[1] + 5, 0);
+                screen.mouseClickMove(r[0] + r[2] + 20, r[1] + 5, 0, 100);
+                screen.mouseMovedOrUp(r[0] + r[2] + 20, r[1] + 5, 0);
+                step = 44;
+                break;
+            }
+            case 44: { // a window: scroll to its button and open it
+                expect("length", "192", s);
+                int[] r = col.where("more:castleWin");
+                if (r == null || r[1] + r[3] > col.y + col.h) { // not drawn yet, or only partly in view
+                    col.wheel(col.x + 10, col.y + 10, -120);
+                    if (++scrolls > 30) throw new IllegalStateException("no All castle options button");
+                    break;
+                }
+                click(r);
+                if (!"castleWin".equals(screen.window()))
+                    throw new IllegalStateException("the castle window did not open");
+                flank = SettingsColumn.bool(s, "flankTowers");
+                step = 45;
+                break;
+            }
+            case 45: { // ...tick a box in it
+                click(
+                    screen.windowColumn()
+                        .where("check:flankTowers"));
+                step = 46;
+                break;
+            }
+            case 46: {
+                expect("flankTowers", String.valueOf(!flank), s);
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui window open");
+                step = 47;
+                wait = 60;
+                break;
+            }
+            case 47: { // close it, and find a setting by name
+                screen.keyTyped((char) 27, org.lwjgl.input.Keyboard.KEY_ESCAPE);
+                if (screen.window() != null) throw new IllegalStateException("Escape did not close the window");
+                click(screen.findBox());
+                for (char c : "moat".toCharArray()) screen.keyTyped(c, 0);
+                step = 48;
+                break;
+            }
+            case 48: {
+                if (col.where("check:moat") == null)
+                    throw new IllegalStateException("finding moat shows no Moat switch");
+                BasePlanner.LOG
+                    .info("BASEPLANNER AUTOTEST ui find OK: dropdown, number box, slider, window and find all work");
+                step = 49;
+                wait = 60;
+                break;
+            }
+            default: {
+                step = 4;
+                wait = 40;
+            }
+        }
+    }
+
+    private static int scrolls;
+    private static boolean flank;
+
+    private static void click(int[] r) {
+        if (r == null) throw new IllegalStateException("a control the autotest needs was not drawn");
+        screen.mouseClicked(r[0] + Math.min(r[2] / 2, 6), r[1] + r[3] / 2, 0);
+    }
+
+    private static void expect(String key, String want, com.google.gson.JsonObject s) {
+        String got = SettingsColumn.str(s, key);
+        if (!want.equals(got)) throw new IllegalStateException(key + " is " + got + ", not " + want);
+    }
+
     static void start() {
         step = 1;
         BasePlanner.LOG.info("BASEPLANNER AUTOTEST start java={} seed={}", System.getProperty("java.version"), SEED);
@@ -258,10 +419,25 @@ final class AutoTest {
                                 ClientProxy.session()
                                     .settings());
                             schematica(f);
-                            step = 4;
-                            wait = 100;
+                            step = 30;
                         } else
-                    if (step == 4 && --wait <= 0) {
+                    if (step == 30) {
+                        // the settings screen: change settings through the planner's own controls, as a player would
+                        screen.set("floors", new com.google.gson.JsonPrimitive(3));
+                        screen.set("style", new com.google.gson.JsonPrimitive("castle"));
+                        screen.set("rooms", new com.google.gson.JsonPrimitive("many"));
+                        widthWas = ClientProxy.session()
+                            .settings()
+                            .matches("(?s).*\"locks\":\\[[^\\]]*\"width\".*");
+                        screen.lock(java.util.Collections.singletonList("width"));
+                        step = 31;
+                    } else if (step == 31 && !screen.isBusy()) {
+                        formCheck();
+                        step = 40;
+                        wait = 5;
+                    } else if (step >= 40 && step < 60) {
+                        ui();
+                    } else if (step == 4 && --wait <= 0) {
                         world(mc);
                         step = 5;
                     } else if (step >= 5) inWorld(mc);

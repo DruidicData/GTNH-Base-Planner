@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.14.1 core (a8cce93c23d6). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.14.1 core (3454c801ab6a). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -23,9 +23,12 @@ var PlannerCore = (() => {
   __export(entry_exports, {
     adopt: () => adopt,
     defaults: () => defaults,
+    form: () => form2,
     generate: () => generate2,
     init: () => init,
+    lock: () => lock,
     randomize: () => randomize,
+    set: () => set,
     themes: () => themes2,
     version: () => version
   });
@@ -361,7 +364,7 @@ var PlannerCore = (() => {
         }
       }
       const old = /* @__PURE__ */ new Map();
-      const set = (i, t, s) => {
+      const set2 = (i, t, s) => {
         if (!old.has(i)) old.set(i, [type[i], sid[i]]);
         type[i] = t;
         sid[i] = s;
@@ -385,7 +388,7 @@ var PlannerCore = (() => {
         return n;
       };
       const before = del.map(([u, v, s]) => runOf(u, v, s) + 1);
-      for (const [u, v] of del) set(I2(u, v), 0, -1);
+      for (const [u, v] of del) set2(I2(u, v), 0, -1);
       for (const [u, v, s] of add) {
         const i = I2(u, v);
         if (u < 1 || v < 1 || u > U - 2 || v > V - 2 || type[i] === FLOOR || type[i] === VOID || mask && !mask[i]) return undo();
@@ -393,7 +396,7 @@ var PlannerCore = (() => {
           const j = I2(u + du, v + dv);
           if (inb(u + du, v + dv) && type[j] !== FLOOR && KEEP_CLEAR.has(ground[j]) && !nearFloor(u + du, v + dv)) return undo();
         }
-        set(i, FLOOR, s);
+        set2(i, FLOOR, s);
       }
       for (let k = 0; k < del.length; k++) {
         const [u, v, s] = del[k], n = runOf(u, v, s);
@@ -1159,14 +1162,14 @@ var PlannerCore = (() => {
       for (let t = 3; t < len - 3 && placed < count; t += opt.step()) {
         const cx = horiz ? ax + dir * t : ax, cz = horiz ? az : az + dir * t;
         for (const side2 of rand() < 0.5 ? [-1, 1] : [1, -1]) {
-          const fw = Math.max(opt.width(), o.run), d = Math.max(opt.depth(), o.deep), set = opt.setback;
+          const fw = Math.max(opt.width(), o.run), d = Math.max(opt.depth(), o.deep), set2 = opt.setback;
           let r, front;
           if (horiz) {
-            const zEdge = side2 < 0 ? cz - h - 1 - set - 1 : cz - h + w + set + 1;
+            const zEdge = side2 < 0 ? cz - h - 1 - set2 - 1 : cz - h + w + set2 + 1;
             r = side2 < 0 ? R(cx - (fw >> 1), zEdge - d + 1, cx - (fw >> 1) + fw - 1, zEdge) : R(cx - (fw >> 1), zEdge, cx - (fw >> 1) + fw - 1, zEdge + d - 1);
             front = side2 < 0 ? "S" : "N";
           } else {
-            const xEdge = side2 < 0 ? cx - h - 1 - set - 1 : cx - h + w + set + 1;
+            const xEdge = side2 < 0 ? cx - h - 1 - set2 - 1 : cx - h + w + set2 + 1;
             r = side2 < 0 ? R(xEdge - d + 1, cz - (fw >> 1), xEdge, cz - (fw >> 1) + fw - 1) : R(xEdge, cz - (fw >> 1), xEdge + d - 1, cz - (fw >> 1) + fw - 1);
             front = side2 < 0 ? "E" : "W";
           }
@@ -2836,17 +2839,17 @@ var PlannerCore = (() => {
       return byKey.get(`${flip[ax][c.side]}${r.x0},${r.z0}`);
     };
     const group = (c) => {
-      let set = [c];
+      let set2 = [c];
       for (const ax of axes2) {
         const more = [];
-        for (const d of set) {
+        for (const d of set2) {
           const m = mirror(d, ax);
           if (!m) return null;
           more.push(m);
         }
-        set = [.../* @__PURE__ */ new Set([...set, ...more])];
+        set2 = [.../* @__PURE__ */ new Set([...set2, ...more])];
       }
-      return set;
+      return set2;
     };
     const cx = (c) => (c.r.x0 + c.r.x1) / 2, cz = (c) => (c.r.z0 + c.r.z1) / 2;
     const len = (c) => {
@@ -4126,7 +4129,7 @@ var PlannerCore = (() => {
       };
       const barCell = barSets[st.k] = wallBarCells(W2, L, S, Tk);
       const spaceH = (sp) => st.top ? topH(sp) : lowH;
-      const set = (x, y, z, v) => setAbs(x, y + Y, z, v);
+      const set2 = (x, y, z, v) => setAbs(x, y + Y, z, v);
       const machiWalls = [], bartCorners = [], machi = (s) => !!cfg.machicolations && s != null && (castleStyle ? !!(spaces2[s].tower || spaces2[s].gate) : !bridge(spaces2[s]));
       const nearVoid = (x, z) => {
         for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (T2(x + dx, z + dz) === VOID) return true;
@@ -4170,19 +4173,19 @@ var PlannerCore = (() => {
         const sp = spaces2[s], crown = segDist(x + 0.5, z + 0.5, sp.round) < sp.round.r * 0.28;
         for (let y = Math.max(0, lo); y <= top; y++) {
           const v = y === top && crown ? ref(palette.glass) : y === top && cfg.ceilingLights && onGrid(x, z) ? role("light", s) : role("ceiling", s);
-          set(x, h + 1 + y, z, v);
+          set2(x, h + 1 + y, z, v);
           if (v === role("ceiling", s)) mark(x, Y + h + 1 + y, z, "dome", s);
         }
         const b0 = Math.max(0, lo), low = vox[idx(x, Y + h + 1 + b0, z)];
         if (cfg.domeGlow && !(b0 === top && crown) && !emits(low) && isSlot(axes(sp.box, x, z, Math.max(2, Math.round(S / 2)))))
-          set(x, h + 1 + b0, z, hidden(roleBlock("ceiling", s)));
+          set2(x, h + 1 + b0, z, hidden(roleBlock("ceiling", s)));
       };
       for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
         const t = Tk(x, z);
         if (t === OUT || t === COURT) continue;
         if (t === VOID) {
           const h2 = st.top ? topH({ kind: "corridor" }) : lowH;
-          if (!up || !isB(up.type[at(x, z)]) && up.type[at(x, z)] !== VOID) set(x, h2 + 1, z, cfg.ceilingLights && onGrid(x, z) ? role("light") : ref(palette.glass));
+          if (!up || !isB(up.type[at(x, z)]) && up.type[at(x, z)] !== VOID) set2(x, h2 + 1, z, cfg.ceilingLights && onGrid(x, z) ? role("light") : ref(palette.glass));
           continue;
         }
         if (t === FLOOR) {
@@ -4206,10 +4209,10 @@ var PlannerCore = (() => {
           const below = vox[idx(x, Y, z)];
           if (!ground && emits(below)) f = below;
           if (!ground && nearVoid(x, z)) {
-            set(x, 0, z, AC && cfg.trim !== false ? role("trim") : role("accent", s));
-            set(x, 1, z, ref(palette.rail || palette.glass));
+            set2(x, 0, z, AC && cfg.trim !== false ? role("trim") : role("accent", s));
+            set2(x, 1, z, ref(palette.rail || palette.glass));
           } else {
-            set(x, 0, z, f);
+            set2(x, 0, z, f);
             if (f === role("floor", s)) mark(x, Y, z, "floor", s);
           }
           const glassRoof = bridge(sp) && (!up || !isB(up.type[at(x, z)]));
@@ -4217,7 +4220,7 @@ var PlannerCore = (() => {
           else if (spireOf[at(x, z)] >= 0) {
           } else if (!(up && up.type[at(x, z)] === VOID)) {
             const c = cfg.ceilingLights && lightAt(sp, x, z) ? role("light", s) : glassRoof ? ref(palette.glass) : role("ceiling", s);
-            set(x, h2 + 1, z, c);
+            set2(x, h2 + 1, z, c);
             if (c === role("ceiling", s)) mark(x, Y + h2 + 1, z, "ceiling", s);
           }
           continue;
@@ -4239,22 +4242,22 @@ var PlannerCore = (() => {
         if (t === DOOR) {
           const dh = Math.max(2, Math.min(cfg.doorH, (hs.length ? Math.min(...hs) : h) - 1));
           const corr = near.find((s) => spaces2[s].kind === "corridor");
-          set(x, 0, z, role(corr != null ? "aisle" : "floor", corr ?? own));
-          set(x, dh + 1, z, role("frame", own));
+          set2(x, 0, z, role(corr != null ? "aisle" : "floor", corr ?? own));
+          set2(x, dh + 1, z, role("frame", own));
           const gd = ground && gateDoor.get(at(x, z));
           if (gd) {
             const steps = Math.min(2, gd.w - 1 >> 1), inArch = (y) => gd.p < steps && y > dh - (steps - gd.p);
-            for (let y = 1; y <= dh; y++) if (inArch(y)) set(x, y, z, role("frame", own));
+            for (let y = 1; y <= dh; y++) if (inArch(y)) set2(x, y, z, role("frame", own));
             if (gd.port) {
-              for (let y = Math.max(4, Math.ceil(dh / 2) + 1); y <= dh; y++) if (!inArch(y)) set(x, y, z, role("portcullis"));
+              for (let y = Math.max(4, Math.ceil(dh / 2) + 1); y <= dh; y++) if (!inArch(y)) set2(x, y, z, role("portcullis"));
             }
           }
           for (let y = dh + 2; y <= h; y++) {
             const r = trimOn && h >= 5 && y === h - 1 ? role("trim") : cfg.bands && h >= 6 && y === h - 1 ? role("accent", own) : role("wall", own);
-            set(x, y, z, r);
+            set2(x, y, z, r);
             if (r === role("wall", own)) mark(x, Y + y, z, wallPart(near.some((q) => spaces2[q].round), exterior), own);
           }
-          set(x, h + 1, z, topCut ? shaped("slope", topCut) : role("base", own));
+          set2(x, h + 1, z, topCut ? shaped("slope", topCut) : role("base", own));
           if (topCut) roofSlopes.push([x, Y + h + 1, z, own]);
           if (exterior) outMark(x, Y + h + 1, z, own);
           if (exterior && roofEdge && !topCut) {
@@ -4276,7 +4279,7 @@ var PlannerCore = (() => {
         const loCut = st.k > 0 && (lo === WALL || lo === DOOR) ? outline(x, z, plans[st.k - 1].T) : null;
         const sameBelow = loCut && loCut.side && cut && cut.side && loCut.side.side === cut.side.side && loCut.side.turn === cut.side.turn;
         const slabCut = cut && cut.side && (lo === OUT || lo === COURT || lo === VOID || sameBelow);
-        set(x, 0, z, slabCut ? shapedRole("base", own, cut.side) : role("base", own));
+        set2(x, 0, z, slabCut ? shapedRole("base", own, cut.side) : role("base", own));
         if (exterior) outMark(x, Y, z, own);
         for (let y = 1; y <= h; y++) {
           let r;
@@ -4298,11 +4301,11 @@ var PlannerCore = (() => {
           else if (exterior && winCol && (cfg.windows === "arrow" || cfg.windows === "cross") && y >= mid - 1 && y <= mid + 1) r = role("window", own);
           else if (exterior && crossArm && y === mid) r = role("window", own);
           else r = role("wall", own);
-          set(x, y, z, r);
+          set2(x, y, z, r);
           if (r === role("wall", own)) mark(x, Y + y, z, wallPart(near.some((q) => spaces2[q].round), exterior), own);
           else if (exterior && (r === role("skirting", own) || r === role("pillar", own))) outMark(x, Y + y, z, own);
         }
-        set(x, h + 1, z, topCut ? shaped("slope", topCut) : role("base", own));
+        set2(x, h + 1, z, topCut ? shaped("slope", topCut) : role("base", own));
         if (topCut) roofSlopes.push([x, Y + h + 1, z, own]);
         if (exterior) outMark(x, Y + h + 1, z, own);
         if ((exterior || court) && roofEdge && !topCut) {
@@ -4331,10 +4334,10 @@ var PlannerCore = (() => {
         }
         for (const { x, z, h, own } of ring.values()) {
           if ((x + z & 1) === 0) {
-            set(x, h, z, role("base", own));
+            set2(x, h, z, role("base", own));
             outMark(x, Y + h, z, own);
           }
-          set(x, h + 1, z, role("base", own));
+          set2(x, h + 1, z, role("base", own));
           outMark(x, Y + h + 1, z, own);
           parapet(x, z, h, own, true);
         }
@@ -4376,16 +4379,16 @@ var PlannerCore = (() => {
             const x = mx + dx, z = mz + dz, outer = dx === ox || dz === oz, slit = outer && (dx === 0 || dz === 0);
             for (let y = h; y <= h + 3; y++) {
               const v = slit && (y === h + 1 || y === h + 2) ? role("window", s) : role("wall", s);
-              set(x, y, z, v);
+              set2(x, y, z, v);
               if (v === role("wall", s)) outMark(x, Y + y, z, s);
             }
-            set(x, h + 4, z, roof);
+            set2(x, h + 4, z, roof);
             crest[at(x, z)] = 1;
-            if (dx === 0 || dz === 0) set(x, h - 1, z, role("base", s));
+            if (dx === 0 || dz === 0) set2(x, h - 1, z, role("base", s));
           }
-          set(mx, h + 5, mz, roof);
-          set(mx, h + 6, mz, role("bar", s));
-          set(mx, h - 2, mz, role("base", s));
+          set2(mx, h + 5, mz, roof);
+          set2(mx, h + 6, mz, role("bar", s));
+          set2(mx, h - 2, mz, role("base", s));
         }
       }
       function parapet(x, z, h, own, ext) {
@@ -4393,11 +4396,11 @@ var PlannerCore = (() => {
         const merlon = cren && t < cren[0];
         const every = cfg.parapetLamps ? cren ? P2 * Math.max(1, Math.round(S / P2)) : S : 3 * P2, md = (n) => ((x + z) % n + n) % n;
         const lamp = !noLights && (cren ? merlon && md(every) === 0 : cfg.parapetLamps && md(every) === 0);
-        set(x, h + 2, z, lamp ? role("light") : role("base", own));
+        set2(x, h + 2, z, lamp ? role("light") : role("base", own));
         crest[at(x, z)] = 1;
         if (ext && !lamp) outMark(x, Y + h + 2, z, own);
         if (merlon) {
-          set(x, h + 3, z, role("base", own));
+          set2(x, h + 3, z, role("base", own));
           if (ext) outMark(x, Y + h + 3, z, own);
         }
       }
@@ -6037,12 +6040,12 @@ var PlannerCore = (() => {
     model.roofLights = 0;
     for (let c = 0; c < WL; c++) if (roof[c] >= 0 && !bad(roof[c])) dark.push(roof[c]);
     const images = (c) => {
-      const set = [c];
-      for (const ax of model.sym || []) for (const o of set.slice()) {
+      const set2 = [c];
+      for (const ax of model.sym || []) for (const o of set2.slice()) {
         const x = o % W2, z = o / W2 | 0, m = ax === "x" ? W2 - 1 - x + z * W2 : x + (L - 1 - z) * W2;
-        if (!set.includes(m)) set.push(m);
+        if (!set2.includes(m)) set2.push(m);
       }
-      return set.slice(1);
+      return set2.slice(1);
     };
     const lightRoof = (f, mirrored) => {
       const g = glowOf(vox[f], f), put = g || li;
@@ -7696,6 +7699,319 @@ var PlannerCore = (() => {
     });
   }
 
+  // ../../docs/js/settings.js
+  var roundShape = (sh) => ["round", "mixed", "hub"].includes(sh);
+  var LIGHT_SWITCHES = ["floorLights", "ceilingLights", "courtLights", "domeGlow", "streetLamps", "autoLight"];
+  var STYLE_HINTS = {
+    cross: "A core room with up to four arms, corner labs between them, and enclosed courtyards. 9 rooms gives the classic plan; more rooms split the arms.",
+    ring: 'A core inside a ring corridor, with rooms around the outside edge. Set Centre to "Open courtyard" for a cloister.',
+    spine: "One long corridor down the middle with rooms on both sides and a main hall across the centre.",
+    grid: "The footprint split into blocks of rooms with corridors between them, like a campus. Use Shuffle for different splits.",
+    pavilion: "Separate room blocks with open ground between them, joined by hallways. The core sits in the middle; Shuffle changes which blocks the hallways join. Longer hallways leave fewer, smaller blocks in the same footprint.",
+    warehouse: "Rows of long warehouses, each with an office and a wide loading door onto a concrete yard, facing service roads; a cross road links the roads at one end. Every building has its own door and stairs, and light poles line the roads.",
+    industrial: "A wide main road with plots on both sides: factory halls (control room, assembly, storage) behind gravel yards, storage yards behind them, and spur roads between plots.",
+    city: "A street grid with sidewalks. Each block holds one to four buildings with alleys between them, or a parking lot, a park or a paved plaza. Light poles line every curb.",
+    village: "A green with a well in the middle and a village hall facing it; dirt paths wander out to the edges, lined with cottages, each with a garden behind. No roads, so no light poles: hidden ground lights keep it lit.",
+    town: "A paved market square, with a market hall when it is large enough, and streets leaving from the middle of each side. Rows of buildings face the square and the streets, with gardens behind.",
+    suburb: "A main road with cul-de-sacs off both sides, each ending in a turning circle, and a community centre. Houses line the streets behind front lawns, with a driveway to each front door.",
+    castle: "A curtain wall round a bailey, with a tower on each corner and a gatehouse between two gate towers in the middle of the front (south) wall. The towers rise a floor above the wall, with doorways out onto the battlemented wall-walk on its roof. Keep and bailey: a keep stands in the bailey, and the wall holds a passage (rooms when it is wide enough). Quadrangle: ranges of rooms all round inside the wall, round a courtyard. Concentric: a lower outer ring of walls round an inner one. Two wards: a cross wall with a middle gate splits the bailey in two."
+  };
+  var PANELS = [
+    { key: "plan", label: "Plan", groups: [
+      { label: "Shape", items: [
+        { type: "select", key: "style", label: "Style" },
+        { type: "hint", id: "styleHint", for: "style", fold: true },
+        { type: "range", key: "width", label: "Footprint width (X)", slider: [32, 192], min: 24, max: 256 },
+        { type: "range", key: "length", label: "Footprint length (Z)", slider: [32, 192], min: 24, max: 256 },
+        { type: "range", key: "rooms", label: "Number of rooms (including the core or main hall)", labelId: "roomsLbl", slider: [1, 30], min: 1, max: 40 },
+        { type: "select", key: "roomShape", label: "Room shape", options: [["rect", "Rectangular"], ["round", "Circular"], ["mixed", "Mix of circular and rectangular"], ["hub", "Circular core only"], ["octagon", "Eight-sided"], ["octmixed", "Mix of eight-sided and rectangular"]] },
+        { type: "check", key: "oddRooms", label: "Odd room sizes", help: "Every room's floor comes out an odd number of blocks across, both ways, so it has a middle row and column (for a multiblock's controller, a doorway or a floor design's centre). Walls move a block where they need to; your other settings stay as they are." },
+        { type: "hint", id: "oddHint", hidden: true }
+      ] },
+      { label: "Castle", id: "castleF", ctx: true, items: [
+        { type: "select", key: "castlePlan", label: "Castle plan", options: [["random", "Picked from the seed"], ["keep", "Keep and bailey"], ["quad", "Quadrangle (ranges round a courtyard)"], ["concentric", "Concentric (two rings of walls)"], ["wards", "Two wards (a cross wall)"]] },
+        { type: "select", key: "castleTowers", label: "Castle towers", options: [["random", "Picked from the seed"], ["round", "Round"], ["square", "Square"], ["mixed", "Round corners, square gate towers"], ["octagon", "Eight-sided"]] },
+        { type: "check", key: "portcullis", label: "Gatehouse: arched gate, portcullis and murder holes", help: "The gate's doorways get a stepped arch; the outer one a portcullis of bars, half raised; and with a floor above the gate passage, murder holes (bars) in its ceiling" },
+        { type: "check", key: "moat", label: "Moat round the castle", help: "A ditch 3 deep all round the castle, inside the plot's edge. The schematic goes 3 blocks below the ground, with earth under the rest of the plot." },
+        { type: "check", key: "moatWater", id: "moatWaterL", label: "Fill the moat with water", help: "Fill the moat with water, 2 deep, one block below the kerb. It is held in on every side by its banks, so nothing spills when the schematic is pasted." },
+        { type: "more", label: "All castle options", win: "castleWin", sub: "Tower roofs, flanking towers, barbican, drawbridge" }
+      ] },
+      { label: "Pavilions", id: "pavF", ctx: true, items: [
+        { type: "range", key: "hall", id: "hallF", label: "Hallway length between pavilions", slider: [1, 24], min: 1, max: 40 },
+        { type: "check", key: "skybridge", id: "skybridgeF", label: "Glass skybridges: hallways with glass walls and roof" },
+        { type: "check", key: "floatBridges", id: "floatBridgesF", label: "Floating bridges: hallways on upper floors only; each pavilion gets its own door and stairs" }
+      ] },
+      { label: "Round rooms and turrets", id: "roundG", ctx: true, items: [
+        { type: "select", key: "roundRoof", id: "roundRoofF", label: "Roof of circular rooms", options: [["dome", "Dome, with a glass oculus"], ["spire", "Wizard tower spire"], ["flat", "Flat"]] },
+        { type: "hint", id: "roundHint", for: "roundRoof", fold: true, text: "A circular room is the largest circle that fits its space; longer rooms get straight sides and round ends. In a mix, about half the rooms and the core are circular. Domes go on circular rooms with nothing built above them; the others keep a flat roof. Floors above the ground can set their own room shape under Floors; over circular rooms, rooms stay the shape the walls below leave them." },
+        { type: "check", key: "hangTurrets", id: "hangTurretsF", label: "Hanging turrets on upper floors", help: "On the top floor, or the top two floors, a smaller round turret juts out from the main tower, held up by a pointed corbel instead of pillars" }
+      ] },
+      { label: "Paths and doors", items: [
+        { type: "select", key: "center", id: "centerF", label: "Centre", options: [["hub", "Core room"], ["courtyard", "Open courtyard"], ["none", "No central hall"]] },
+        { type: "range", key: "corridor", label: "Corridor width", labelId: "corridorLbl", slider: [2, 8], min: 2, max: 9 },
+        { type: "range", key: "door", label: "Doorway width (rooms and core)", slider: [1, 8], min: 1, max: 9, help: "Doorways into rooms and the core. Where two corridors meet they stay open at full width." },
+        { type: "custom", key: "entrances", id: "entrF", label: "Outside entrances" }
+      ] },
+      { label: "Variation", items: [
+        { type: "custom", key: "seed" }
+      ] }
+    ] },
+    { key: "floors", label: "Floors", groups: [
+      { label: "Floors", items: [
+        { type: "range", key: "floors", label: "Floors", slider: [1, 8], min: 1, max: 8 }
+      ] },
+      { label: "Below and between", id: "serviceG", items: [
+        { type: "check", key: "basement", label: "Service basement under the building" },
+        { type: "range", key: "basementH", id: "basementF", label: "Basement height (clear blocks)", slider: [2, 12], min: 2, max: 16 },
+        { type: "check", key: "groundFill", id: "groundFillL", label: "Fill around the basement with earth", help: "Dirt below the ground and grass at it, outside the building, so a pasted schematic meets the terrain instead of leaving a pit" },
+        { type: "hint", id: "basementHint", for: "basement", fold: true, text: "An open level under the whole building, with pillars under the walls, walkways under the corridors and stairs down from the core or largest room. The main floor is its ceiling." },
+        { type: "check", key: "service", id: "serviceC", label: "Service floor between floors for cables and pipes" },
+        { type: "range", key: "serviceH", id: "serviceF", label: "Service floor height (clear blocks)", slider: [2, 6], min: 2, max: 6 },
+        { type: "hint", id: "serviceHint", for: "service", fold: true, text: "A crawl space between each floor and the next, wherever both are built: walled round its edge, lit on the light grid, a ladder up into it from the floor below, and the stairs pass through it." }
+      ] },
+      { label: "Ceiling heights", items: [
+        { type: "hint", id: "heightsHint", text: "With several floors these set the top floor; the floors below use the lower-floor height." },
+        { type: "range", key: "roomH", label: "Room ceiling height (clear blocks)", slider: [3, 30], min: 3, max: 40 },
+        { type: "range", key: "hubH", label: "Core / main hall height", slider: [3, 30], min: 3, max: 40 },
+        { type: "range", key: "corrH", label: "Corridor height", slider: [3, 30], min: 3, max: 40 },
+        { type: "range", key: "doorH", label: "Doorway height", slider: [2, 12], min: 2, max: 20 }
+      ] },
+      { label: "Upper floors", id: "upperF", items: [
+        { type: "range", key: "storeyH", id: "storeyHF", label: "Height of each lower floor (clear blocks)", slider: [3, 16], min: 3, max: 24 },
+        { type: "range", key: "atrium", id: "atriumF", label: "Atrium through floors (1 = none)", slider: [1, 8], min: 1, max: 8 },
+        { type: "range", key: "overhang", id: "overhangF", label: "Upper floors may overhang by (blocks)", slider: [0, 6], min: 0, max: 6 },
+        { type: "select", key: "massing", id: "massingF", label: "Massing", options: [["none", "None (every floor covers the plan below)"], ["stepped", "Stepped terraces (floors step down from the core to the edges)"], ["hero", "Hero tower (a tall core over a low podium)"], ["skyline", "Skyline (big rooms rise high, small rooms stay low)"]], help: "How the building's height is shared out. The core (or the largest room) rises all the floors; the rest rise fewer, so the base reads as several volumes, with roof terraces where a part is lower than its neighbour." },
+        { type: "select", key: "stairTowers", id: "stairTowersF", label: "Stair towers", options: [["0", "None (stairs inside the building)"], ["1", "One"], ["2", "Two"], ["4", "Four"]], help: "Stair towers stand out from the outer walls, each with a spiral stair, instead of stairs in the rooms." },
+        { type: "hint", id: "stairTowersHint", for: "stairTowers", fold: true, text: "Stair towers (7 \xD7 7 inside) stand out 8 blocks from straight stretches of outer wall, with a spiral stair and a doorway into the building on each floor, so the rooms keep their floor for machines. They rise as high as the wall behind them, and stand outside the footprint, so the schematic is up to 16 wider and longer. With them, floors don't overhang. Cross, ring, spine and campus grid, 2 floors or more." },
+        { type: "hint", id: "massingHint", for: "massing", fold: true, text: "Massing shapes the building's height: the core or largest room rises all the floors and steps back near the top, and the rest rise fewer, joined to the core so every floor stays one building. It works with 2 floors or more, on single-building styles (not districts or wizard towers)." },
+        { type: "range", key: "pillarSpacing", id: "pillarSpacingF", label: "Pillar spacing under overhangs (blocks)", slider: [4, 16], min: 4, max: 16 },
+        { type: "more", label: "Per-floor plans", win: "floorsWin", sub: "Give each floor above the ground its own layout and rooms" }
+      ] }
+    ] },
+    { key: "blocks", label: "Blocks", groups: [
+      { label: "Progress and theme", items: [
+        { type: "select", key: "progress", label: "My progress", help: "The stage you've reached in the game. Blocks you can't make yet are greyed out and marked, the colour tools leave them out, and Randomize picks themes you can build." },
+        { type: "hint", for: "progress", fold: true, text: "Set the stage you've reached, and the planner marks the blocks you can't make yet. Each theme shows the stage its blocks need." },
+        { type: "custom", key: "theme" },
+        { type: "hint", id: "adaptNote", hidden: true }
+      ] },
+      { label: "Parts", items: [
+        { type: "custom", key: "parts" },
+        { type: "hint", text: "Pick a part, then Change block\u2026 to choose another (or double-click the part) from the pack's 12,000+ blocks, by name or by colour. Tick Glowing in the picker to make any full block a light source with the Architect's Glowbrush." },
+        { type: "hint", text: "Walls, floors and ceilings can blend from one block to another: pick one and use Add gradient\u2026." }
+      ] }
+    ] },
+    { key: "details", label: "Details", groups: [
+      { label: "Floors and walls", items: [
+        { type: "select", key: "floorStyle", label: "Room floors", options: [["aisle", "Centre aisle with accent lines"], ["border", "Accent border"], ["tiles", "Framed tiles (lights at the crossings)"], ["checker", "Large checkerboard with border"], ["chess", "Fine checkerboard"], ["bosses", "Framed lights"], ["lattice", "Crossing straps"], ["brackets", "Corner brackets"], ["plaid", "Plaid"], ["dots", "Dotted"], ["stripes", "Stripes"], ["chevron", "Chevrons"], ["bond", "Brick bond"], ["spiral", "Square spiral"], ["star", "Compass star"], ["rosette", "Rosette"], ["banded", "Checker band border"], ["cross", "Cross inlay"], ["medallion", "Woven medallion"], ["rings", "Concentric squares"], ["diamond", "Concentric diamonds"], ["weave", "Basket weave"], ["pads", "Machine pads (squares sized for multiblocks)"], ["plain", "Plain"], ["mixed", "Mixed: a design per room"]] },
+        { type: "select", key: "padSize", id: "padSizeF", label: "Machine pad size", options: [["auto", "Auto: suits My progress, smaller where a room is small"], ["3", "3 \xD7 3 (Coke Oven, EBF, Vacuum Freezer)"], ["5", "5 \xD7 5 (Pyrolyse Oven, Industrial Centrifuge)"], ["7", "7 \xD7 7 (Chemical Plant, Molecular Transformer)"], ["9", "9 \xD7 9 (Mega Chemical Reactor, Elemental Duplicator)"], ["11", "11 \xD7 11 (Coolant Tower, Drone Centre)"], ["15", "15 \xD7 15 (Fusion Reactor, Solar Tower)"]], help: "Pads for GregTech multiblocks, each framed by a one-block border for hatches, cables and pipes, with walkways at least 3 wide between them and round the walls. Lights go only in the walkways." },
+        { type: "select", key: "corridorEdges", label: "Corridor floor edges", options: [["light", "Light blocks"], ["accent", "Accent colour"], ["none", "Same as floor"]] },
+        { type: "select", key: "windows", label: "Exterior windows", options: [["slots", "Slots"], ["tall", "Tall"], ["arrow", "Arrow slits"], ["cross", "Cross slits"], ["none", "None"]] },
+        { type: "select", key: "courtyard", label: "Courtyards", options: [["glass", "Glass roof (enclosed)"], ["open", "Open (no roof)"]] },
+        { type: "check", key: "courtWindows", label: "Windows facing courtyards" },
+        { type: "check", key: "bands", label: "Accent bands near floor and ceiling" }
+      ] },
+      { label: "Roof and defences", items: [
+        { type: "check", key: "parapet", label: "Roof parapet" },
+        { type: "select", key: "crenels", label: "Battlements", options: [["auto", "On castles only"], ["plain", "None"], ["1-1", "1 merlon, 1 gap"], ["2-1", "2 merlons, 1 gap"], ["3-2", "3 merlons, 2 gaps"]], help: "Merlons (raised blocks) along the parapet, with gaps (crenels) between them; every third merlon holds a lamp. Battlements replace the 45\xB0 cut on the roof edge." },
+        { type: "check", key: "machicolations", label: "Machicolations (overhanging parapet)", help: "The parapet stands one block out from the wall on a row of corbels, so the roof's edge juts out. On a castle, on its towers and gatehouse; on other buildings, all round the outside of the roof, in place of the 45\xB0 roof edge cut." },
+        { type: "check", key: "bartizans", label: "Bartizans (corner turrets)", help: "A small turret with a pointed cap, hung on a corbel. On a castle, on each outside corner of a square tower's top; on other buildings, on each square outside corner of the roof." },
+        { type: "check", key: "talus", label: "Talus (sloped foot of the outer walls)", help: "A sloped foot one block high along the outside of the outer walls, leaving doorways clear. Not round courtyards or a castle's bailey." },
+        { type: "check", key: "grandEntrance", id: "grandEntranceF", label: "Grand entrance (pylons either side of each outside door)", help: "At each doorway in the outside walls, a tall pylon either side, joined by a lintel across the front, with a lamp in each pylon. On a castle, only at the main doors: the keep or great hall, and the gates. Not on other districts." },
+        { type: "check", key: "perimeterWall", id: "perimeterWallF", label: "Perimeter wall with a gate", help: "A wall 4 high round the plot's edge, with a lit post every 8 blocks and one gate. Round a building it stands 10 out, with a paved yard inside and a walk from the gate to the main door; round a district the streets run out to it and the gate is where a road meets the edge. The plot grows to make room. Not on castles." },
+        { type: "check", key: "bentApproach", id: "bentApproachF", label: "Bent approach (the gate is off to one side)", help: "The gate is set off to one side of the main door, and the walk runs along inside the wall before it turns to the door, so the way in is not a straight line." },
+        { type: "check", key: "water", id: "waterF", label: "Water: pools, fountains, canals and footbridges", help: "Still water, 2 deep and flush with the ground, held in on every side and never near the plot's edge: a pool in each plaza (and in a walled yard), with a fountain in a large one; a canal with a footbridge across it on a large lawn, a pond on a smaller one; and a pool filling each courtyard of the ground floor. The schematic goes 2 blocks below the ground." }
+      ] },
+      { label: "Slopes (ArchitectureCraft)", items: [
+        { type: "check", key: "shapes", label: "Use ArchitectureCraft slopes" },
+        { type: "check", key: "chamfer", in: "shapesF", label: "Chamfered ceilings along every wall" },
+        { type: "check", key: "trim", in: "shapesF", label: "Neon trim strip under the chamfers" },
+        { type: "check", key: "bevel", in: "shapesF", label: "Angled room corners" },
+        { type: "check", key: "roofSlope", in: "shapesF", label: "Cut outside edges: sloped roof edges and angled outside corners" },
+        { type: "hint", for: "shapes", fold: true, text: "Slopes and corner pieces are ArchitectureCraft shapes cut from the Slopes block. The schematic stores the shape and its direction for each block. WorldEdit's //paste keeps them. Stock Schematica's survival printer doesn't, so use a Schematica build that prints ArchitectureCraft shapes, place shaped blocks by hand, or use the commands export." }
+      ] }
+    ] },
+    { key: "light", label: "Lighting", groups: [
+      { label: "Light sources", items: [
+        { type: "check", key: "noLights", label: "No light sources at all", help: "Places no block that gives light: no light blocks, nothing glowbrushed or glowing, no light poles and no auto-lighting, even where the theme uses them. Light blocks the theme would place become the plain block around them; glowing bars and trim stay as plain blocks. Mobs can spawn in the dark spots." },
+        { type: "check", key: "floorLights", label: "Light blocks in the floor grid" },
+        { type: "check", key: "ceilingLights", label: "Light blocks in the ceiling grid" },
+        { type: "check", key: "wallBars", label: "Vertical light bars on walls" },
+        { type: "check", key: "courtLights", label: "Lights in courtyard roofs" },
+        { type: "check", key: "parapetLamps", label: "Lamps in roof parapets", help: "A lamp in the roof parapet (or battlements) every light spacing, so the roof and terraces are lit from their edge and no lamp stands where you walk. Needs a roof parapet, battlements or machicolations; where the roof's edge is cut at 45\xB0 there is no parapet to hold them." },
+        { type: "check", key: "domeGlow", label: "Glowpainted lights in domes" },
+        { type: "check", key: "streetLamps", label: "Light poles in districts (off: lights hidden in the paving)" },
+        { type: "check", key: "autoLight", label: "Add floor lights at any dark spots", help: "Glowbrushes a block wherever mobs could spawn: on every floor, outdoor ground, and the roofs and terraces (the tops of parapets and merlons, glass and slopes aside). Outdoor ground and roofs get a grid of lights first, then the darkest spots are filled in." }
+      ] },
+      { label: "Grid", items: [
+        { type: "range", key: "lightSpacing", label: "Light and bar spacing", slider: [3, 9], min: 2, max: 12 }
+      ] },
+      { label: "Light levels", items: [
+        { type: "hint", id: "lightNote" },
+        { type: "custom", key: "lightLevels" }
+      ] }
+    ] },
+    { key: "rooms", label: "Rooms", groups: [
+      { label: "Rooms", items: [
+        { type: "check", key: "perRoom", label: "Each room gets its own accent colour" },
+        { type: "custom", key: "roomList" },
+        { type: "hint", text: "Left swatch: wall bands and floor lines. Right swatch: wall light bars." }
+      ] }
+    ] },
+    { key: "materials", label: "Materials", groups: [
+      { label: "Blocks to gather", items: [
+        { type: "custom", key: "materials" },
+        { type: "hint", text: `Glowing blocks are ArchitectureCraft "Square (Glow)" shapes: cut the block into a Square on the Architect's Sawbench, then use the Architect's Glowbrush on it. Slopes are cut on the Sawbench too. The schematic stores each one's shape, material and direction. WorldEdit pastes them as they are. Stock Schematica's survival printer matches items without that data, so it may place the wrong shape, colour or direction: use a Schematica build that prints shapes, place them by hand, or use the setblock commands.` }
+      ] }
+    ] },
+    { key: "about", label: "About", groups: [] }
+  ];
+  var WINDOWS = {
+    themeWin: { label: "Themes", panel: "blocks", items: [
+      { type: "hint", text: "Each theme sets the block for every part. The tag shows the stage its blocks need; the strip shows its walls, base, pillars, accent, floors, aisles, ceilings and lights." }
+    ] },
+    castleWin: { label: "Castle options", panel: "plan", items: [
+      { type: "hint", text: "The castle's plan, towers, gatehouse and moat are under Plan; the rest are here." },
+      { type: "select", key: "towerRoof", label: "Tower roofs", options: [["auto", "Auto (round towers follow the circular rooms' roof)"], ["spire", "Pointed on every tower"], ["battlements", "Battlements on every tower"]], help: "Pointed: a tall pointed roof on every tower, square and eight-sided ones too. Battlements: every tower has a flat top behind battlements. Auto: round towers follow the roof of circular rooms, the others have battlements." },
+      { type: "check", key: "flankTowers", label: "Flanking towers along long walls", help: "On a long wall, one tower (two on a very long one) set into it, standing out from its face as far as the corner towers" },
+      { type: "check", key: "barbican", label: "Barbican in front of the gate", help: "A walled passage, one floor high, in front of the gate: the way in goes through it, and its roof is reached from the gatehouse" },
+      { type: "check", key: "drawbridge", id: "drawbridgeL", label: "Drawbridge over the moat", help: "A lowered drawbridge of boards on beams across the moat, with chains up to the gate's wall. Without it, an earth causeway crosses the moat." },
+      { type: "hint", id: "moatHint", text: 'Without "Fill the moat with water" the moat is dug dry: fill it with water yourself once the castle is built (a water bucket along the bed, or source blocks every other block). Its bed is lit so nothing spawns in it before then.' }
+    ] },
+    floorsWin: { label: "Per-floor plans", panel: "floors", items: [
+      { type: "hint", id: "floorsHint", text: "Each floor above the ground can have its own plan, fitted over the floor below. Rooms cut short by the edge grow into the space left, and rooms too small to use join a neighbour. Railed stairs join every floor to the next; outside doors are on the ground floor only. The atrium is an open octagonal well over the core, with a railed, glowing gallery on each floor it passes. Overhangs stand on pillars, spaced evenly along each outer wall, as near the pillar spacing as fits. A pillar gets a wider base and capital only where both fit wholly under the floor above; elsewhere it is a plain 1\xD71 column." }
+    ] },
+    randPop: { label: "Randomize", items: [
+      { type: "check", key: "mirror", id: "mirF", label: "Mirror one axis", help: "Mirror the plan on one axis: left to right on a plot wider than long, front to back on one longer than wide (on a square plot the seed picks; wizard towers always mirror left to right). Works with Cross, Ring, Spine, Campus grid, Wizard towers and the Warehouse, Industrial, Cityscape and Town square districts; Randomize then picks only those." },
+      { type: "check", key: "symmetric", id: "symF", label: "Mirror both axes", help: "Mirror the plan on both axes, so the left matches the right and the front the back. Works with Cross, Ring, Spine, Campus grid, Wizard towers and the Warehouse, Industrial, Cityscape and Town square districts; Randomize then picks only those." },
+      { type: "check", key: "allowSeams", id: "seamF", label: "Allow slope seams", help: "Randomize normally skips a base where sloped edges don't all line up (a slope stopping short in the air or meeting another at a different angle). Turn this on to keep such bases; the seams are still listed and can be shown in the Layers view." }
+    ] }
+  };
+  var NUMS = ["width", "length", "rooms", "hall", "corridor", "door", "floors", "atrium", "overhang", "pillarSpacing", "storeyH", "serviceH", "roomH", "hubH", "corrH", "doorH", "basementH", "lightSpacing"];
+  var SELS = ["style", "roomShape", "roundRoof", "center", "floorStyle", "padSize", "massing", "stairTowers", "castlePlan", "castleTowers", "towerRoof", "corridorEdges", "windows", "courtyard", "crenels"];
+  var CHKS = ["basement", "groundFill", "service", "autoLight", "floorLights", "ceilingLights", "wallBars", "bands", "courtWindows", "courtLights", "domeGlow", "hangTurrets", "streetLamps", "parapet", "portcullis", "barbican", "moat", "moatWater", "drawbridge", "flankTowers", "machicolations", "bartizans", "talus", "grandEntrance", "perimeterWall", "bentApproach", "water", "parapetLamps", "perRoom", "shapes", "chamfer", "trim", "bevel", "roofSlope", "skybridge", "floatBridges", "symmetric", "mirror", "oddRooms"];
+  var LOCKABLE = [...NUMS, ...SELS, ...CHKS.filter((k) => k !== "autoLight"), "entrances", "seed", "preset"];
+  var ownPlans = (S) => Array.from({ length: S.floors - 1 }, (_, k) => floorPlan(S, k + 1)).filter((f) => f.own);
+  var anyRoundRooms = (S) => roundShape(S.roomShape) || !!STYLES[S.style]?.round || ownPlans(S).some((f) => roundShape(f.roomShape));
+  function oddHintText(S) {
+    const ow = oddSize(S.width | 0), ol = oddSize(S.length | 0);
+    return ow !== (S.width | 0) || ol !== (S.length | 0) ? `Footprint ${ow} \xD7 ${ol}: an odd footprint, so rooms centred on it come out odd too. Walls move a block where a room needs it; a wall that can't move stays a block thicker.` : "Walls move a block where a room needs it; a wall that can't move stays a block thicker.";
+  }
+  function formState(S) {
+    const district2 = !!STYLES[S.style]?.district, repeat = !!STYLES[S.style]?.repeat, castle = S.style === "castle";
+    const multi = S.floors >= 2, h = {};
+    h.centerF = !(S.style === "ring" || S.style === "spine");
+    h.entrF = district2;
+    h.floatBridgesF = S.style !== "pavilion" || !multi;
+    h.skybridgeF = h.hallF = !(S.style === "pavilion" || ownPlans(S).some((f) => f.style === "pavilion"));
+    h.basementF = h.basementHint = h.groundFillL = !S.basement;
+    h.pavF = h.hallF && h.floatBridgesF;
+    h.hangTurretsF = S.style !== "tower" || !multi;
+    h.castleF = !castle;
+    h.grandEntranceF = district2 && !castle;
+    h.perimeterWallF = castle;
+    h.bentApproachF = castle || district2 || !S.perimeterWall;
+    h.drawbridgeL = h.moatWaterL = !S.moat;
+    h.moatHint = !S.moat || !!S.moatWater;
+    h.storeyHF = h.floorsHint = h.atriumF = h.overhangF = h.heightsHint = !multi;
+    if (castle) h.overhangF = h.atriumF = true;
+    h.upperF = !multi;
+    h.pillarSpacingF = !multi || !S.overhang;
+    h.massingF = h.massingHint = !multi || district2 || repeat;
+    h.stairTowersF = h.stairTowersHint = !multi || !STAIR_TOWER_STYLES.includes(S.style);
+    if (stairTowersOn(S)) h.overhangF = h.pillarSpacingF = true;
+    h.padSizeF = S.floorStyle !== "pads" && !Object.values(S.roomOverrides || {}).some((o) => o.floor === "pads");
+    h.serviceC = !multi || castle;
+    h.serviceF = h.serviceHint = !S.service || !multi || castle;
+    h.shapesF = !S.shapes;
+    h.roundRoofF = h.roundHint = !anyRoundRooms(S);
+    h.oddHint = !S.oddRooms;
+    const labels = {
+      roomsLbl: district2 ? "Number of buildings (about)" : "Number of rooms (including the core or main hall)",
+      corridorLbl: district2 ? "Road width (asphalt is one wider)" : "Corridor width"
+    };
+    const off = Object.fromEntries(LIGHT_SWITCHES.map((k) => [k, !!S.noLights]));
+    const hideOptions = { center: S.style === "ring" ? ["none"] : S.style === "spine" ? ["courtyard"] : [] };
+    return { hidden: h, labels, off, max: { atrium: S.floors }, hideOptions, texts: { styleHint: STYLE_HINTS[S.style] || "", oddHint: oddHintText(S) } };
+  }
+  function form(S, tiers = []) {
+    const st = formState(S), locks = S.locks || [];
+    const choices = {
+      style: Object.entries(STYLES).map(([k, v]) => [k, v.label]),
+      progress: [["", "Not set: every block"], ...tiers.map((t) => [t, t])]
+    };
+    const item = (i) => {
+      const o = { ...i, hidden: i.id in st.hidden ? st.hidden[i.id] : i.in ? !!st.hidden[i.in] : !!i.hidden };
+      if (i.labelId && st.labels[i.labelId]) o.label = st.labels[i.labelId];
+      if (i.type === "hint" && i.id in st.texts) o.text = st.texts[i.id];
+      if (i.type === "select") {
+        const no = st.hideOptions[i.key] || [];
+        o.options = (i.options || choices[i.key] || []).filter(([v]) => !no.includes(v));
+        o.value = S[i.key] == null ? "" : String(S[i.key]);
+      }
+      if (i.type === "range") {
+        if (i.key in st.max) {
+          o.max = st.max[i.key];
+          o.slider = [i.slider[0], st.max[i.key]];
+        }
+        o.value = S[i.key];
+      }
+      if (i.type === "check") {
+        o.value = !!S[i.key];
+        o.off = !!st.off[i.key];
+      }
+      if (i.key === "entrances") o.value = [...S.entrances || []];
+      if (i.key === "seed") o.value = S.seed | 0;
+      const lk = lockKey(i);
+      if (lk) {
+        o.lock = lk;
+        o.locked = locks.includes(lk);
+      }
+      return o;
+    };
+    const items = (its) => its.map(item);
+    const shows = (its) => its.some((i) => !i.hidden && i.type !== "hint" && i.type !== "more");
+    return {
+      panels: PANELS.map((p) => ({ ...p, locks: lockState(sectionLocks(p.key), locks), groups: p.groups.map((g) => {
+        const its = items(g.items);
+        return { ...g, hidden: !!st.hidden[g.id] || !shows(its), items: its };
+      }) })),
+      windows: Object.fromEntries(Object.entries(WINDOWS).map(([k, w]) => [k, { ...w, items: items(w.items) }]))
+    };
+  }
+  function setSetting(S, key, value) {
+    const i = itemOf(key);
+    if (key === "entrances") S.entrances = ["N", "S", "W", "E"].filter((d) => value.includes(d));
+    else if (key === "seed") S.seed = Math.max(1, +value | 0);
+    else if (i && i.type === "range") {
+      const x = Math.round(+value);
+      if (!Number.isFinite(x)) return false;
+      S[key] = Math.max(i.min, Math.min(formState(S).max[key] ?? i.max, x));
+    } else if (i && i.type === "select") {
+      S[key] = String(value);
+      if (key === "style" && S.style === "tower" && S.roundRoof === "dome") S.roundRoof = "spire";
+    } else if (i && i.type === "check") {
+      S[key] = !!value;
+      if (S[key] && (key === "symmetric" || key === "mirror")) S[key === "symmetric" ? "mirror" : "symmetric"] = false;
+    } else return false;
+    return true;
+  }
+  function toggleLocks(S, keys) {
+    const locks = S.locks || [];
+    const all = keys.every((k) => locks.includes(k));
+    S.locks = (all ? locks.filter((k) => !keys.includes(k)) : [.../* @__PURE__ */ new Set([...locks, ...keys])]).filter((k) => LOCKABLE.includes(k));
+  }
+  var sectionLocks = (panel) => [
+    ...PANELS.find((p) => p.key === panel).groups.flatMap((g) => g.items),
+    ...Object.values(WINDOWS).filter((w) => w.panel === panel).flatMap((w) => w.items)
+  ].map(lockKey).filter(Boolean);
+  var lockKey = (i) => i.type === "custom" ? i.key === "theme" ? "preset" : LOCKABLE.includes(i.key) ? i.key : null : LOCKABLE.includes(i.key) ? i.key : null;
+  var itemOf = (key) => [...PANELS.flatMap((p) => p.groups.flatMap((g) => g.items)), ...Object.values(WINDOWS).flatMap((w) => w.items)].find((i) => i.key === key && i.type !== "custom");
+  var lockState = (keys, locks) => {
+    const n = keys.filter((k) => locks.includes(k)).length;
+    return !keys.length ? "none" : n === keys.length ? "all" : n ? "some" : "off";
+  };
+
   // entry.mjs
   var CAT = null;
   var cat = () => {
@@ -7715,6 +8031,16 @@ var PlannerCore = (() => {
   var themes2 = () => Object.keys(presets(cat()));
   var defaults = () => JSON.stringify(adoptSettings(DEFAULT(), cat()));
   var adopt = (settingsJson) => JSON.stringify(adoptSettings(parse(settingsJson), cat()));
+  function set(settingsJson, key, valueJson) {
+    const S = parse(settingsJson);
+    return setSetting(S, key, JSON.parse(valueJson)) ? JSON.stringify(S) : null;
+  }
+  function lock(settingsJson, keysJson) {
+    const S = parse(settingsJson);
+    toggleLocks(S, JSON.parse(keysJson));
+    return JSON.stringify(S);
+  }
+  var form2 = (settingsJson) => JSON.stringify(form(adoptSettings(parse(settingsJson), cat()), cat().tiers));
   function randomize(settingsJson, seed) {
     const g = randomBase(adoptSettings(parse(settingsJson), cat()), cat(), lcg(seed));
     return { settings: g.S ? JSON.stringify(g.S) : null, tried: g.tried, problems: g.S ? [] : g.last };

@@ -1,0 +1,626 @@
+package com.druidicdata.baseplanner.client;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import net.minecraft.client.gui.FontRenderer;
+import net.minecraft.client.resources.I18n;
+
+import org.lwjgl.input.Keyboard;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+
+/**
+ * A column of settings controls drawn from the planner's settings table (the core's form(): groups of selects,
+ * ranges, check boxes, notes and window buttons, with the website's rules already applied), as the website draws
+ * its settings column: labels, dropdowns, sliders with number boxes, check boxes, padlocks and notes. Nothing here
+ * knows any setting: a new control on the website appears here with the next core. Changes go to {@link Actions}.
+ */
+final class SettingsColumn {
+
+    interface Actions {
+
+        /** A setting changed from its control; the core applies it as the page does. */
+        void set(String key, JsonElement value);
+
+        /** Padlocks pressed: these settings locked, or unlocked when they all are. */
+        void lock(List<String> keys);
+
+        /** A window's button pressed (Castle options, Per-floor plans...). */
+        void open(String window);
+
+        /** The seed's Shuffle button. */
+        void shuffle();
+    }
+
+    private static final int SCROLLBAR = 4;
+    private static final String[][] DIRS = { { "N", "baseplanner.dir.N" }, { "S", "baseplanner.dir.S" },
+        { "W", "baseplanner.dir.W" }, { "E", "baseplanner.dir.E" } };
+
+    private final Actions act;
+    int x, y, w, h;
+    private int scroll, content;
+    private final Set<String> collapsed = new HashSet<>();
+
+    // what the player is doing: dragging a slider, typing in a number box, choosing from a dropdown
+    private String dragKey, editKey, openKey;
+    private int dragValue, dragTrackX, dragTrackW, dragMin, dragMax, openScroll;
+    private String editText = "";
+    private JsonArray openOptions;
+    private String openValue;
+    private int openX, openY, openW;
+
+    private final List<Hit> hits = new ArrayList<>();
+    private String naming;
+    private List<String> tip = new ArrayList<>();
+
+    private static final class Hit {
+
+        final int x, y, w, h;
+        final Runnable click;
+        final List<String> tip;
+        String edit; // the number box's setting, for a number box
+        String name; // what it is, for the autotest
+
+        Hit(int x, int y, int w, int h, Runnable click, List<String> tip) {
+            this.x = x;
+            this.y = y;
+            this.w = w;
+            this.h = h;
+            this.click = click;
+            this.tip = tip;
+        }
+
+        boolean over(int mx, int my) {
+            return mx >= x && my >= y && mx < x + w && my < y + h;
+        }
+    }
+
+    SettingsColumn(Actions act) {
+        this.act = act;
+    }
+
+    void place(int x, int y, int w, int h) {
+        this.x = x;
+        this.y = y;
+        this.w = w;
+        this.h = h;
+        scroll = Math.max(0, Math.min(scroll, content - h));
+    }
+
+    void toTop() {
+        scroll = 0;
+        closeAll();
+    }
+
+    /** Whether the player is typing in a number box (the screen then sends it the keys). */
+    boolean typing() {
+        return editKey != null;
+    }
+
+    /** The lines to show under the mouse, after everything is drawn. */
+    List<String> tooltip() {
+        return tip;
+    }
+
+    // ------------------------------------------------------------------------------------------------- drawing
+
+    /** Draws the groups (a form panel's, or search results) and keeps the hit boxes for the mouse. */
+    void draw(JsonArray groups, JsonObject settings, int mx, int my) {
+        hits.clear();
+        tip = new ArrayList<>();
+        int cw = w - 10 - SCROLLBAR, X = x + 5;
+        int yy = y + 3 - scroll, top = yy;
+        // notes that fold into an "i" beside the control they explain
+        Map<String, String> notes = new HashMap<>();
+        for (JsonElement g : groups) for (JsonElement e : arr(g, "items")) {
+            JsonObject i = e.getAsJsonObject();
+            if (is(i, "type", "hint") && bool(i, "fold")
+                && !bool(i, "hidden")
+                && has(i, "for")
+                && !str(i, "text").isEmpty()) notes.put(str(i, "for"), str(i, "text"));
+        }
+        Draw.clip(x, y, w, h);
+        boolean first = true;
+        for (JsonElement ge : groups) {
+            JsonObject g = ge.getAsJsonObject();
+            if (bool(g, "hidden")) continue;
+            if (!first) {
+                Draw.rect(x + 4, yy, w - 8 - SCROLLBAR, 1, Theme.RULE);
+                yy += 4;
+            }
+            first = false;
+            yy = groupHeader(g, X, yy, cw, mx, my);
+            if (collapsed.contains(str(g, "label"))) continue;
+            for (JsonElement e : arr(g, "items")) {
+                JsonObject i = e.getAsJsonObject();
+                if (bool(i, "hidden")) continue;
+                yy = item(i, settings, notes, X, yy, cw, mx, my);
+            }
+            yy += 2;
+        }
+        Draw.unclip();
+        content = yy + scroll - top + 6;
+        if (content > h) {
+            int bar = Math.max(16, h * h / content), by = y + (h - bar) * scroll / Math.max(1, content - h);
+            Draw.rect(x + w - SCROLLBAR, y, 2, h, Theme.RULE);
+            Draw.rect(x + w - SCROLLBAR, by, 2, bar, Theme.MUTE);
+        }
+        if (openKey != null) drawPopup(mx, my);
+        else for (Hit hit : hits)
+            if (hit.tip != null && !hit.tip.isEmpty() && hit.over(mx, my) && inside(mx, my)) tip = hit.tip;
+    }
+
+    private int groupHeader(JsonObject g, int X, int yy, int cw, int mx, int my) {
+        String label = str(g, "label");
+        boolean shut = collapsed.contains(label), ctx = bool(g, "ctx");
+        int c = ctx ? Theme.GLOW : Theme.MUTE, hh = Draw.smallHeight() + 5;
+        if (ctx) Draw.rect(X - 2, yy - 1, 3, hh - 1, Theme.GLOW);
+        Draw.rect(X + (ctx ? 3 : 0), yy + 2, 3, 3, c);
+        Draw.small(label, X + (ctx ? 9 : 6), yy + 1, c);
+        Draw.rect(X + cw - 6, yy + 3, 5, 1, c);
+        if (shut) Draw.rect(X + cw - 4, yy + 1, 1, 5, c);
+        hit(X, yy - 1, cw, hh, () -> { if (!collapsed.remove(label)) collapsed.add(label); }, null);
+        return yy + hh;
+    }
+
+    private int item(JsonObject i, JsonObject s, Map<String, String> notes, int X, int yy, int cw, int mx, int my) {
+        String type = str(i, "type"), key = str(i, "key");
+        FontRenderer f = Draw.font();
+        List<String> help = help(i, notes.get(key));
+        switch (type) {
+            case "select": {
+                yy = label(i, str(i, "label"), help, X, yy, cw);
+                JsonArray opts = arr(i, "options");
+                String value = str(i, "value"), shown = value;
+                for (JsonElement o : opts) if (o.getAsJsonArray()
+                    .get(0)
+                    .getAsString()
+                    .equals(value))
+                    shown = o.getAsJsonArray()
+                        .get(1)
+                        .getAsString();
+                boolean open = key.equals(openKey);
+                Draw.sunk(X, yy, cw, 13);
+                f.drawStringWithShadow(Draw.fit(shown, cw - 16), X + 4, yy + 3, Theme.INK);
+                Draw.caret(X + cw - 9, yy + 5, Theme.INK);
+                if (open) Draw.rect(X, yy, cw, 1, Theme.GLOW);
+                final int py = yy;
+                naming = "select:" + key;
+                hit(X, yy, cw, 13, () -> openPopup(key, opts, value, X, py + 13, cw), null);
+                return yy + 17;
+            }
+            case "range": {
+                yy = label(i, str(i, "label"), help, X, yy, cw);
+                int min = num(i, "min"), max = num(i, "max");
+                JsonArray sl = arr(i, "slider");
+                int smin = sl.size() == 2 ? sl.get(0)
+                    .getAsInt() : min, smax = sl.size() == 2
+                        ? sl.get(1)
+                            .getAsInt()
+                        : max;
+                int value = key.equals(dragKey) ? dragValue : num(i, "value");
+                int numW = Math.max(20, f.getStringWidth(String.valueOf(max)) + 8), tw = cw - numW - 4;
+                int k = smax > smin
+                    ? Math.round((tw - 5) * (float) (Math.max(smin, Math.min(smax, value)) - smin) / (smax - smin))
+                    : 0;
+                Draw.rect(X, yy + 4, tw, 2, Theme.RULE);
+                Draw.rect(X, yy + 4, k + 2, 2, Theme.GLOW);
+                Draw.rect(X + k, yy + 1, 5, 8, 0xFF000000);
+                Draw.rect(X + k + 1, yy + 2, 3, 6, Theme.GLOW);
+                numberBox(key, String.valueOf(value), X + tw + 4, yy - 1, numW);
+                final int fmin = smin, fmax = smax;
+                naming = "range:" + key;
+                hit(X - 2, yy - 1, tw + 4, 12, () -> {
+                    dragKey = key;
+                    dragTrackX = X;
+                    dragTrackW = tw - 5;
+                    dragMin = fmin;
+                    dragMax = fmax;
+                    dragValue = value;
+                    drag(mx);
+                }, null);
+                return yy + 14;
+            }
+            case "check": {
+                boolean on = bool(i, "value"), off = bool(i, "off");
+                Draw.checkBox(X, yy, on);
+                String label = str(i, "label");
+                List<String> lines = Draw.wrap(label, cw - 13 - 10 - (help.isEmpty() ? 0 : 11)); // room for the padlock
+                                                                                                 // and the "i"
+                for (int n = 0; n < lines.size(); n++)
+                    f.drawString(lines.get(n), X + 13, yy + 1 + n * 10, off ? Theme.MUTE : Theme.INK);
+                if (!help.isEmpty()) Draw
+                    .info(X + 13 + f.getStringWidth(lines.get(lines.size() - 1)) + 3, yy + 1 + (lines.size() - 1) * 10);
+                if (has(i, "lock")) padlock(i, X + cw - 6, yy + 1);
+                if (off) Draw.rect(X, yy, 9, 9, Theme.alpha(Theme.PANEL, 150));
+                int rh = Math.max(14, lines.size() * 10 + 4);
+                naming = "check:" + key;
+                hit(
+                    X,
+                    yy - 1,
+                    cw - 10,
+                    rh - 2,
+                    off ? null : () -> act.set(key, new JsonPrimitive(!on)),
+                    off ? lines(I18n.format("baseplanner.form.off")) : help);
+                return yy + rh;
+            }
+            case "hint": {
+                if (bool(i, "fold") && has(i, "for")) return yy; // shown under the control's "i"
+                String text = str(i, "text");
+                if (text.isEmpty()) return yy;
+                for (String l : Draw.wrap(text, cw)) {
+                    f.drawString(l, X, yy, Theme.MUTE);
+                    yy += 10;
+                }
+                return yy + 3;
+            }
+            case "more": {
+                boolean over = mx >= X && my >= yy && mx < X + cw && my < yy + 23 && inside(mx, my);
+                Draw.plate(X, yy, cw, 23, false, over);
+                f.drawStringWithShadow(str(i, "label"), X + 6, yy + 4, Theme.argb("btn-ink"));
+                Draw.small(Draw.fit(str(i, "sub"), (cw - 12) * (Draw.halfText() ? 2 : 1)), X + 6, yy + 14, Theme.MUTE);
+                f.drawString(">", X + cw - 10, yy + 8, Theme.GLOW);
+                String win = str(i, "win");
+                naming = "more:" + win;
+                hit(X, yy, cw, 23, () -> act.open(win), null);
+                return yy + 27;
+            }
+            case "custom":
+                return custom(i, s, help, X, yy, cw);
+            default:
+                return yy;
+        }
+    }
+
+    private int custom(JsonObject i, JsonObject s, List<String> help, int X, int yy, int cw) {
+        FontRenderer f = Draw.font();
+        String key = str(i, "key");
+        switch (key) {
+            case "entrances": {
+                yy = label(i, I18n.format("baseplanner.form.entrances"), help, X, yy, cw);
+                List<String> on = new ArrayList<>();
+                for (JsonElement e : arr(i, "value")) on.add(e.getAsString());
+                int cx = X;
+                for (String[] d : DIRS) {
+                    boolean has = on.contains(d[0]);
+                    String name = I18n.format(d[1]);
+                    Draw.checkBox(cx, yy, has);
+                    f.drawString(name, cx + 12, yy + 1, Theme.INK);
+                    int ww = f.getStringWidth(name) + 18;
+                    hit(cx, yy - 1, ww - 4, 11, () -> {
+                        JsonArray next = new JsonArray();
+                        for (String[] dd : DIRS)
+                            if (dd[0].equals(d[0]) ? !has : on.contains(dd[0])) next.add(new JsonPrimitive(dd[0]));
+                        act.set("entrances", next);
+                    }, null);
+                    cx += ww;
+                }
+                return yy + 14;
+            }
+            case "seed": {
+                yy = label(i, I18n.format("baseplanner.form.seed"), help, X, yy, cw);
+                numberBox("seed", String.valueOf(num(i, "value")), X, yy - 1, 44);
+                String sh = I18n.format("baseplanner.form.shuffle");
+                int bw = f.getStringWidth(sh) + 10;
+                Draw.button(X + 48, yy - 2, bw, 14, sh, false, false, true);
+                hit(X + 48, yy - 2, bw, 14, act::shuffle, null);
+                return yy + 16;
+            }
+            case "theme": {
+                yy = label(i, I18n.format("baseplanner.form.theme"), help, X, yy, cw);
+                String name = str(s, "preset");
+                if (name.isEmpty()) name = str(s, "paletteFrom");
+                Draw.sunk(X, yy, cw, 13);
+                f.drawStringWithShadow(
+                    Draw.fit(name.isEmpty() ? I18n.format("baseplanner.form.custom") : name, cw - 8),
+                    X + 4,
+                    yy + 3,
+                    Theme.INK);
+                yy += 16;
+                return note(I18n.format("baseplanner.form.later.theme"), X, yy, cw);
+            }
+            default:
+                return note(I18n.format("baseplanner.form.later." + key), X, yy, cw);
+        }
+    }
+
+    // a note for a part of the page that comes in a later version
+    private int note(String text, int X, int yy, int cw) {
+        for (String l : Draw.wrap(text, cw)) {
+            Draw.font()
+                .drawString(l, X, yy, Theme.MUTE);
+            yy += 10;
+        }
+        return yy + 4;
+    }
+
+    // a setting's label, with its "i" when it has help, and its padlock on the right
+    private int label(JsonObject i, String text, List<String> help, int X, int yy, int cw) {
+        FontRenderer f = Draw.font();
+        String t = Draw.fit(text, cw - (help.isEmpty() ? 12 : 22));
+        f.drawString(t, X, yy, Theme.MUTE);
+        int tw = f.getStringWidth(t);
+        if (!help.isEmpty()) Draw.info(X + tw + 3, yy);
+        if (has(i, "lock")) padlock(i, X + cw - 6, yy);
+        hit(
+            X,
+            yy - 1,
+            tw + (help.isEmpty() ? 0 : 11),
+            10,
+            null,
+            help.isEmpty() && t.equals(text) ? null : withTitle(text, help));
+        return yy + 11;
+    }
+
+    private void padlock(JsonObject i, int px, int py) {
+        String lock = str(i, "lock");
+        Draw.padlock(px, py, bool(i, "locked") ? "all" : "off");
+        List<String> keys = new ArrayList<>();
+        keys.add(lock);
+        naming = "lock:" + lock;
+        hit(
+            px - 2,
+            py - 2,
+            9,
+            11,
+            () -> act.lock(keys),
+            lines(I18n.format(bool(i, "locked") ? "baseplanner.form.unlock" : "baseplanner.form.lock")));
+    }
+
+    private void numberBox(String key, String value, int bx, int by, int bw) {
+        FontRenderer f = Draw.font();
+        boolean editing = key.equals(editKey);
+        Draw.sunk(bx, by, bw, 12);
+        if (editing) Draw.rect(bx, by, bw, 1, Theme.GLOW);
+        String t = editing ? editText + ((System.currentTimeMillis() / 400) % 2 == 0 ? "_" : " ") : value;
+        f.drawStringWithShadow(t, bx + bw - 3 - f.getStringWidth(editing ? editText + "_" : t), by + 2, Theme.NUM);
+        naming = "box:" + key;
+        hit(bx, by, bw, 12, () -> {
+            editKey = key;
+            editText = value;
+        }, null);
+        if (!hits.isEmpty() && hits.get(hits.size() - 1).y == by) hits.get(hits.size() - 1).edit = key;
+    }
+
+    // ------------------------------------------------------------------------------------------------- dropdowns
+
+    private void openPopup(String key, JsonArray opts, String value, int px, int py, int pw) {
+        openKey = key;
+        openOptions = opts;
+        openValue = value;
+        openX = px;
+        openY = py;
+        openW = pw;
+        openScroll = 0;
+        for (int n = 0; n < opts.size(); n++) if (opts.get(n)
+            .getAsJsonArray()
+            .get(0)
+            .getAsString()
+            .equals(value)) openScroll = Math.max(0, n - 3);
+    }
+
+    private int[] popupBox() {
+        int screenH = net.minecraft.client.Minecraft.getMinecraft().currentScreen.height;
+        int n = openOptions.size(), rows = Math.min(n, Math.max(4, (screenH - 8) / 11 - 1));
+        int ph = rows * 11 + 1, py = openY;
+        if (py + ph + 2 > screenH) py = Math.max(2, openY - 13 - ph);
+        openScroll = Math.max(0, Math.min(openScroll, n - rows));
+        return new int[] { openX, py, openW, ph, rows };
+    }
+
+    private void drawPopup(int mx, int my) {
+        int[] b = popupBox();
+        org.lwjgl.opengl.GL11.glPushMatrix();
+        org.lwjgl.opengl.GL11.glTranslatef(0, 0, 300);
+        Draw.rect(b[0] - 1, b[1] - 1, b[2] + 2, b[3] + 2, 0xFF000000);
+        Draw.rect(b[0], b[1], b[2], b[3], Theme.WELL);
+        FontRenderer f = Draw.font();
+        for (int r = 0; r < b[4]; r++) {
+            JsonArray o = openOptions.get(openScroll + r)
+                .getAsJsonArray();
+            int ry = b[1] + r * 11;
+            boolean sel = o.get(0)
+                .getAsString()
+                .equals(openValue), hov = mx >= b[0] && mx < b[0] + b[2] && my >= ry && my < ry + 11;
+            if (sel) Draw.rect(b[0], ry, b[2], 11, Theme.GLOW);
+            else if (hov) Draw.rect(b[0], ry, b[2], 11, Theme.HI);
+            String t = Draw.fit(
+                o.get(1)
+                    .getAsString(),
+                b[2] - 8);
+            if (sel) f.drawString(t, b[0] + 4, ry + 2, Theme.argb("pri-ink"));
+            else f.drawStringWithShadow(t, b[0] + 4, ry + 2, Theme.INK);
+            if (hov) {
+                String full = o.get(1)
+                    .getAsString();
+                if (!t.equals(full)) tip = Draw.wrap(full, 200);
+            }
+        }
+        if (openOptions.size() > b[4]) {
+            int bar = Math.max(8, b[3] * b[4] / openOptions.size()),
+                by = b[1] + (b[3] - bar) * openScroll / Math.max(1, openOptions.size() - b[4]);
+            Draw.rect(b[0] + b[2] - 2, by, 2, bar, Theme.MUTE);
+        }
+        org.lwjgl.opengl.GL11.glPopMatrix();
+    }
+
+    // ------------------------------------------------------------------------------------------------- input
+
+    /** A mouse press; true when the column used it. */
+    boolean click(int mx, int my, int button) {
+        if (button != 0) return false;
+        if (openKey != null) {
+            int[] b = popupBox();
+            if (mx >= b[0] && mx < b[0] + b[2] && my >= b[1] && my < b[1] + b[3]) {
+                int r = (my - b[1]) / 11;
+                if (r < b[4]) act.set(
+                    openKey,
+                    new JsonPrimitive(
+                        openOptions.get(openScroll + r)
+                            .getAsJsonArray()
+                            .get(0)
+                            .getAsString()));
+            }
+            openKey = null;
+            return true;
+        }
+        if (!inside(mx, my)) {
+            commitEdit();
+            return false;
+        }
+        for (Hit hit : hits) if (hit.click != null && hit.over(mx, my)) {
+            if (hit.edit != null && hit.edit.equals(editKey)) return true; // already typing here
+            commitEdit();
+            hit.click.run();
+            return true;
+        }
+        commitEdit();
+        return true;
+    }
+
+    void dragTo(int mx) {
+        if (dragKey != null) drag(mx);
+    }
+
+    private void drag(int mx) {
+        float t = dragTrackW <= 0 ? 0 : (mx - 2 - dragTrackX) / (float) dragTrackW;
+        dragValue = dragMin + Math.round(Math.max(0, Math.min(1, t)) * (dragMax - dragMin));
+    }
+
+    void release() {
+        if (dragKey == null) return;
+        String k = dragKey;
+        dragKey = null;
+        act.set(k, new JsonPrimitive(dragValue));
+    }
+
+    /** The mouse wheel; true when the column used it. */
+    boolean wheel(int mx, int my, int d) {
+        if (openKey != null) {
+            openScroll -= Integer.signum(d);
+            return true;
+        }
+        if (!inside(mx, my)) return false;
+        scroll = Math.max(0, Math.min(Math.max(0, content - h), scroll - Integer.signum(d) * 22));
+        return true;
+    }
+
+    /** A key; true when the column used it (typing in a number box, or Escape closing a dropdown). */
+    boolean key(char c, int code) {
+        if (openKey != null && code == Keyboard.KEY_ESCAPE) {
+            openKey = null;
+            return true;
+        }
+        if (editKey == null) return false;
+        if (code == Keyboard.KEY_ESCAPE) editKey = null;
+        else if (code == Keyboard.KEY_RETURN || code == Keyboard.KEY_NUMPADENTER || code == Keyboard.KEY_TAB)
+            commitEdit();
+        else if (code == Keyboard.KEY_BACK) {
+            if (!editText.isEmpty()) editText = editText.substring(0, editText.length() - 1);
+        } else if ((Character.isDigit(c) || c == '-') && editText.length() < 6) editText += c;
+        return true;
+    }
+
+    void closeAll() {
+        openKey = null;
+        dragKey = null;
+        editKey = null;
+    }
+
+    private void commitEdit() {
+        if (editKey == null) return;
+        String k = editKey;
+        editKey = null;
+        act.set(k, new JsonPrimitive(editText));
+    }
+
+    boolean inside(int mx, int my) {
+        return mx >= x && my >= y && mx < x + w && my < y + h;
+    }
+
+    private void hit(int hx, int hy, int hw, int hh, Runnable click, List<String> tipLines) {
+        String name = naming;
+        naming = null;
+        if (hy + hh < y || hy > y + h) return; // scrolled out of sight
+        Hit hit = new Hit(hx, hy, hw, hh, click, tipLines);
+        hit.name = name;
+        hits.add(hit);
+    }
+
+    /** Where a control was drawn, as {x, y, w, h}, or null (for the autotest: "select:style", "box:width"...). */
+    int[] where(String name) {
+        for (Hit hit : hits) if (name.equals(hit.name)) return new int[] { hit.x, hit.y, hit.w, hit.h };
+        return null;
+    }
+
+    /** The open dropdown's list, as {x, y, w, h, rows}, or null. */
+    int[] dropdown() {
+        return openKey == null ? null : popupBox();
+    }
+
+    // ------------------------------------------------------------------------------------------------- JSON
+
+    private static List<String> help(JsonObject i, String note) {
+        List<String> out = new ArrayList<>();
+        if (has(i, "help")) out.addAll(Draw.wrap(str(i, "help"), 220));
+        if (note != null) {
+            if (!out.isEmpty()) out.add("");
+            out.addAll(Draw.wrap(note, 220));
+        }
+        return out;
+    }
+
+    private static List<String> withTitle(String title, List<String> help) {
+        List<String> out = new ArrayList<>(Draw.wrap(title, 220));
+        if (!help.isEmpty()) {
+            for (int n = 0; n < out.size(); n++) out.set(n, "\u00a7e" + out.get(n));
+            out.addAll(help);
+        }
+        return out;
+    }
+
+    private static List<String> lines(String s) {
+        return Draw.wrap(s, 220);
+    }
+
+    static JsonArray arr(JsonElement o, String key) {
+        JsonElement e = o.getAsJsonObject()
+            .get(key);
+        return e != null && e.isJsonArray() ? e.getAsJsonArray() : new JsonArray();
+    }
+
+    static String str(JsonObject o, String key) {
+        JsonElement e = o == null ? null : o.get(key);
+        return e == null || e.isJsonNull() ? "" : e.isJsonPrimitive() ? e.getAsString() : e.toString();
+    }
+
+    static boolean bool(JsonObject o, String key) {
+        JsonElement e = o.get(key);
+        return e != null && e.isJsonPrimitive() && e.getAsBoolean();
+    }
+
+    static boolean has(JsonObject o, String key) {
+        JsonElement e = o.get(key);
+        return e != null && !e.isJsonNull();
+    }
+
+    static boolean is(JsonObject o, String key, String value) {
+        return value.equals(str(o, key));
+    }
+
+    static int num(JsonObject o, String key) {
+        try {
+            return (int) Math.round(Double.parseDouble(str(o, key)));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+}

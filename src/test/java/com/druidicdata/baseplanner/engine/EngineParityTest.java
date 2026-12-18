@@ -158,4 +158,49 @@ class EngineParityTest {
             s.getAsJsonObject("palette")
                 .has("wall"));
     }
+
+    @Test
+    void givesTheSettingsControlsAndChangesThemAsThePage() throws Exception {
+        String plan = engine.adopt("{\"floors\":2}")
+            .get(1, TimeUnit.MINUTES);
+        JsonObject form = new JsonParser().parse(
+            engine.form(plan)
+                .get(1, TimeUnit.MINUTES))
+            .getAsJsonObject();
+        assertEquals(
+            8,
+            form.getAsJsonArray("panels")
+                .size());
+        JsonObject shape = form.getAsJsonArray("panels")
+            .get(0)
+            .getAsJsonObject()
+            .getAsJsonArray("groups")
+            .get(0)
+            .getAsJsonObject();
+        assertEquals(
+            "Shape",
+            shape.get("label")
+                .getAsString());
+        String more = engine.set(plan, "atrium", "9")
+            .get(1, TimeUnit.MINUTES);
+        assertEquals(
+            2,
+            new JsonParser().parse(more)
+                .getAsJsonObject()
+                .get("atrium")
+                .getAsInt(),
+            "kept to the floors");
+        assertEquals(
+            null,
+            engine.set(plan, "rooms", "\"many\"")
+                .get(1, TimeUnit.MINUTES));
+        String locked = engine.lock(plan, "[\"width\"]")
+            .get(1, TimeUnit.MINUTES);
+        assertTrue(
+            new JsonParser().parse(locked)
+                .getAsJsonObject()
+                .getAsJsonArray("locks")
+                .toString()
+                .contains("width"));
+    }
 }

@@ -17,7 +17,8 @@ import com.druidicdata.baseplanner.engine.Natives;
 public final class Session {
 
     public final File root;
-    private Engine engine;
+    private Engine engine, formEngine;
+    private final java.util.ArrayDeque<String> undo = new java.util.ArrayDeque<>();
     private String settings;
     private Built built;
     private String engineProblem;
@@ -50,6 +51,31 @@ public final class Session {
     public synchronized Engine engine() {
         if (engine == null) engine = new Engine();
         return engine;
+    }
+
+    /**
+     * A second engine for the settings screen (forms, one setting changed, padlocks), so a control never waits
+     * behind a build on the first.
+     */
+    public synchronized Engine formEngine() {
+        if (formEngine == null) formEngine = new Engine();
+        return formEngine;
+    }
+
+    /** Keeps a plan to go back to (the page keeps 20). */
+    void pushUndo(String plan) {
+        if (plan == null) return;
+        undo.push(plan);
+        while (undo.size() > 20) undo.removeLast();
+    }
+
+    /** The plan to go back to, or null. */
+    String popUndo() {
+        return undo.poll();
+    }
+
+    boolean canUndo() {
+        return !undo.isEmpty();
     }
 
     public String settings() {
