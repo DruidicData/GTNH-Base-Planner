@@ -87,6 +87,8 @@ public final class Engine implements AutoCloseable {
                     r.getInteger("width"),
                     r.getInteger("height"),
                     r.getInteger("length"),
+                    r.getInteger("floorY"),
+                    r.getInteger("facing"),
                     strings(r, "warnings"),
                     strings(r, "problems"),
                     (System.nanoTime() - t0) / 1_000_000);

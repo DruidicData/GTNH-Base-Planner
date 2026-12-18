@@ -1,0 +1,349 @@
+package com.druidicdata.baseplanner.client;
+
+import java.io.File;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.Future;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.resources.I18n;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.util.ChatComponentText;
+import net.minecraft.util.MathHelper;
+import net.minecraft.util.MovingObjectPosition;
+
+import org.lwjgl.opengl.GL11;
+
+import com.druidicdata.baseplanner.BasePlanner;
+import com.druidicdata.baseplanner.engine.Built;
+import com.druidicdata.baseplanner.engine.Facing;
+import com.druidicdata.baseplanner.engine.SchematicFile;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
+
+/**
+ * "Place here" (MOD-PLAN.md §3.2): the base follows the crosshair, its front towards the player, until it is locked;
+ * then the arrow keys nudge it, Page Up and Page Down raise and lower it, and the turn key turns it. The front-centre
+ * of the base sits on the block looked at, its main floor level with that block (the basement goes below), and the
+ * base stretches away from the player. The facing is applied by the planner itself (turn.js), so slopes and stairs
+ * turn correctly, and the result goes to Schematica (its hologram, moved into place) and, in single player, to
+ * WorldEdit's clipboard with the placement as its origin.
+ */
+final class Placement {
+
+    enum Mode {
+        OFF,
+        FOLLOW,
+        LOCKED
+    }
+
+    private static final int REACH = 128;
+
+    static Mode mode = Mode.OFF;
+    /** The block the base's front-centre stands on, the facing (quarter turns clockwise), and the base's corner. */
+    static int tx, ty, tz, q, x0, y0, z0;
+    private static Session session;
+    private static String plan, name;
+    private static final Map<Integer, Built> built = new HashMap<>();
+    private static Future<Built> pending;
+    private static int pendingQ;
+    private static int shownQ = -1, weDue = -1;
+    private static String shownKey, weKey;
+    private static File file;
+    private static boolean toSchematica;
+    static String note;
+
+    private Placement() {}
+
+    /** Starts placing the session's plan, following the crosshair. */
+    static void begin(Session s) {
+        if (s.settings() == null) return;
+        session = s;
+        plan = s.settings();
+        name = baseName(plan);
+        built.clear();
+        pending = null;
+        shownQ = -1;
+        shownKey = null;
+        weKey = null;
+        note = null;
+        Built b = s.built();
+        if (b != null && b.settings.equals(plan)) built.put(b.facing, b);
+        mode = Mode.FOLLOW;
+    }
+
+    static void cancel() {
+        if (mode == Mode.OFF) return;
+        mode = Mode.OFF;
+        if (file != null) SchematicaLink.unload(file.getName());
+        built.clear();
+        pending = null;
+    }
+
+    /** The base for the current facing, or null while it is being built. */
+    static Built current() {
+        return built.get(q);
+    }
+
+    static void lock() {
+        Built b = current();
+        if (mode != Mode.FOLLOW || b == null) return;
+        mode = Mode.LOCKED;
+        placed(b, shownKey == null);
+    }
+
+    static void unlock() {
+        if (mode == Mode.LOCKED) mode = Mode.FOLLOW;
+        shownKey = null;
+    }
+
+    /** Moves a locked base: forward/back and left/right as the player looks, up/down, or a quarter turn. */
+    static void nudge(int forward, int right, int up, int turn) {
+        if (mode != Mode.LOCKED) return;
+        int d = look();
+        int fx = d == 1 ? -1 : d == 3 ? 1 : 0, fz = d == 0 ? 1 : d == 2 ? -1 : 0; // ahead of the player
+        tx += forward * fx - right * fz;
+        tz += forward * fz + right * fx;
+        ty += up;
+        if (turn != 0) q = (q + turn) & 3;
+        Built b = current();
+        if (b != null) placed(b, false);
+    }
+
+    /** Places directly, for the autotest: the front-centre on block (x, y, z), facing q, locked once built. */
+    static void placeAt(Session s, int x, int y, int z, int facing) {
+        begin(s);
+        tx = x;
+        ty = y;
+        tz = z;
+        q = facing & 3;
+        mode = Mode.LOCKED;
+    }
+
+    static boolean waiting() {
+        return mode != Mode.OFF && current() == null;
+    }
+
+    static void tick() {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mode == Mode.OFF) return;
+        if (mc.theWorld == null || mc.thePlayer == null) {
+            cancel();
+            return;
+        }
+        if (pending != null && pending.isDone()) {
+            try {
+                built.put(pendingQ, pending.get());
+            } catch (Exception e) {
+                BasePlanner.LOG.error("Could not build the base for placing", e);
+                say(I18n.format("baseplanner.place.failed", String.valueOf(e.getCause())));
+                cancel();
+                return;
+            } finally {
+                pending = null;
+            }
+        }
+        if (mode == Mode.FOLLOW) {
+            aim(mc);
+            q = Facing.fromLook(look());
+        }
+        if (current() == null && pending == null) {
+            pendingQ = q;
+            pending = session.engine()
+                .generate(with(plan, "facing", new JsonPrimitive(q)));
+        }
+        Built b = current();
+        if (b != null) {
+            if (mode == Mode.LOCKED && shownKey == null) placed(b, true); // locked before its base was built
+            corner(b);
+            show(b);
+        }
+        if (weDue > 0 && --weDue == 0 && b != null) toWorldEdit(b);
+    }
+
+    // the block looked at, or the one under the player's feet
+    private static void aim(Minecraft mc) {
+        EntityLivingBase v = mc.renderViewEntity != null ? mc.renderViewEntity : mc.thePlayer;
+        MovingObjectPosition hit = v.rayTrace(REACH, 1f);
+        if (hit != null && hit.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK) {
+            tx = hit.blockX;
+            ty = hit.blockY;
+            tz = hit.blockZ;
+        } else {
+            tx = MathHelper.floor_double(v.posX);
+            ty = MathHelper.floor_double(v.boundingBox.minY) - 1;
+            tz = MathHelper.floor_double(v.posZ);
+        }
+    }
+
+    /** Where the player looks: 0 south, 1 west, 2 north, 3 east (Minecraft's own numbering). */
+    private static int look() {
+        Minecraft mc = Minecraft.getMinecraft();
+        return MathHelper.floor_double(mc.thePlayer.rotationYaw * 4 / 360.0 + 0.5) & 3;
+    }
+
+    // the corner from the front-centre: the front-centre cell of the turned plan (turn.js turnPoint of the
+    // south-centre cell) goes on the target block, and the main floor's layer level with it
+    private static void corner(Built b) {
+        int[] a = Facing.anchor(b.width, b.length, q);
+        x0 = tx - a[0];
+        z0 = tz - a[1];
+        y0 = ty - b.floorY;
+    }
+
+    // Schematica: load the file for this facing once, then keep it at the corner
+    private static void show(Built b) {
+        if (shownQ != q) {
+            shownQ = q;
+            try {
+                file = SchematicFile.write(session.schematicsDir(), name, b.nbt);
+                toSchematica = SchematicaLink.load(file);
+            } catch (Exception e) {
+                BasePlanner.LOG.error("Could not save the base for placing", e);
+                say(I18n.format("baseplanner.saveFailed", e.getMessage()));
+                toSchematica = false;
+            }
+        }
+        if (toSchematica) SchematicaLink.move(x0, y0, z0);
+    }
+
+    // the base is where it should be: remember the placement in the plan, and hand it on
+    private static void placed(Built b, boolean first) {
+        corner(b);
+        show(b);
+        JsonArray origin = new JsonArray();
+        origin.add(new JsonPrimitive(x0));
+        origin.add(new JsonPrimitive(ty));
+        origin.add(new JsonPrimitive(z0));
+        String s = with(with(plan, "facing", new JsonPrimitive(q)), "origin", origin);
+        session.setSettings(s);
+        session.setBuilt(b);
+        shownKey = q + "@" + x0 + "," + y0 + "," + z0;
+        if (first) {
+            String where = x0 + " " + y0 + " " + z0;
+            say(
+                toSchematica ? I18n.format("baseplanner.place.schematica", file.getName(), where)
+                    : I18n.format("baseplanner.place.saved", file == null ? name : file.getName()));
+            if (y0 < 1 || y0 + b.height - 1 > 255) say(I18n.format("baseplanner.place.height", y0, y0 + b.height - 1));
+        }
+        if (WorldEditLink.usable()) weDue = first ? 1 : 10; // after a nudge, wait for the keys to settle
+    }
+
+    private static void toWorldEdit(Built b) {
+        String key = shownKey;
+        if (key == null || key.equals(weKey)) return;
+        try {
+            WorldEditLink.load(name, b.nbt, x0, y0, z0);
+            weKey = key;
+        } catch (Exception e) {
+            BasePlanner.LOG.error("Could not hand the base to WorldEdit", e);
+            say(I18n.format("baseplanner.place.worldeditFailed", e.getMessage()));
+        }
+    }
+
+    /** WorldEdit holds the base at the current placement. */
+    static boolean inWorldEdit() {
+        return mode == Mode.LOCKED && shownKey != null && shownKey.equals(weKey);
+    }
+
+    static String front() {
+        return Facing.front(q);
+    }
+
+    static String fileName() {
+        return file == null ? null : file.getName();
+    }
+
+    private static void say(String s) {
+        note = s;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.thePlayer != null)
+            mc.thePlayer.addChatMessage(new ChatComponentText("\u00a76[Base Planner]\u00a7r " + s));
+    }
+
+    static String baseName(String json) {
+        try {
+            JsonObject o = new JsonParser().parse(json)
+                .getAsJsonObject();
+            return "base-" + o.get("style")
+                .getAsString()
+                + "-"
+                + o.get("seed")
+                    .getAsString();
+        } catch (RuntimeException e) {
+            return "base";
+        }
+    }
+
+    private static String with(String json, String key, com.google.gson.JsonElement v) {
+        JsonObject o = new JsonParser().parse(json)
+            .getAsJsonObject();
+        o.add(key, v);
+        return o.toString();
+    }
+
+    // ---- drawing: the footprint, the main floor and the chunk lines, in the website's colours
+
+    static void render(float partial) {
+        Built b = current();
+        if (mode == Mode.OFF || b == null) return;
+        Minecraft mc = Minecraft.getMinecraft();
+        EntityLivingBase v = mc.renderViewEntity;
+        double cx = v.lastTickPosX + (v.posX - v.lastTickPosX) * partial,
+            cy = v.lastTickPosY + (v.posY - v.lastTickPosY) * partial,
+            cz = v.lastTickPosZ + (v.posZ - v.lastTickPosZ) * partial;
+        GL11.glPushMatrix();
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_LINE_BIT | GL11.GL_CURRENT_BIT);
+        GL11.glTranslated(-cx, -cy, -cz);
+        GL11.glDisable(GL11.GL_TEXTURE_2D);
+        GL11.glDisable(GL11.GL_LIGHTING);
+        GL11.glEnable(GL11.GL_BLEND);
+        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        double xa = x0, za = z0, xb = x0 + b.width, zb = z0 + b.length, ya = y0, yb = y0 + b.height, yf = ty + 1.02; // the
+                                                                                                                     // main
+                                                                                                                     // floor's
+                                                                                                                     // walking
+                                                                                                                     // level
+        Tessellator t = Tessellator.instance;
+        GL11.glLineWidth(2f);
+        t.startDrawing(GL11.GL_LINES);
+        t.setColorRGBA_I(Theme.GLOW & 0xFFFFFF, mode == Mode.LOCKED ? 230 : 150);
+        box(t, xa, ya, za, xb, yb, zb);
+        t.setColorRGBA_I(Theme.OK & 0xFFFFFF, 230);
+        rect(t, xa, yf, za, xb, zb);
+        // the chunk borders across the footprint
+        t.setColorRGBA_I(Theme.MUTE & 0xFFFFFF, 200);
+        for (int x = (x0 >> 4 << 4) + 16; x < xb; x += 16) line(t, x, yf, za, x, yf, zb);
+        for (int z = (z0 >> 4 << 4) + 16; z < zb; z += 16) line(t, xa, yf, z, xb, yf, z);
+        // the block the front stands on
+        t.setColorRGBA_I(Theme.GLOW & 0xFFFFFF, 255);
+        box(t, tx - .01, ty - .01, tz - .01, tx + 1.01, ty + 1.01, tz + 1.01);
+        t.draw();
+        GL11.glPopAttrib();
+        GL11.glPopMatrix();
+    }
+
+    private static void line(Tessellator t, double ax, double ay, double az, double bx, double by, double bz) {
+        t.addVertex(ax, ay, az);
+        t.addVertex(bx, by, bz);
+    }
+
+    private static void rect(Tessellator t, double xa, double y, double za, double xb, double zb) {
+        line(t, xa, y, za, xb, y, za);
+        line(t, xb, y, za, xb, y, zb);
+        line(t, xb, y, zb, xa, y, zb);
+        line(t, xa, y, zb, xa, y, za);
+    }
+
+    private static void box(Tessellator t, double xa, double ya, double za, double xb, double yb, double zb) {
+        rect(t, xa, ya, za, xb, zb);
+        rect(t, xa, yb, za, xb, zb);
+        line(t, xa, ya, za, xa, yb, za);
+        line(t, xb, ya, za, xb, yb, za);
+        line(t, xa, ya, zb, xa, yb, zb);
+        line(t, xb, ya, zb, xb, yb, zb);
+    }
+}

@@ -22,13 +22,17 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * The planner screen (phase 2: the bare one). Randomize picks a new usable base exactly as the website's Randomize
- * button does, Build again rebuilds the current plan, and Save .schematic writes it to the schematics folder for
- * Schematica. Builds run on the engine's own thread; this screen only polls them, so the game never freezes.
+ * The planner screen, drawn in the website's colours. Randomize picks a new usable base exactly as the website's
+ * Randomize button does, Build again rebuilds the current plan, Save .schematic writes it to the schematics folder
+ * for Schematica, Place here puts it in the world (see {@link Placement}), and Paste with WorldEdit pastes a placed
+ * base in single player. Builds run on the engine's own thread; this screen only polls them, so the game never
+ * freezes.
  */
 public class PlannerScreen extends GuiScreen {
 
-    static final int RANDOMIZE = 0, BUILD = 1, SAVE = 2, DONE = 3;
+    static final int RANDOMIZE = 0, BUILD = 1, SAVE = 2, DONE = 3, PLACE = 4, PASTE = 5;
+    private static final int BAND = 22;
+    private int rows = 1;
 
     private final Session session;
     private final Random random = new Random();
@@ -44,11 +48,24 @@ public class PlannerScreen extends GuiScreen {
     @Override
     public void initGui() {
         buttonList.clear();
-        int w = 98, gap = 4, x = width / 2 - (4 * w + 3 * gap) / 2, y = height - 28;
-        buttonList.add(new GuiButton(RANDOMIZE, x, y, w, 20, I18n.format("baseplanner.randomize")));
-        buttonList.add(new GuiButton(BUILD, x + (w + gap), y, w, 20, I18n.format("baseplanner.build")));
-        buttonList.add(new GuiButton(SAVE, x + 2 * (w + gap), y, w, 20, I18n.format("baseplanner.save")));
-        buttonList.add(new GuiButton(DONE, x + 3 * (w + gap), y, w, 20, I18n.format("gui.done")));
+        String[] labels = { "baseplanner.randomize", "baseplanner.build", "baseplanner.save", "baseplanner.place",
+            "baseplanner.paste", "gui.done" };
+        int[] ids = { RANDOMIZE, BUILD, SAVE, PLACE, PASTE, DONE };
+        // one row of buttons when they fit, else two rows of three (a narrow window or a large GUI scale)
+        int gap = 4, need = 0;
+        for (String l : labels) need = Math.max(need, fontRendererObj.getStringWidth(I18n.format(l)) + 12);
+        rows = 6 * need + 5 * gap <= width - 20 ? 1 : 2;
+        int perRow = 6 / rows, w = Math.max(need, Math.min(104, (width - 20 - (perRow - 1) * gap) / perRow)),
+            x = width / 2 - (perRow * w + (perRow - 1) * gap) / 2;
+        for (int i = 0; i < ids.length; i++) buttonList.add(
+            new ThemedButton(
+                ids[i],
+                x + i % perRow * (w + gap),
+                height - 6 - 20 * rows - (rows - 1) * gap + i / perRow * (20 + gap),
+                w,
+                20,
+                I18n.format(labels[i]),
+                ids[i] == RANDOMIZE));
         if (session.engineProblem() != null) fail(session.engineProblem());
         else if (pending == null && session.settings() == null) start(
             session.engine()
@@ -74,6 +91,13 @@ public class PlannerScreen extends GuiScreen {
         else if (b.id == BUILD) build();
         else if (b.id == SAVE) save();
         else if (b.id == DONE) mc.displayGuiScreen(null);
+        else if (b.id == PLACE) {
+            Placement.begin(session);
+            mc.displayGuiScreen(null);
+        } else if (b.id == PASTE) {
+            WorldEditLink.paste();
+            mc.displayGuiScreen(null);
+        }
     }
 
     /** Randomize with a given seed (the autotest uses a fixed one). */
@@ -148,51 +172,114 @@ public class PlannerScreen extends GuiScreen {
 
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        drawDefaultBackground();
-        int cx = width / 2, y = 12;
-        drawCenteredString(fontRendererObj, I18n.format("baseplanner.title"), cx, y, 0xFFFFFF);
-        drawCenteredString(
-            fontRendererObj,
-            I18n.format("baseplanner.coreVersion", Engine.coreVersion()),
-            cx,
-            y + 11,
-            0x808080);
-        y += 32;
-        int left = Math.max(10, cx - 180), wrap = Math.min(360, width - 20);
-        List<String> lines = new ArrayList<>();
+        // the page: background, the dark band with its yellow rule, a panel
+        drawRect(0, 0, width, height, Theme.BG);
+        drawRect(0, 0, width, BAND, Theme.BAND);
+        drawRect(0, BAND, width, BAND + 2, Theme.GLOW);
+        fontRendererObj.drawString(I18n.format("baseplanner.title"), 8, 7, Theme.INK);
+        String v = I18n.format("baseplanner.coreVersion", Engine.coreVersion());
+        fontRendererObj.drawString(v, width - 8 - fontRendererObj.getStringWidth(v), 7, Theme.MUTE);
+        int foot = 12 + 20 * rows + (rows - 1) * 4; // the band the buttons sit on
+        drawRect(0, height - foot, width, height, Theme.BAND);
+        drawRect(0, height - foot - 1, width, height - foot, Theme.RULE);
+        int left = Math.max(10, width / 2 - 200), right = Math.min(width - 10, width / 2 + 200),
+            wrap = right - left - 12;
+        int top = BAND + 10, bottom = height - foot - 28;
+        drawRect(left - 1, top - 1, right + 1, bottom + 1, Theme.RULE);
+        drawRect(left, top, right, bottom, Theme.PANEL);
+        int y = top + 6;
         JsonObject s = settings();
+        y = heading(I18n.format("baseplanner.section.plan"), left + 6, y);
         if (s != null) {
             String theme = str(s, "preset").isEmpty() ? str(s, "paletteFrom") : str(s, "preset");
-            lines.add(I18n.format("baseplanner.plan", str(s, "style"), str(s, "seed"), theme));
-            lines.add(
-                I18n.format("baseplanner.plot", str(s, "width"), str(s, "length"), str(s, "floors"), str(s, "facing")));
+            y = text(
+                I18n.format("baseplanner.plan", str(s, "style"), str(s, "seed"), theme),
+                left + 6,
+                y,
+                wrap,
+                Theme.INK);
+            y = text(
+                I18n.format("baseplanner.plot", str(s, "width"), str(s, "length"), str(s, "floors"), front(s)),
+                left + 6,
+                y,
+                wrap,
+                Theme.INK);
         }
         Built b = session.built();
         if (b != null) {
-            lines.add(I18n.format("baseplanner.size", b.width, b.height, b.length, b.millis));
-            for (String w : b.warnings) lines.add("\u00a7e" + w);
-            for (String p : b.problems) lines.add("\u00a7c" + p);
+            y = text(
+                I18n.format("baseplanner.size", b.width, b.height, b.length, b.millis),
+                left + 6,
+                y,
+                wrap,
+                Theme.MUTE);
+            for (String w : b.warnings) y = text(w, left + 6, y, wrap, Theme.NUM);
+            for (String p : b.problems) y = text(p, left + 6, y, wrap, Theme.WARN);
         }
-        for (String l : lines) for (String part : fontRendererObj.listFormattedStringToWidth(l, wrap)) {
-            fontRendererObj.drawStringWithShadow(part, left, y, 0xE0E0E0);
-            y += 10;
-        }
+        y += 4;
+        y = heading(I18n.format("baseplanner.section.place"), left + 6, y);
+        for (String l : placeLines()) y = text(l, left + 6, y, wrap, Theme.INK);
         String note = busy != null ? I18n.format(busy) : status;
         if (note != null) {
-            y = height - 44
-                - 10 * (fontRendererObj.listFormattedStringToWidth(note, wrap)
-                    .size() - 1);
-            for (String part : fontRendererObj.listFormattedStringToWidth(note, wrap)) {
-                drawCenteredString(
-                    fontRendererObj,
-                    part,
-                    cx,
-                    y,
-                    busy != null ? 0xFFFF80 : statusBad ? 0xFF6060 : 0x80FF80);
-                y += 10;
-            }
+            List<?> parts = fontRendererObj.listFormattedStringToWidth(note, width - 20);
+            int ny = bottom + 4 + (parts.size() == 1 ? 6 : 0);
+            for (int i = 0; i < Math.min(2, parts.size()); i++) drawCenteredString(
+                fontRendererObj,
+                (String) parts.get(i),
+                width / 2,
+                ny + 10 * i,
+                busy != null ? Theme.GLOW : statusBad ? Theme.WARN : Theme.OK);
         }
         super.drawScreen(mouseX, mouseY, partialTicks);
+        for (Object o : buttonList) {
+            ThemedButton t = (ThemedButton) o;
+            if (!t.enabled && t.whyOff != null && t.func_146115_a()) drawHoveringText(
+                fontRendererObj.listFormattedStringToWidth(t.whyOff, 220),
+                mouseX,
+                mouseY,
+                fontRendererObj);
+        }
+    }
+
+    private List<String> placeLines() {
+        List<String> out = new ArrayList<>();
+        if (Placement.mode == Placement.Mode.OFF) {
+            out.add(I18n.format("baseplanner.place.how"));
+        } else {
+            out.add(
+                I18n.format(
+                    Placement.mode == Placement.Mode.LOCKED ? "baseplanner.place.locked"
+                        : "baseplanner.place.following",
+                    Placement.front(),
+                    Placement.x0,
+                    Placement.y0,
+                    Placement.z0));
+            String loaded = SchematicaLink.loaded();
+            out.add(
+                loaded != null ? I18n.format("baseplanner.place.inSchematica", Placement.fileName())
+                    : Placement.fileName() != null ? I18n.format("baseplanner.place.saved", Placement.fileName()) : "");
+        }
+        out.add(
+            !WorldEditLink.installed() ? I18n.format("baseplanner.we.absent")
+                : mc.theWorld == null ? I18n.format("baseplanner.we.noWorld")
+                    : !WorldEditLink.usable() ? I18n.format("baseplanner.we.server")
+                        : Placement.inWorldEdit() ? I18n.format("baseplanner.we.ready")
+                            : I18n.format("baseplanner.we.lockFirst"));
+        return out;
+    }
+
+    private int heading(String t, int x, int y) {
+        drawRect(x, y + 9, x + fontRendererObj.getStringWidth(t), y + 10, Theme.GLOW);
+        fontRendererObj.drawString(t, x, y, Theme.GLOW);
+        return y + 14;
+    }
+
+    private int text(String t, int x, int y, int wrap, int colour) {
+        for (Object part : fontRendererObj.listFormattedStringToWidth(t, wrap)) {
+            fontRendererObj.drawString((String) part, x, y, colour);
+            y += 10;
+        }
+        return y;
     }
 
     @SuppressWarnings("unchecked")
@@ -216,9 +303,20 @@ public class PlannerScreen extends GuiScreen {
     private void updateButtons() {
         boolean engine = session.engineProblem() == null, idle = pending == null;
         for (Object o : buttonList) {
-            GuiButton b = (GuiButton) o;
+            ThemedButton b = (ThemedButton) o;
             if (b.id == RANDOMIZE || b.id == BUILD) b.enabled = engine && idle && session.settings() != null;
             if (b.id == SAVE) b.enabled = engine && idle && session.built() != null;
+            if (b.id == PLACE) {
+                b.enabled = engine && idle && session.settings() != null && mc != null && mc.theWorld != null;
+                b.whyOff = I18n.format("baseplanner.place.needWorld");
+            }
+            if (b.id == PASTE) {
+                b.enabled = Placement.inWorldEdit();
+                b.whyOff = !WorldEditLink.installed() ? I18n.format("baseplanner.we.absent")
+                    : mc == null || mc.theWorld == null ? I18n.format("baseplanner.we.noWorld")
+                        : !WorldEditLink.usable() ? I18n.format("baseplanner.we.server")
+                            : I18n.format("baseplanner.we.lockFirst");
+            }
         }
     }
 
@@ -229,6 +327,14 @@ public class PlannerScreen extends GuiScreen {
                     .getAsJsonObject();
         } catch (RuntimeException e) {
             return null;
+        }
+    }
+
+    private static String front(JsonObject o) {
+        try {
+            return com.druidicdata.baseplanner.engine.Facing.front(Integer.parseInt(str(o, "facing")));
+        } catch (NumberFormatException e) {
+            return "?";
         }
     }
 

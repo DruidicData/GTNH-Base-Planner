@@ -12,6 +12,8 @@ dependencies {
     // dev runs only: the pack's own Schematica, so the autotest can load a saved base with it (not shipped, and
     // not needed by players who don't use it)
     runtimeOnlyNonPublishable("com.github.GTNewHorizons:Schematica:1.13.4-GTNH:dev")
+    // WorldEdit for GTNH (an add-on, not in the pack), so dev runs and the autotest can check the hand-off to it
+    runtimeOnlyNonPublishable("com.github.GTNewHorizons:worldedit-gtnh:1.0.2:dev")
 
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.10.2")

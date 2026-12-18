@@ -66,15 +66,19 @@ jobs:
           export DISPLAY=:99
           ./gradlew --no-daemon -Pautotest ${{ matrix.task }} -Porg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_17_X64,JAVA_HOME_25_X64 > client.log 2>&1 &
           game=$!
-          # a screenshot while the planner screen is up, after the save
+          # screenshots: the planner screen after the save, and the world after the first placement
           while kill -0 $game 2>/dev/null; do
             if [ ! -f screen.png ] && grep -q "BASEPLANNER AUTOTEST saved" client.log; then sleep 2; import -display :99 -window root screen.png || true; fi
+            if [ ! -f world.png ] && grep -q "BASEPLANNER AUTOTEST placed" client.log; then sleep 4; import -display :99 -window root world.png || true; fi
             sleep 1
           done
           wait $game || true
           kill $xvfb
           grep "BASEPLANNER AUTOTEST" client.log
           grep -q "BASEPLANNER AUTOTEST schematica=read" client.log
+          # placed in all four facings, each shown by Schematica at the right corner and pasted by WorldEdit exactly
+          [ "$(grep -c 'BASEPLANNER AUTOTEST placed .* OK$' client.log)" = 4 ]
+          [ "$(grep -c 'BASEPLANNER AUTOTEST worldedit=pasted' client.log)" = 4 ]
           grep -q "BASEPLANNER AUTOTEST DONE" client.log
       - uses: actions/upload-artifact@v4
         if: always()
@@ -82,5 +86,6 @@ jobs:
           name: client-${{ matrix.task }}
           path: |
             screen.png
+            world.png
             client.log
             run/client/schematics/

@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.14.1 core (7e8704bdb7d1). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.14.1 core (a8cce93c23d6). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -7729,6 +7729,8 @@ var PlannerCore = (() => {
       width: model.W,
       height: model.H,
       length: model.L,
+      floorY: model.floorY | 0,
+      facing: S.facing & 3,
       warnings: [...r.model.warnings || []],
       problems: problems(r.plan.lays, r.model, r.stats, S.origin, { symmetric: S.symmetric, mirror: S.mirror, noLights: S.noLights })
     };
