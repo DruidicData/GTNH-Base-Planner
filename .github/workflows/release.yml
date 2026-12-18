@@ -1,13 +1,19 @@
-# A tag vX.Y.Z builds the mod at that version and publishes its jar as a GitHub release.
+# Publishes the mod jar for a release. Either create a release on GitHub (Releases, "Draft a new release", a new tag
+# vX.Y.Z on main, Publish) and this builds the jar and attaches it, or push a tag vX.Y.Z and this creates the release.
 name: Release
 on:
+  release:
+    types: [published]
   push:
     tags: ['v*']
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
+    env:
+      TAG: ${{ github.event.release.tag_name || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,9 +25,18 @@ jobs:
             8
             17
             25
-      - run: ./gradlew --no-daemon build testJava8 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_17_X64,JAVA_HOME_25_X64
-      - env:
+      - name: Build at the release's version, with the engine tests on Java 17 and 8
+        run: |
+          export VERSION="${TAG#v}"
+          ./gradlew --no-daemon build testJava8 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_17_X64,JAVA_HOME_25_X64
+      - name: Attach the jar
+        env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          jar=$(ls build/libs/*.jar | grep -v -- '-dev\|-sources\|preshadow')
-          gh release create "$GITHUB_REF_NAME" "$jar" --title "GTNH Base Planner ${GITHUB_REF_NAME#v}" --notes "For GT New Horizons 2.9 (Minecraft 1.7.10), Java 8 and 17+. Put the jar in your instance's mods folder."
+          jar="build/libs/baseplanner-${TAG#v}.jar"
+          ls -la "$jar"
+          if [ "${{ github.event_name }}" = release ]; then
+            gh release upload "$TAG" "$jar" --clobber
+          else
+            gh release create "$TAG" "$jar" --title "GTNH Base Planner ${TAG#v}" --notes "For GT New Horizons 2.9 (Minecraft 1.7.10), Java 8 and 17+. Put the jar in your instance's mods folder."
+          fi
