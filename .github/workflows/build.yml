@@ -11,6 +11,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,6 +39,7 @@ jobs:
           if-no-files-found: error
   client:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -58,11 +60,18 @@ jobs:
       - name: The dev client with the autotest
         run: |
           export XDG_RUNTIME_DIR=$(mktemp -d)
-          Xvfb :99 -screen 0 1280x800x24 +extension RANDR & sleep 2
+          Xvfb :99 -screen 0 1280x800x24 +extension RANDR & xvfb=$!
+          sleep 2
           export DISPLAY=:99
-          ./gradlew --no-daemon -Pautotest ${{ matrix.task }} -Porg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_17_X64,JAVA_HOME_25_X64 2>&1 | tee client.log &
-          for i in $(seq 1 600); do grep -q "BASEPLANNER AUTOTEST saved" client.log && { sleep 2; import -display :99 -window root screen.png; break; }; sleep 1; done
-          wait
+          ./gradlew --no-daemon -Pautotest ${{ matrix.task }} -Porg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_17_X64,JAVA_HOME_25_X64 > client.log 2>&1 &
+          game=$!
+          # a screenshot while the planner screen is up, after the save
+          while kill -0 $game 2>/dev/null; do
+            if [ ! -f screen.png ] && grep -q "BASEPLANNER AUTOTEST saved" client.log; then sleep 2; import -display :99 -window root screen.png || true; fi
+            sleep 1
+          done
+          wait $game || true
+          kill $xvfb
           grep "BASEPLANNER AUTOTEST" client.log
           grep -q "BASEPLANNER AUTOTEST schematica=read" client.log
           grep -q "BASEPLANNER AUTOTEST DONE" client.log
