@@ -65,6 +65,8 @@ final class SettingsColumn {
     private JsonArray openOptions;
     private String openValue;
     private int openX, openY, openW;
+    // a dropdown or text box of the screen's own (a room's floor design, its name): what a choice does
+    private java.util.function.Consumer<String> openPick, editCommit;
 
     private final List<Hit> hits = new ArrayList<>();
     private String naming;
@@ -384,6 +386,7 @@ final class SettingsColumn {
         hit(bx, by, bw, 12, () -> {
             editKey = key;
             editText = value;
+            editCommit = null;
         }, null);
         if (!hits.isEmpty() && hits.get(hits.size() - 1).y == by) hits.get(hits.size() - 1).edit = key;
     }
@@ -391,6 +394,7 @@ final class SettingsColumn {
     // ------------------------------------------------------------------------------------------------- dropdowns
 
     private void openPopup(String key, JsonArray opts, String value, int px, int py, int pw) {
+        openPick = null;
         openKey = key;
         openOptions = opts;
         openValue = value;
@@ -459,13 +463,14 @@ final class SettingsColumn {
             int[] b = popupBox();
             if (mx >= b[0] && mx < b[0] + b[2] && my >= b[1] && my < b[1] + b[3]) {
                 int r = (my - b[1]) / 11;
-                if (r < b[4]) act.set(
-                    openKey,
-                    new JsonPrimitive(
-                        openOptions.get(openScroll + r)
-                            .getAsJsonArray()
-                            .get(0)
-                            .getAsString()));
+                if (r < b[4]) {
+                    String v = openOptions.get(openScroll + r)
+                        .getAsJsonArray()
+                        .get(0)
+                        .getAsString();
+                    if (openPick != null) openPick.accept(v);
+                    else act.set(openKey, new JsonPrimitive(v));
+                }
             }
             openKey = null;
             return true;
@@ -523,7 +528,8 @@ final class SettingsColumn {
             commitEdit();
         else if (code == Keyboard.KEY_BACK) {
             if (!editText.isEmpty()) editText = editText.substring(0, editText.length() - 1);
-        } else if ((Character.isDigit(c) || c == '-') && editText.length() < 6) editText += c;
+        } else if (editCommit != null ? c >= ' ' && c != '\u007f' && editText.length() < 40
+            : (Character.isDigit(c) || c == '-') && editText.length() < 6) editText += c;
         return true;
     }
 
@@ -537,7 +543,53 @@ final class SettingsColumn {
         if (editKey == null) return;
         String k = editKey;
         editKey = null;
-        act.set(k, new JsonPrimitive(editText));
+        if (editCommit != null) editCommit.accept(editText);
+        else act.set(k, new JsonPrimitive(editText));
+    }
+
+    /**
+     * A dropdown of the screen's own ({value, label} options): drawn as the column's, choosing calls pick. name
+     * is unique to it (the autotest finds it as "select:" + name).
+     */
+    int dropdown(String name, JsonArray opts, String value, int X, int yy, int cw,
+        java.util.function.Consumer<String> pick) {
+        FontRenderer f = Draw.font();
+        String shown = value;
+        for (JsonElement o : opts) if (o.getAsJsonArray()
+            .get(0)
+            .getAsString()
+            .equals(value))
+            shown = o.getAsJsonArray()
+                .get(1)
+                .getAsString();
+        Draw.sunk(X, yy, cw, 13);
+        f.drawStringWithShadow(Draw.fit(shown, cw - 16), X + 4, yy + 3, Theme.INK);
+        Draw.caret(X + cw - 9, yy + 5, Theme.INK);
+        if (name.equals(openKey)) Draw.rect(X, yy, cw, 1, Theme.GLOW);
+        naming = "select:" + name;
+        hit(X, yy, cw, 13, () -> {
+            openPopup(name, opts, value, X, yy + 13, cw);
+            openPick = pick;
+        }, null);
+        return yy + 13;
+    }
+
+    /** A text box of the screen's own: click to type, Enter (or a click elsewhere) calls commit, Esc cancels. */
+    int textBox(String name, String value, int X, int yy, int cw, java.util.function.Consumer<String> commit) {
+        FontRenderer f = Draw.font();
+        boolean editing = name.equals(editKey);
+        Draw.sunk(X, yy, cw, 13);
+        if (editing) Draw.rect(X, yy, cw, 1, Theme.GLOW);
+        String t = editing ? editText + (System.currentTimeMillis() / 400 % 2 == 0 ? "_" : "") : value;
+        f.drawString(Draw.fit(t, cw - 8), X + 4, yy + 3, Theme.INK);
+        naming = "text:" + name;
+        hit(X, yy, cw, 13, () -> {
+            editKey = name;
+            editText = value;
+            editCommit = commit;
+        }, null);
+        if (!hits.isEmpty() && hits.get(hits.size() - 1).y == yy) hits.get(hits.size() - 1).edit = name;
+        return yy + 13;
     }
 
     boolean inside(int mx, int my) {

@@ -267,4 +267,128 @@ class EngineParityTest {
                 .getAsInt() > 0,
             "the materials list");
     }
+
+    private static JsonObject obj(String json) {
+        return new JsonParser().parse(json)
+            .getAsJsonObject();
+    }
+
+    @Test
+    void runsTheGradientMakerPaletteGeneratorAndRoomsAsThePage() throws Exception {
+        String plan = engine.adopt("{}")
+            .get(1, TimeUnit.MINUTES);
+        JsonObject g = obj(
+            engine.gradient(plan, null, "{\"open\":\"wall\"}")
+                .get(1, TimeUnit.MINUTES));
+        assertEquals(
+            6,
+            g.getAsJsonObject("view")
+                .getAsJsonArray("steps")
+                .size(),
+            "a new gradient has 6 steps");
+        g = obj(
+            engine.gradient(
+                plan,
+                g.get("gd")
+                    .toString(),
+                "{\"n\":9}")
+                .get(1, TimeUnit.MINUTES));
+        assertEquals(
+            9,
+            g.getAsJsonObject("view")
+                .getAsJsonArray("steps")
+                .size());
+        assertEquals(
+            16,
+            g.getAsJsonObject("view")
+                .getAsJsonObject("preview")
+                .getAsJsonArray("cells")
+                .size());
+        JsonObject applied = obj(
+            engine.applyGradient(
+                plan,
+                g.get("gd")
+                    .toString())
+                .get(1, TimeUnit.MINUTES));
+        assertEquals(
+            9,
+            applied.getAsJsonObject("gradients")
+                .getAsJsonObject("wall")
+                .getAsJsonArray("steps")
+                .size());
+        JsonObject removed = obj(
+            engine.removeGradient(applied.toString(), "wall")
+                .get(1, TimeUnit.MINUTES));
+        assertTrue(
+            !removed.getAsJsonObject("gradients")
+                .has("wall"),
+            "Remove takes the gradient away");
+        assertEquals(
+            null,
+            engine.gradient(plan, null, "{\"open\":\"nope\"}")
+                .get(1, TimeUnit.MINUTES));
+
+        JsonObject pg = obj(
+            engine.palette(plan, null, "{\"open\":true}")
+                .get(1, TimeUnit.MINUTES));
+        pg = obj(
+            engine.palette(
+                plan,
+                pg.get("pg")
+                    .toString(),
+                "{\"hex\":\"c03030\"}")
+                .get(1, TimeUnit.MINUTES));
+        assertEquals(
+            "c03030",
+            pg.getAsJsonObject("view")
+                .get("hex")
+                .getAsString());
+        JsonObject painted = obj(
+            engine.applyPalette(
+                plan,
+                pg.get("pg")
+                    .toString())
+                .get(1, TimeUnit.MINUTES));
+        assertTrue(
+            painted.get("preset")
+                .isJsonNull(),
+            "a palette leaves the theme");
+
+        Built b = engine.generate(plan)
+            .get(1, TimeUnit.MINUTES);
+        JsonObject rooms = obj(b.rooms);
+        JsonObject room = rooms.getAsJsonArray("groups")
+            .get(0)
+            .getAsJsonObject()
+            .getAsJsonArray("rooms")
+            .get(0)
+            .getAsJsonObject();
+        JsonObject op = new JsonObject();
+        op.addProperty("do", "rename");
+        op.addProperty(
+            "f",
+            room.get("f")
+                .getAsInt());
+        op.addProperty(
+            "name",
+            room.get("name")
+                .getAsString());
+        op.addProperty(
+            "orig",
+            room.get("orig")
+                .getAsString());
+        op.addProperty("value", "Smeltery");
+        JsonObject renamed = obj(
+            engine.room(plan, op.toString())
+                .get(1, TimeUnit.MINUTES));
+        assertTrue(
+            renamed.getAsJsonObject("roomNames")
+                .toString()
+                .contains("Smeltery"));
+        assertTrue(
+            obj(b.light).get("note")
+                .getAsString()
+                .startsWith("Floor light: lowest"));
+        assertNotNull(b.notes);
+    }
 }

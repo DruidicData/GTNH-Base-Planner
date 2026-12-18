@@ -20,8 +20,8 @@ time.
 2. In game, press **B** (rebind it under Controls, "Base Planner") or type `/baseplanner`.
 3. The planner looks like the website: the sections down the left (Plan, Floors, Blocks, Details, Light, Rooms,
    Materials, About, Export), their settings in the middle, and a map of the base on the right, one layer at a
-   time (the Layer slider or the mouse wheel over the map), with its size, height, block count and problems
-   underneath. The settings are the website's own, with the same labels, ranges, choices and help (hover a label,
+   time (the Layer slider or the mouse wheel over the map), with its size, height, block count, problems and
+   notes underneath (hover them for the list). The settings are the website's own, with the same labels, ranges, choices and help (hover a label,
    or its **i**), shown and hidden by the same rules, and each change does what it does on the website; the base
    is rebuilt as you go. Type in **Find a setting** to search every section. The padlocks keep a setting (or a
    whole section) when you Randomize. **Undo** goes back before the last Randomize.
@@ -31,8 +31,13 @@ time.
    the stage its blocks need (marked when it's past your **My progress**). Click a part (Walls, Floors, Lights...)
    to choose its block from the pack's blocks: search by name, mod or id, or pick a colour and get the nearest
    blocks first, with the website's filters; tick **Glowing** to make a full block a light with the Architect's
-   Glowbrush. **Adapt to my tier** swaps blocks you can't make yet for the nearest you can. **Materials** lists
-   every block to gather, with counts, stacks and the stage each needs.
+   Glowbrush. **Adapt to my tier** swaps blocks you can't make yet for the nearest you can. Under Walls, Floors,
+   Ceilings and the other parts that take one, **Add gradient...** opens the gradient maker: the blocks to blend
+   between, the steps, which way it runs, the blend, and a preview; click a step to pick its block by hand.
+   **Palette generator...** makes blocks for every part from one colour and a scheme. **Materials** lists every
+   block to gather, with counts, stacks and the stage each needs.
+   **Rooms** lists every room: click its name to rename it, its swatches for its accent and light-bar blocks, and
+   choose its own floor design. **Light** shows how much of the indoor air is lit enough to stop mobs, by height.
 6. **In the world** (beside Map) turns the planner into a panel on the left with the game beside it. Once the base
    is placed, it changes in the world (in Schematica, and in WorldEdit's clipboard) as you change the settings.
 7. **Place here** closes the screen. The base now follows where you look, with its front towards you: its
@@ -85,7 +90,9 @@ The version comes from the latest git tag. Without one, set it: `VERSION=0.2.0-d
   (the floors, the style, a padlock, a value it must refuse) and checks the controls and the rebuilt base; then uses
   the screen with the mouse and keys (a dropdown, a number box, a slider, the Castle options window, Find a
   setting) and checks each change; then the Blocks section (a theme from Change theme..., the Walls from the block
-  picker by name, the Floors by colour and glowing, the materials list); then it makes a flat creative world, places
+  picker by name, the Floors by colour and glowing, the materials list); then the light levels, a room renamed
+  with its own accent and floor design, a gradient on the walls (a step more, a middle block, dithered, a step
+  picked by hand) and a palette from a typed colour and another scheme; then it makes a flat creative world, places
   the base in each of the four facings, checks Schematica shows it at the right corner, pastes it with WorldEdit and
   compares every block with the schematic, and opens the side panel over the world. It logs `BASEPLANNER AUTOTEST` lines and quits.
 

@@ -14,10 +14,16 @@ public final class Built {
     public final List<String> warnings, problems;
     /** The materials list as JSON: {total, stacks, rows: [{label, id, meta, item, count, stacks, tierName, above}]}. */
     public final String materials;
+    /** The notes under the results, in the page's order (the planner's results.js resultNotes()). */
+    public final List<String> notes;
+    /**
+     * The Rooms section as JSON (rooms.js roomsForm()), and the light levels: {note, bars: [[height, percent, low]]}.
+     */
+    public final String rooms, light;
     public final long millis;
 
     Built(String settings, byte[] nbt, int width, int height, int length, int floorY, int facing, List<String> warnings,
-        List<String> problems, String materials, long millis) {
+        List<String> problems, String materials, List<String> notes, String rooms, String light, long millis) {
         this.settings = settings;
         this.nbt = nbt;
         this.width = width;
@@ -28,6 +34,9 @@ public final class Built {
         this.warnings = Collections.unmodifiableList(warnings);
         this.problems = Collections.unmodifiableList(problems);
         this.materials = materials;
+        this.notes = Collections.unmodifiableList(notes);
+        this.rooms = rooms;
+        this.light = light;
         this.millis = millis;
     }
 }

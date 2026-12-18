@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.14.1 core (54644e627e95). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.14.1 core (27c5bf14028a). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -23,14 +23,20 @@ var PlannerCore = (() => {
   __export(entry_exports, {
     adapt: () => adapt,
     adopt: () => adopt,
+    applyGradient: () => applyGradient2,
+    applyPalette: () => applyPalette2,
     blocks: () => blocks,
     defaults: () => defaults,
     form: () => form2,
     generate: () => generate2,
+    gradient: () => gradient2,
     init: () => init,
     lock: () => lock,
+    palette: () => palette,
     pick: () => pick2,
     randomize: () => randomize,
+    removeGradient: () => removeGradient2,
+    room: () => room,
     set: () => set,
     setPart: () => setPart2,
     themes: () => themes2,
@@ -206,7 +212,7 @@ var PlannerCore = (() => {
     const I2 = (u, v) => ax === "x" ? u + v * W2 : v + u * W2;
     const inb = (u, v) => u >= 0 && v >= 0 && u < U && v < V;
     const fl = (u, v) => inb(u, v) && type[I2(u, v)] === FLOOR ? sid[I2(u, v)] : -1;
-    const room = (s) => spaces[s].kind !== "corridor";
+    const room2 = (s) => spaces[s].kind !== "corridor";
     const segs = [], segAt = [new Int32Array(U * V).fill(-1), new Int32Array(U * V).fill(-1)];
     for (const side2 of [0, 1]) {
       const d = side2 ? 1 : -1;
@@ -266,7 +272,7 @@ var PlannerCore = (() => {
     }
     for (let i = 0; i < segs.length; i++) {
       const sgm = segs[i];
-      if (sgm.side !== 1 || room(sgm.s)) continue;
+      if (sgm.side !== 1 || room2(sgm.s)) continue;
       for (let v = sgm.v0; v <= sgm.v1; v++) {
         let uL = sgm.u;
         while (fl(uL - 1, v) === sgm.s) uL--;
@@ -282,7 +288,7 @@ var PlannerCore = (() => {
     const ext = /* @__PURE__ */ new Map();
     for (let i = 0; i < segs.length; i++) {
       const sgm = segs[i];
-      if (!room(sgm.s)) continue;
+      if (!room2(sgm.s)) continue;
       let e = ext.get(sgm.s);
       if (!e) ext.set(sgm.s, e = { lo: [], hi: [], umin: Infinity, umax: -Infinity });
       if (sgm.side === 0) {
@@ -382,7 +388,7 @@ var PlannerCore = (() => {
         return false;
       };
       const usableBefore = /* @__PURE__ */ new Map();
-      for (const [u, v, s] of [...del, ...add]) if (room(s) && !usableBefore.has(s)) usableBefore.set(s, isUsable(s));
+      for (const [u, v, s] of [...del, ...add]) if (room2(s) && !usableBefore.has(s)) usableBefore.set(s, isUsable(s));
       const runOf = (u, v, s) => {
         let n = 0;
         for (const k of [1, -1]) {
@@ -596,7 +602,7 @@ var PlannerCore = (() => {
       }
       const r = R(x0, z0, x1, z1);
       if (!valid(r) || rw(r) < 4 || rl(r) < 4) continue;
-      const room = p.add("room", cornerName[c], [r]);
+      const room2 = p.add("room", cornerName[c], [r]);
       const ov = (a0, a1, b0, b1) => [Math.max(a0, b0), Math.min(a1, b1)];
       const [oz0, oz1] = ov(r.z0, r.z1, A.r.z0, A.r.z1);
       if (oz1 - oz0 + 1 >= 2) {
@@ -604,7 +610,7 @@ var PlannerCore = (() => {
         const cx0 = ew === "W" ? r.x1 + 2 : A.r.x1 + 2, cx1 = ew === "W" ? A.r.x0 - 2 : r.x0 - 2;
         const con = p.add("corridor", `${cornerName[c]} link`, [R(cx0, zc, cx1, zc + w - 1)]);
         const seg = A.pieces.find((s) => s.rects[0].z0 <= zc && s.rects[0].z1 >= zc + w - 1) || A.pieces[0];
-        p.link(room, con, dw(o, w));
+        p.link(room2, con, dw(o, w));
         p.link(con, seg, dw(o, w));
       }
       const [ox0, ox1] = ov(r.x0, r.x1, B2.r.x0, B2.r.x1);
@@ -613,7 +619,7 @@ var PlannerCore = (() => {
         const cz0 = ns === "N" ? r.z1 + 2 : B2.r.z1 + 2, cz1 = ns === "N" ? B2.r.z0 - 2 : r.z0 - 2;
         const con = p.add("corridor", `${cornerName[c]} link`, [R(xc, cz0, xc + w - 1, cz1)]);
         const seg = B2.pieces.find((s) => s.rects[0].x0 <= xc && s.rects[0].x1 >= xc + w - 1) || B2.pieces[0];
-        p.link(room, con, dw(o, w));
+        p.link(room2, con, dw(o, w));
         p.link(con, seg, dw(o, w));
       }
     }
@@ -2277,8 +2283,8 @@ var PlannerCore = (() => {
             }
           }
           if (!gaps.size) continue;
-          const room = (t2) => plan.spaces[t2].kind !== "corridor";
-          const [t, cells] = [...gaps].sort((p, q3) => room(q3[0]) - room(p[0]) || q3[1].size - p[1].size)[0];
+          const room2 = (t2) => plan.spaces[t2].kind !== "corridor";
+          const [t, cells] = [...gaps].sort((p, q3) => room2(q3[0]) - room2(p[0]) || q3[1].size - p[1].size)[0];
           for (let i = 0; i < N; i++) if (type[i] === FLOOR && sid[i] === s.id) sid[i] = t;
           for (const i of cells) {
             type[i] = FLOOR;
@@ -3090,12 +3096,12 @@ var PlannerCore = (() => {
     let best = null;
     for (let j = k; j >= 1; j--) {
       const o = { ...opt, keep: massMask(rise, W2, L, j, pad) };
-      const room = o.keep.reduce((a, v) => a + v, 0);
-      const rooms = Math.max(1, Math.min(fp.rooms, Math.round(fp.rooms * room / groundArea)));
+      const room2 = o.keep.reduce((a, v) => a + v, 0);
+      const rooms = Math.max(1, Math.min(fp.rooms, Math.round(fp.rooms * room2 / groundArea)));
       const up = (st, n = rooms, shape = fp.roomShape) => generateUpper({ ...S, style: st, rooms: n, roomShape: shape, seed: fp.seed + 104729 * (bump[k] || 0) }, below, 12, o);
       let l = up(fp.style);
       for (const st of ["grid", "spine", "cross", 1]) {
-        if (fill(l) >= room * 0.4) break;
+        if (fill(l) >= room2 * 0.4) break;
         const g = st === 1 ? up("grid", 1, "rect") : up(st);
         if (fill(g) > fill(l)) l = g;
       }
@@ -3690,6 +3696,7 @@ var PlannerCore = (() => {
     { key: "dome", label: "Domes", role: "ceiling", dirs: ["each", "out"], hint: "The shells of domes over round rooms" },
     { key: "spire", label: "Tower roofs", role: "spire", dirs: ["each"], hint: "The spires over round rooms with wizard tower roofs" }
   ];
+  var GRADIENT_DIRS = { up: "Up the whole build", outside: "Over the whole outside, ground to roof", storey: "Up each storey", floor: "One step per floor", each: "Up each one on its own", out: "Out from the middle of each room", across: "West to east", along: "North to south" };
   var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
   function gradientStep(t, n, blend, x, y, z, flat = false, seed = 0) {
     if (blend !== "dither" && blend !== "noise") return Math.min(n - 1, Math.floor(t * n));
@@ -3704,7 +3711,7 @@ var PlannerCore = (() => {
   }
   var CAP_RING = [];
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (dx || dz) CAP_RING.push({ dx, dz });
-  function build(layIn, cfg, palette, roomAccent) {
+  function build(layIn, cfg, palette2, roomAccent) {
     const noLights = !!cfg.noLights;
     if (noLights) cfg = {
       ...cfg,
@@ -3756,16 +3763,16 @@ var PlannerCore = (() => {
     const pal = [null], palKey = /* @__PURE__ */ new Map();
     const idx = (x, y, z) => x + W2 * (z + L * y);
     const grads = Object.entries(cfg.gradients || {}).filter(([k, g]) => GRADIENT_PARTS.some((p) => p.key === k) && g && g.steps && g.steps.length);
-    const partOf = grads.length ? new Uint8Array(W2 * L * H) : null;
+    const partOf2 = grads.length ? new Uint8Array(W2 * L * H) : null;
     const objOf = grads.length ? new Int16Array(W2 * L * H) : null, tagV = grads.length ? new Uint16Array(W2 * L * H) : null;
     const PART = Object.fromEntries(GRADIENT_PARTS.map((p, i) => [p.key, i + 1]));
     const wallOut = grads.some(([k, g]) => k === "wall" && g.dir === "outside");
     const towersOwn = grads.some(([k]) => k === "towerWall");
     const wallPart = (round, exterior) => round && !(wallOut && exterior && !towersOwn) ? "towerWall" : "wall";
-    const mark = partOf ? (x, y, z, part, obj) => {
+    const mark = partOf2 ? (x, y, z, part, obj) => {
       if (y < 0 || y >= H) return;
       const i = idx(x, y, z);
-      partOf[i] = PART[part];
+      partOf2[i] = PART[part];
       objOf[i] = obj ?? -1;
       tagV[i] = vox[i];
     } : () => {
@@ -3778,7 +3785,7 @@ var PlannerCore = (() => {
     const at = (x, z) => x + z * W2;
     const matKey = (p) => `${p.id}|${p.meta | 0}`;
     const inb = (x, z) => x >= 0 && z >= 0 && x < W2 && z < L;
-    const ref = (r, sh) => {
+    const ref2 = (r, sh) => {
       if (!r) return 0;
       const shape = sh ? sh.shape : null;
       const glow = !noLights && !!r.glow && (shape == null || GLOW_OF[shape] != null);
@@ -3803,17 +3810,17 @@ var PlannerCore = (() => {
     };
     const AC = cfg.shapes !== false;
     const cren = { "1-1": [1, 1], "2-1": [2, 1], "3-2": [3, 2] }[cfg.crenels] || (cfg.crenels !== "plain" && STYLES[cfg.style]?.castle ? [1, 1] : null);
-    const shaped = (name, sh, s) => ref(palette[name] || palette[FALLBACK[name]], sh && { ...sh, cut: name });
+    const shaped = (name, sh, s) => ref2(palette2[name] || palette2[FALLBACK[name]], sh && { ...sh, cut: name });
     let curAcc = accs[0];
     const roleBlock = (name, s) => {
       if (s != null && curAcc && curAcc[s]) {
         if (name === "accent" && curAcc[s].accent) return curAcc[s].accent;
         if (name === "bar" && curAcc[s].bar) return curAcc[s].bar;
       }
-      return palette[name] || palette[FALLBACK[name]];
+      return palette2[name] || palette2[FALLBACK[name]];
     };
-    const role = (name, s) => ref(roleBlock(name, s));
-    const shapedRole = (name, s, sh) => ref(roleBlock(name, s), sh && { ...sh, cut: name });
+    const role = (name, s) => ref2(roleBlock(name, s));
+    const shapedRole = (name, s, sh) => ref2(roleBlock(name, s), sh && { ...sh, cut: name });
     const setAbs = (x, y, z, v) => {
       if (y >= 0 && y < H) vox[idx(x, y, z)] = v;
     };
@@ -3875,7 +3882,7 @@ var PlannerCore = (() => {
           if (top <= 0) continue;
           for (const c of open) {
             const x = c % W2, z = c / W2 | 0;
-            setAbs(x, top, z, cfg.courtLights && onGrid(x, z) ? ref(palette.light) : ref(palette.glass));
+            setAbs(x, top, z, cfg.courtLights && onGrid(x, z) ? ref2(palette2.light) : ref2(palette2.glass));
           }
         }
       }
@@ -3941,7 +3948,7 @@ var PlannerCore = (() => {
     }
     curAcc = accs[0];
     for (const sv of services) {
-      const rail = ref(palette.rail || palette.glass);
+      const rail = ref2(palette2.rail || palette2.glass);
       for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
         if (!sv.walk[at(x, z)]) continue;
         const well = (x2, z2) => {
@@ -4066,9 +4073,9 @@ var PlannerCore = (() => {
               break;
             }
           }
-          if (!canGlow(r)) r = [palette.sidewalk, palette.plaza].find(canGlow);
+          if (!canGlow(r)) r = [palette2.sidewalk, palette2.plaza].find(canGlow);
         }
-        return r ? ref({ ...r, glow: true, flags: r.flags & ~4, label: `Glowing ${r.label || r.id}` }) : role("light");
+        return r ? ref2({ ...r, glow: true, flags: r.flags & ~4, label: `Glowing ${r.label || r.id}` }) : role("light");
       };
       const put = (x, z) => {
         if (lamps) {
@@ -4177,7 +4184,7 @@ var PlannerCore = (() => {
         for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) lo = Math.min(lo, inb(x + dx, z + dz) && domeOf[at(x + dx, z + dz)] === s ? domeTop[at(x + dx, z + dz)] : 0);
         const sp = spaces2[s], crown = segDist(x + 0.5, z + 0.5, sp.round) < sp.round.r * 0.28;
         for (let y = Math.max(0, lo); y <= top; y++) {
-          const v = y === top && crown ? ref(palette.glass) : y === top && cfg.ceilingLights && onGrid(x, z) ? role("light", s) : role("ceiling", s);
+          const v = y === top && crown ? ref2(palette2.glass) : y === top && cfg.ceilingLights && onGrid(x, z) ? role("light", s) : role("ceiling", s);
           set2(x, h + 1 + y, z, v);
           if (v === role("ceiling", s)) mark(x, Y + h + 1 + y, z, "dome", s);
         }
@@ -4190,7 +4197,7 @@ var PlannerCore = (() => {
         if (t === OUT || t === COURT) continue;
         if (t === VOID) {
           const h2 = st.top ? topH({ kind: "corridor" }) : lowH;
-          if (!up || !isB(up.type[at(x, z)]) && up.type[at(x, z)] !== VOID) set2(x, h2 + 1, z, cfg.ceilingLights && onGrid(x, z) ? role("light") : ref(palette.glass));
+          if (!up || !isB(up.type[at(x, z)]) && up.type[at(x, z)] !== VOID) set2(x, h2 + 1, z, cfg.ceilingLights && onGrid(x, z) ? role("light") : ref2(palette2.glass));
           continue;
         }
         if (t === FLOOR) {
@@ -4215,7 +4222,7 @@ var PlannerCore = (() => {
           if (!ground && emits(below)) f = below;
           if (!ground && nearVoid(x, z)) {
             set2(x, 0, z, AC && cfg.trim !== false ? role("trim") : role("accent", s));
-            set2(x, 1, z, ref(palette.rail || palette.glass));
+            set2(x, 1, z, ref2(palette2.rail || palette2.glass));
           } else {
             set2(x, 0, z, f);
             if (f === role("floor", s)) mark(x, Y, z, "floor", s);
@@ -4224,7 +4231,7 @@ var PlannerCore = (() => {
           if (domeOf[at(x, z)] >= 0) dome(x, z, h2, s);
           else if (spireOf[at(x, z)] >= 0) {
           } else if (!(up && up.type[at(x, z)] === VOID)) {
-            const c = cfg.ceilingLights && lightAt(sp, x, z) ? role("light", s) : glassRoof ? ref(palette.glass) : role("ceiling", s);
+            const c = cfg.ceilingLights && lightAt(sp, x, z) ? role("light", s) : glassRoof ? ref2(palette2.glass) : role("ceiling", s);
             set2(x, h2 + 1, z, c);
             if (c === role("ceiling", s)) mark(x, Y + h2 + 1, z, "ceiling", s);
           }
@@ -4292,7 +4299,7 @@ var PlannerCore = (() => {
             const band = y === 1 ? "skirting" : trimOn && h >= 5 && y === h - 1 ? "trim" : cfg.bands && h >= 6 && (y === 2 || y === h - 1) ? "accent" : null;
             r = band ? shapedRole(band, band === "trim" ? null : own, cut.side) : shaped("slope", cut.side);
           } else if (corner) r = role("pillar", own);
-          else if (glassWall) r = ref(palette.glass);
+          else if (glassWall) r = ref2(palette2.glass);
           else if (jamb && y <= dhJ + 1) r = role("frame", own);
           else if (y === h - 1 && trimOn && h >= 5) r = role("trim");
           else if (y === h - 1 && cfg.bands && h >= 6) r = role("accent", own);
@@ -4370,16 +4377,16 @@ var PlannerCore = (() => {
       function bartizan(cx2, cz2, ox, oz, h, s) {
         {
           const mx = cx2 + ox, mz = cz2 + oz;
-          let room = true;
-          for (let dz = -1; dz <= 1 && room; dz++) for (let dx = -1; dx <= 1; dx++) {
+          let room2 = true;
+          for (let dz = -1; dz <= 1 && room2; dz++) for (let dx = -1; dx <= 1; dx++) {
             const x = mx + dx, z = mz + dz;
             if (!inb(x, z) || Tk(x, z) !== OUT && !(x === cx2 && z === cz2) || up && isB(up.type[at(x, z)])) {
-              room = false;
+              room2 = false;
               break;
             }
           }
-          if (!room) return;
-          const roof = ref(palette.spire || roleBlock("accent", s));
+          if (!room2) return;
+          const roof = ref2(palette2.spire || roleBlock("accent", s));
           for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
             const x = mx + dx, z = mz + dz, outer = dx === ox || dz === oz, slit = outer && (dx === 0 || dz === 0);
             for (let y = h; y <= h + 3; y++) {
@@ -4432,7 +4439,7 @@ var PlannerCore = (() => {
       function spire(sp) {
         const s = sp.id, h = spaceH(sp), B2 = Y + h + 1;
         const R3 = rad(sp) + 0.5, Rb = R3 + 1.6, rise2 = spireRise(sp);
-        const roof = ref(palette.spire || roleBlock("accent", s));
+        const roof = ref2(palette2.spire || roleBlock("accent", s));
         const cells = /* @__PURE__ */ new Map();
         const b = sp.box;
         for (let z = b.z0 - 3; z <= b.z1 + 3; z++) for (let x = b.x0 - 3; x <= b.x1 + 3; x++) {
@@ -4470,7 +4477,7 @@ var PlannerCore = (() => {
         }
         if (cfg.domeGlow) for (const c of cells.values()) {
           if (c.base || !isSlot(axes(b, c.x, c.z, Math.max(2, Math.round(S / 2))))) continue;
-          setAbs(c.x, B2 + c.lo, c.z, hidden(roleBlock(palette.spire ? "spire" : "accent", s)));
+          setAbs(c.x, B2 + c.lo, c.z, hidden(roleBlock(palette2.spire ? "spire" : "accent", s)));
         }
       }
       function outline(x, z, TT = Tk) {
@@ -4498,7 +4505,7 @@ var PlannerCore = (() => {
         const s = sp.id, over = curAcc && curAcc[s] && curAcc[s].floor;
         if (sp.kind !== "room" && !(sp.kind === "hub" && over)) continue;
         const key = designFor(cfg.floorStyle, over, cfg.seed, st.k, s);
-        const mine = new Set(["floor", "aisle", "accent", "light"].map((n) => role(n, s)).concat(ref(palette.light)));
+        const mine = new Set(["floor", "aisle", "accent", "light"].map((n) => role(n, s)).concat(ref2(palette2.light)));
         const b = sp.box, toMid = (lo, hi, N2) => Math.sign(N2 - 1 - (lo + hi));
         const opts = {
           S,
@@ -4547,9 +4554,9 @@ var PlannerCore = (() => {
       const seed = (cfg.seed | 0) * 2654435761;
       for (const [key, g] of grads) {
         const P = PART[key], part = GRADIENT_PARTS[P - 1];
-        const steps = g.steps.map((b) => ref(b)), n = steps.length;
+        const steps = g.steps.map((b) => ref2(b)), n = steps.length;
         const cells = [];
-        for (let i = 0; i < vox.length; i++) if (partOf[i] === P && vox[i] === tagV[i] && vox[i]) cells.push(i);
+        for (let i = 0; i < vox.length; i++) if (partOf2[i] === P && vox[i] === tagV[i] && vox[i]) cells.push(i);
         if (!cells.length) continue;
         const dir = part.dirs.includes(g.dir) ? g.dir : part.dirs[0];
         const pos = (i) => {
@@ -4615,7 +4622,7 @@ var PlannerCore = (() => {
         }
         for (const [j, src] of found) {
           const [x, y, z] = pos(j), sh = pal[vox[j]];
-          vox[j] = ref({ ...pal[steps[stepAt(x, y, z, src)]], glow: false }, { shape: sh.shape, side: sh.side, turn: sh.turn, cut: sh.cut });
+          vox[j] = ref2({ ...pal[steps[stepAt(x, y, z, src)]], glow: false }, { shape: sh.shape, side: sh.side, turn: sh.turn, cut: sh.cut });
           root.set(j, src);
         }
         edge = [...found.keys()];
@@ -4623,11 +4630,11 @@ var PlannerCore = (() => {
     }
     function unlight() {
       const lit = (v) => !!v && !!pal[v] && (pal[v].glow || pal[v].light > 0);
-      const plainRole = ["wall", "base", "frame", "floor", "ceiling", "subWall"].map((n) => palette[n]).find((r) => r && !r.light && !r.glow);
-      const fallback = ref(plainRole ? { ...plainRole, glow: false } : { id: "minecraft:stone", meta: 0, label: "Stone", color: "7d7d7d", flags: 0, light: 0 });
+      const plainRole = ["wall", "base", "frame", "floor", "ceiling", "subWall"].map((n) => palette2[n]).find((r) => r && !r.light && !r.glow);
+      const fallback = ref2(plainRole ? { ...plainRole, glow: false } : { id: "minecraft:stone", meta: 0, label: "Stone", color: "7d7d7d", flags: 0, light: 0 });
       const asPlain = (i, v) => {
         const p = pal[i];
-        return p.shape == null ? v : ref({ ...pal[v], glow: false }, { shape: p.shape, side: p.side, turn: p.turn, cut: p.cut });
+        return p.shape == null ? v : ref2({ ...pal[v], glow: false }, { shape: p.shape, side: p.side, turn: p.turn, cut: p.cut });
       };
       let left = [];
       for (let i = 0; i < vox.length; i++) if (lit(vox[i])) left.push(i);
@@ -4667,7 +4674,7 @@ var PlannerCore = (() => {
     }
     function hidden(r) {
       if (!r || r.glow || r.light || r.flags & 1) return role("light");
-      return ref({ ...r, glow: true, label: `Glowing ${r.label || r.id}` });
+      return ref2({ ...r, glow: true, label: `Glowing ${r.label || r.id}` });
     }
     function shapes(st) {
       const Y = st.y, P = plans[st.k], up = plans[st.k + 1];
@@ -4676,7 +4683,7 @@ var PlannerCore = (() => {
         const t = T2(x, z);
         return !ground && t === DOOR && P.entrance[at(x, z)] ? WALL : t;
       };
-      const busy = used.get(Y);
+      const busy2 = used.get(Y);
       const wallish = (t) => t === WALL || t === DOOR;
       const ceil = [];
       const bands = /* @__PURE__ */ new Map();
@@ -4687,7 +4694,7 @@ var PlannerCore = (() => {
       for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
         if (Tk(x, z) !== FLOOR) continue;
         const c = at(x, z);
-        if (busy && busy[c]) continue;
+        if (busy2 && busy2[c]) continue;
         const sp = P.spaces[P.sid[c]];
         if (bridge(sp)) continue;
         const h = st.top ? topH(sp) : lowH;
@@ -5123,7 +5130,7 @@ var PlannerCore = (() => {
         setAbs(x + dx, base + 1, z + dz, shaped("supportCap", toward.length === 2 ? cornerOutUp(...toward) : wedgeUp(toward[0])));
         setAbs(x + dx, top - 1, z + dz, shaped("supportCap", toward.length === 2 ? cornerOutDown(...toward) : wedgeDown(toward[0])));
       }
-      if (h >= 7 && palette.bar) setAbs(x, Math.min(top - 3, base + 3), z, role("bar"));
+      if (h >= 7 && palette2.bar) setAbs(x, Math.min(top - 3, base + 3), z, role("bar"));
     }
     function fixRoofEdges() {
       const Pv = (x, y, z) => {
@@ -5233,7 +5240,7 @@ var PlannerCore = (() => {
         }
       }
       const wl = (x, z) => T2(x, z) === WALL;
-      const stb = palette.stairs || palette.frame, laid = [];
+      const stb = palette2.stairs || palette2.frame, laid = [];
       for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
         if (!outer[at(x, z)] || vox[idx(x, F2 + 1, z)]) continue;
         if (D4.some(([, dx, dz]) => T2(x + dx, z + dz) === DOOR) || [[1, 1], [1, -1], [-1, 1], [-1, -1]].some(([dx, dz]) => T2(x + dx, z + dz) === DOOR)) continue;
@@ -5251,7 +5258,7 @@ var PlannerCore = (() => {
         if (AC) setAbs(x, F2 + 1, z, shapedRole("base", null, sh));
         else if (/stairs/i.test(stb.id)) {
           const meta = (stb.meta | 0) & ~7 | { E: 0, W: 1, S: 2, N: 3 }[d0];
-          const sv = ref({ ...stb, meta });
+          const sv = ref2({ ...stb, meta });
           pal[sv].fixed = true;
           setAbs(x, F2 + 1, z, sv);
           laid.push([x, z]);
@@ -5270,7 +5277,7 @@ var PlannerCore = (() => {
       for (const [x, z] of bad) setAbs(x, F2 + 1, z, role("base"));
     }
     function digMoat() {
-      const g = lay.ground, P0 = plans[0], yb = F2 - MD, dirt = ref(palette.fillDirt || SOIL.dirt);
+      const g = lay.ground, P0 = plans[0], yb = F2 - MD, dirt = ref2(palette2.fillDirt || SOIL.dirt);
       const ditch = (i) => g[i] === GROUND.MOAT;
       const bed = new Uint8Array(W2 * L);
       const onBridge = (x) => lay.bridge && x >= lay.bridge.x0 - 1 && x <= lay.bridge.x1 + 1;
@@ -5323,7 +5330,7 @@ var PlannerCore = (() => {
       return { y: yb, bed, earth: earth2 };
     }
     function pour(cells, y0, y1, out) {
-      const wv = ref(WATER), wet = /* @__PURE__ */ new Set(), key = (x, y, z) => idx(x, y, z);
+      const wv = ref2(WATER), wet = /* @__PURE__ */ new Set(), key = (x, y, z) => idx(x, y, z);
       let list = cells.filter(([x, z]) => inb(x, z) && !(sub && sub[at(x, z)]));
       for (const [x, z] of list) for (let y = y0; y <= y1; y++) wet.add(key(x, y, z));
       for (let changed = true; changed; ) {
@@ -5354,7 +5361,7 @@ var PlannerCore = (() => {
       const cells = [];
       for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) if (moat.bed[at(x, z)]) cells.push([x, z]);
       const yb = moat.y;
-      const wv = ref(WATER), seal = role("base");
+      const wv = ref2(WATER), seal = role("base");
       let n = 0;
       for (const [x, z] of cells) for (let y = yb + 1; y <= yb + 2; y++) if (!vox[idx(x, y, z)]) {
         setAbs(x, y, z, wv);
@@ -5541,7 +5548,7 @@ var PlannerCore = (() => {
       }
     }
     function fillEarth() {
-      const dirt = ref(palette.fillDirt || SOIL.dirt), grass = ref(palette.fillGrass || SOIL.grass);
+      const dirt = ref2(palette2.fillDirt || SOIL.dirt), grass = ref2(palette2.fillGrass || SOIL.grass);
       let n = 0;
       for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
         if (isB(plans[0].T(x, z)) || sub && sub[at(x, z)]) continue;
@@ -5664,7 +5671,7 @@ var PlannerCore = (() => {
           }
           for (let y = yL + 1; y < yU && ok; y++) if (vox[idx(x, y, z)]) ok = false;
           if (!ok) continue;
-          const lv = ref({ id: "minecraft:ladder", meta, label: "Ladder", color: "8a6a3e", flags: 1 | 4 });
+          const lv = ref2({ id: "minecraft:ladder", meta, label: "Ladder", color: "8a6a3e", flags: 1 | 4 });
           pal[lv].fixed = true;
           for (let y = yL + 1; y <= yU; y++) setAbs(x, y, z, lv);
           occ[c] = 1;
@@ -5688,7 +5695,7 @@ var PlannerCore = (() => {
         return used.get(y);
       };
       const occL = take(yL), occU = take(yU);
-      const rail = ref(palette.rail || palette.glass);
+      const rail = ref2(palette2.rail || palette2.glass);
       const order = spaces2.filter((s) => s.box && s.kind !== "corridor" && (only == null || s.id === only)).sort((a, b) => (b.kind === "hub") - (a.kind === "hub") || b.area - a.area);
       for (const sp of order) {
         const b = sp.box;
@@ -5741,9 +5748,9 @@ var PlannerCore = (() => {
               }
               if (bad) continue;
               const asc = ns ? d > 0 ? 3 : 2 : d > 0 ? 1 : 0;
-              const stb = palette.stairs || palette.frame;
+              const stb = palette2.stairs || palette2.frame;
               const meta = /stairs/i.test(stb.id) ? (stb.meta | 0) & ~7 | asc : stb.meta | 0;
-              const sv = ref({ ...stb, meta });
+              const sv = ref2({ ...stb, meta });
               pal[sv].fixed = true;
               run.forEach((u, i) => {
                 const sy = yU - i;
@@ -5871,14 +5878,14 @@ var PlannerCore = (() => {
       }
       if (!best) return false;
       const { cx: cx2, cz: cz2, s0, e, gi, go } = best;
-      const stb = palette.stairs || palette.frame, rail = ref(palette.rail || palette.glass), post = role("pillar");
+      const stb = palette2.stairs || palette2.frame, rail = ref2(palette2.rail || palette2.glass), post = role("pillar");
       const metaOf = (dx, dz) => dx > 0 ? 0 : dx < 0 ? 1 : dz > 0 ? 2 : 3;
       for (let y = yL + 1; y <= yU; y++) for (const [dx, dz] of RING) setAbs(cx2 + dx, y, cz2 + dz, 0);
       setAbs(cx2 + RING[e][0], yU, cz2 + RING[e][1], role("floor"));
       for (let y = yL + 1; y <= yU; y++) setAbs(cx2, y, cz2, post);
       for (let i = 0; i < n - 1; i++) {
         const k = (s0 + i) % 8, [dx, dz] = RING[k], [nx, nz] = RING[(k + 1) % 8];
-        const sv = ref({ ...stb, meta: /stairs/i.test(stb.id) ? (stb.meta | 0) & ~7 | metaOf(nx - dx, nz - dz) : stb.meta | 0 });
+        const sv = ref2({ ...stb, meta: /stairs/i.test(stb.id) ? (stb.meta | 0) & ~7 | metaOf(nx - dx, nz - dz) : stb.meta | 0 });
         pal[sv].fixed = true;
         setAbs(cx2 + dx, yL + 1 + i, cz2 + dz, sv);
       }
@@ -5915,11 +5922,11 @@ var PlannerCore = (() => {
           let solid = true;
           for (let y = yL + 1; y < yU; y++) if (!vox[idx(x + dx, y, z + dz)]) solid = false;
           if (!solid) continue;
-          const lv = ref({ id: "minecraft:ladder", meta, label: "Ladder", color: "8a6a3e", flags: 1 | 4 });
+          const lv = ref2({ id: "minecraft:ladder", meta, label: "Ladder", color: "8a6a3e", flags: 1 | 4 });
           pal[lv].fixed = true;
           for (let y = yL + 1; y <= yU; y++) setAbs(x, y, z, lv);
           for (const [ex, ez] of [[dz, dx], [-dz, -dx], [dx, dz]]) {
-            if (Up.T(x + ex, z + ez) === FLOOR) setAbs(x + ex, yU + 1, z + ez, ref(palette.rail || palette.glass));
+            if (Up.T(x + ex, z + ez) === FLOOR) setAbs(x + ex, yU + 1, z + ez, ref2(palette2.rail || palette2.glass));
           }
           if (sub2) sub2[at(x, z)] = 0;
           occL[at(x, z)] = occU[at(x, z)] = 1;
@@ -6278,6 +6285,7 @@ var PlannerCore = (() => {
     ];
   }
   var dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+  var mix = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t);
   var FILTERS = [
     { key: "full", label: "Full blocks", hint: "No stairs, slabs, fences, panes or other shapes", on: true, ok: (r) => !(r.flags & F.partial) },
     { key: "solid", label: "No glass", hint: "No see-through blocks", on: true, ok: (r) => !(r.flags & F.transparent) },
@@ -6316,7 +6324,153 @@ var PlannerCore = (() => {
     out.sort((a, b) => a.d - b.d || a.row.label.localeCompare(b.row.label));
     return out.slice(0, k);
   }
+  function gradient(stops, n, rows, { on = defaultFilters(), family = false, contrast = null } = {}) {
+    n = Math.max(stops.length, n | 0);
+    const fam = new Set(stops.map((s) => s.id));
+    const pool = rows.filter((r) => passes(r, on) && (!family || fam.has(r.id)));
+    const at = stops.map((_, i) => Math.round(i * (n - 1) / (stops.length - 1)));
+    const out = new Array(n).fill(null);
+    stops.forEach((s, i) => {
+      out[at[i]] = s;
+    });
+    const used = new Set(stops.map((s) => `${s.id}:${s.meta | 0}`));
+    const cs = contrast ? stops.map((s) => contrast(s) || 0) : null;
+    const want = [];
+    for (let k = 0; k < n; k++) {
+      if (out[k]) continue;
+      const j = at.findIndex((p, i) => i < at.length - 1 && k > p && k < at[i + 1]);
+      const t = (k - at[j]) / (at[j + 1] - at[j]);
+      const step = dist(labOf(stops[j]), labOf(stops[j + 1])) / (at[j + 1] - at[j]);
+      want.push({ k, j, t, lab: mix(labOf(stops[j]), labOf(stops[j + 1]), t), c: cs ? cs[j] + (cs[j + 1] - cs[j]) * t : 0, max: Math.max(0.04, step) });
+    }
+    const pairs = [];
+    for (const w of want) {
+      const best = [];
+      for (const r of pool) {
+        if (used.has(`${r.id}:${r.meta | 0}`)) continue;
+        let d = dist(w.lab, labOf(r));
+        if (d > w.max) continue;
+        if (cs) d += 0.5 * Math.abs((contrast(r) || 0) - w.c);
+        if (fam.has(r.id)) d -= 5e-3;
+        best.push({ w, r, d });
+      }
+      best.sort((a, b) => a.d - b.d);
+      pairs.push(...best.slice(0, 24));
+    }
+    pairs.sort((a, b) => a.d - b.d);
+    for (const { w, r } of pairs) {
+      const key = `${r.id}:${r.meta | 0}`;
+      if (out[w.k] || used.has(key)) continue;
+      out[w.k] = r;
+      used.add(key);
+    }
+    for (const w of want) if (!out[w.k]) out[w.k] = null;
+    for (let pass2 = 0; pass2 < 2; pass2++) for (let k = 0; k < n; k++) {
+      if (out[k]) continue;
+      const w = want.find((q) => q.k === k);
+      out[k] = (w.t < 0.5 ? out[k - 1] || out[k + 1] : out[k + 1] || out[k - 1]) || null;
+    }
+    return out;
+  }
+  var lch = ([L, a, b]) => [L, Math.hypot(a, b), Math.atan2(b, a)];
+  var fromLch = ([L, C, h]) => [L, C * Math.cos(h), C * Math.sin(h)];
+  var SCHEMES = {
+    shades: { label: "Shades", hint: "One hue, lighter and darker", hues: [0] },
+    analogous: { label: "Analogous", hint: "The hue and its neighbours either side", hues: [0, 30, -30] },
+    complementary: { label: "Complementary", hint: "The hue and its opposite for the accents", hues: [0, 180] },
+    triad: { label: "Triad", hint: "Three hues spaced evenly round the wheel", hues: [0, 120, 240] }
+  };
   var GREY_POP_H = Math.atan2(hexLab("1b6c8e")[2], hexLab("1b6c8e")[1]);
+  var CONTRASTS = { soft: 0.6, medium: 1, strong: 1.5 };
+  var PALETTE_ROLES = [
+    { key: "wall", dl: 0, dc: 1, hue: 0 },
+    { key: "ceiling", dl: 0.06, dc: 0.5, hue: 0 },
+    { key: "floor", dl: -0.1, dc: 0.6, hue: 0 },
+    { key: "aisle", dl: -0.2, dc: 0.6, hue: 2 },
+    { key: "pillar", dl: -0.12, dc: 0.9, hue: 0 },
+    { key: "base", dl: -0.18, dc: 0.8, hue: 0 },
+    { key: "skirting", dl: -0.18, dc: 0.8, hue: 0 },
+    { key: "frame", dl: -0.28, dc: 0.7, hue: 0 },
+    { key: "accent", dl: 0, dc: 1.4, hue: 1, pop: 0.1 },
+    { key: "slope", dl: 0, dc: 0.8, hue: 0 },
+    { key: "support", dl: -0.12, dc: 0.9, hue: 0 },
+    { key: "supportCap", dl: -0.25, dc: 0.8, hue: 1 },
+    { key: "subFloor", dl: -0.3, dc: 0.4, hue: 0 },
+    { key: "subWall", dl: -0.25, dc: 0.4, hue: 0 },
+    { key: "spire", dl: -0.05, dc: 1.4, hue: 2, pop: 0.1 },
+    { key: "stairs", like: "floor" }
+  ];
+  function paletteTargets(hex, scheme = "shades", contrast = "medium") {
+    const base = lch(hexLab(hex)), k = CONTRASTS[contrast] ?? 1;
+    const hues = (SCHEMES[scheme] || SCHEMES.shades).hues;
+    const sign = base[0] < 0.4 ? -1 : 1;
+    const out = {};
+    for (const r of PALETTE_ROLES) {
+      if (r.like) continue;
+      let dl = r.dl * k * sign, C = base[1] * r.dc, h = base[2];
+      const turn = hues[r.hue];
+      if (r.hue && turn != null) h += turn * Math.PI / 180;
+      if (r.pop && base[1] < 0.03) h = GREY_POP_H + (turn || 0) * Math.PI / 180;
+      if (r.pop) {
+        C = Math.max(C, r.pop);
+        const one = hues.length === 1 || turn == null;
+        dl = base[0] < 0.4 ? 0.3 * k : base[0] > 0.7 ? -(one ? 0.3 : 0.2) * k : (base[0] < 0.55 ? 1 : -1) * (one ? 0.25 : 0.15) * k;
+      }
+      out[r.key] = fromLch([Math.min(0.97, Math.max(0.08, base[0] + dl)), Math.min(0.3, C), h]);
+    }
+    for (const r of PALETTE_ROLES) if (r.like) out[r.key] = out[r.like];
+    return out;
+  }
+  function rng2(seed) {
+    let s = seed | 0 || 1;
+    return () => ((s = Math.imul(s ^ s >>> 15, 2246822519) + 2654435769 | 0) >>> 0) / 4294967296;
+  }
+  var isStairs = (r) => /stairs/i.test(`${r.id} ${r.label}`) && (r.meta | 0) === 0 && !(r.flags & F.approx) && r.tile >= 0;
+  function makePalette(hex, rows, { scheme = "shades", contrast = "medium", on = defaultFilters(), seed = 0, pins = {}, roles = null, busy: busy2 = null } = {}) {
+    const want = paletteTargets(hex, scheme, contrast);
+    const pool = rows.filter((r) => passes(r, on));
+    const stairs = rows.filter((r) => isStairs(r) && canMake(r));
+    const rand = rng2(seed * 7919 + 13);
+    const out = {}, taken = /* @__PURE__ */ new Map();
+    const calm = /* @__PURE__ */ new Set(["wall", "floor", "ceiling", "aisle", "slope"]);
+    for (const role of PALETTE_ROLES) {
+      const key = role.key;
+      if (roles && !roles.includes(key)) continue;
+      if (pins[key]) {
+        out[key] = pins[key];
+        taken.set(`${pins[key].id}:${pins[key].meta | 0}`, want[key]);
+        continue;
+      }
+      const fam = out.wall ? out.wall.id : null;
+      const cands = [];
+      for (const r of key === "stairs" ? stairs : pool) {
+        let d = dist(want[key], labOf(r));
+        if (d > 0.25) continue;
+        const k = `${r.id}:${r.meta | 0}`;
+        if (taken.has(k) && dist(taken.get(k), want[key]) > 0.03) d += 0.03;
+        if (fam && r.id === fam) d -= 0.02;
+        if (busy2 && calm.has(key)) d += 0.3 * (busy2(r) || 0);
+        cands.push({ r, d });
+      }
+      if (!cands.length) continue;
+      cands.sort((a, b) => a.d - b.d);
+      let pick3 = cands[0];
+      if (seed) {
+        const close = cands.filter((c) => c.d <= cands[0].d + 0.03).slice(0, 5);
+        pick3 = close[Math.floor(rand() * close.length)];
+      }
+      out[key] = pick3.r;
+      taken.set(`${pick3.r.id}:${pick3.r.meta | 0}`, want[key]);
+    }
+    return out;
+  }
+  function gradientEnd(start, accent, rows, { on = defaultFilters(), contrast = "medium" } = {}) {
+    const s = labOf(start), a = accent ? labOf(accent) : s, k = CONTRASTS[contrast] ?? 1;
+    const L = Math.min(0.97, Math.max(0.08, s[0] + (s[0] > 0.55 ? -0.22 : 0.22) * k));
+    const t = mix(s, a, 0.35);
+    const res = nearest([L, t[1], t[2]], rows, 4, on).filter((n) => !sameBlock(n.row, start));
+    return res.length ? res[0].row : null;
+  }
   function blockKind(r) {
     const m = String(r.label).match(/\b(stairs|slab|fence|pane|wall|bars|carpet|door|trapdoor|button)\b/i);
     return [m ? m[1].toLowerCase() : r.flags & F.partial ? "partial" : "full", r.flags & F.transparent ? "glass" : "", r.light ? "lit" : ""].join("|");
@@ -7289,14 +7443,14 @@ var PlannerCore = (() => {
   var presetTier = (cat2, name) => maxTier(cat2, Object.entries(presets(cat2)[name] || {}).filter(([k]) => !ROLES.find((r) => r.key === k)?.castle).map(([, v]) => v));
   function adaptToTier(S, cat2) {
     const swaps = /* @__PURE__ */ new Map();
-    const swap = (ref) => {
-      if (!ref) return ref;
-      const i = blockInfo(cat2, ref);
-      if (!i || canMake(i)) return ref;
-      const k = `${ref.id}:${ref.meta | 0}`;
+    const swap = (ref2) => {
+      if (!ref2) return ref2;
+      const i = blockInfo(cat2, ref2);
+      if (!i || canMake(i)) return ref2;
+      const k = `${ref2.id}:${ref2.meta | 0}`;
       if (!swaps.has(k)) swaps.set(k, { from: i, to: standIn(i, cat2.rows) });
       const to = swaps.get(k).to;
-      return to ? { id: to.id, meta: to.meta, glow: !!ref.glow && !to.light } : ref;
+      return to ? { id: to.id, meta: to.meta, glow: !!ref2.glow && !to.light } : ref2;
     };
     S.palette = Object.fromEntries(Object.entries(S.palette).map(([k, r]) => [k, swap(r)]));
     for (const g of Object.values(S.gradients || {})) {
@@ -8067,9 +8221,9 @@ var PlannerCore = (() => {
     S.palette = p;
     return true;
   }
-  function setPart(S, key, ref) {
-    if (!ROLE[key] || !ref || !ref.id) return false;
-    S.palette[key] = ref;
+  function setPart(S, key, ref2) {
+    if (!ROLE[key] || !ref2 || !ref2.id) return false;
+    S.palette[key] = ref2;
     S.preset = null;
     return true;
   }
@@ -8101,10 +8255,10 @@ var PlannerCore = (() => {
         if (i && i.tier > p) out.push({ where: `${g.label} gradient`, row: i });
       }
     }
-    for (const [room, ov] of Object.entries(S.roomOverrides || {}))
+    for (const [room2, ov] of Object.entries(S.roomOverrides || {}))
       for (const k of ["accent", "bar"]) {
         const i = ov[k] && info(ov[k]);
-        if (i && i.tier > p) out.push({ where: room, row: i });
+        if (i && i.tier > p) out.push({ where: room2, row: i });
       }
     return out;
   }
@@ -8157,8 +8311,8 @@ var PlannerCore = (() => {
       })
     };
   }
-  function shown(cat2, ref, prog) {
-    const i = blockInfo(cat2, ref);
+  function shown(cat2, ref2, prog) {
+    const i = blockInfo(cat2, ref2);
     if (!i) return null;
     return {
       id: i.id,
@@ -8230,7 +8384,7 @@ var PlannerCore = (() => {
     return { shown: res.slice(0, limit), total: res.length, count };
   }
   function pickForm(S, cat2, opts = {}) {
-    const { shown: shown2, total, count } = pickList(S, cat2, opts), tn = (i) => cat2.tiers[i] || "?";
+    const { shown: shown3, total, count } = pickList(S, cat2, opts), tn = (i) => cat2.tiers[i] || "?";
     return {
       count,
       total,
@@ -8238,7 +8392,7 @@ var PlannerCore = (() => {
       groups: cat2.groups,
       on: opts.on || finderFilters(),
       filters: FILTERS.filter((f) => f.key !== "tier" || progressIndex(S, cat2) >= 0).map((f) => ({ key: f.key, label: f.label, hint: f.hint })),
-      rows: shown2.map(({ row: r, d }) => ({
+      rows: shown3.map(({ row: r, d }) => ({
         id: r.id,
         meta: r.meta,
         label: r.label,
@@ -8252,6 +8406,365 @@ var PlannerCore = (() => {
       }))
     };
   }
+
+  // ../../docs/js/rooms.js
+  var ROOM_FLOORS = [["", "Floor: as building"], ...FLOOR_DESIGNS.filter((d) => d.key !== "mixed").map((d) => [d.key, d.label])];
+  function roomRows(S, plan) {
+    const LAYS = plan.lays, out = [];
+    LAYS.forEach((lay, f) => {
+      if (f && lay === LAYS[f - 1]) return;
+      let label = null;
+      if (LAYS.length > 1) {
+        let last = f;
+        while (last + 1 < LAYS.length && LAYS[last + 1] === lay) last++;
+        label = last > f ? `Floors ${f + 1}\u2013${last + 1}` : `Floor ${f + 1}`;
+      }
+      const acc = plan.accs[f] || [], rooms = [];
+      for (const s of lay.spaces) {
+        if (s.kind === "corridor" || !s.area) continue;
+        const b = s.box, a = acc[s.id] || {};
+        rooms.push({
+          f,
+          name: s.name,
+          orig: s.origName || s.name,
+          size: `${b.x1 - b.x0 + 1} \xD7 ${b.z1 - b.z0 + 1} inside${s.kind === "hub" ? " \xB7 core" : ""}`,
+          accent: a.accent || S.palette.accent,
+          bar: a.bar || S.palette.bar,
+          floor: (S.roomOverrides[roomKey(f, s.name)] || {}).floor || ""
+        });
+      }
+      out.push({ label, rooms });
+    });
+    return out;
+  }
+  function renameRoom(S, f, name, orig, value) {
+    const v = String(value ?? "").trim() || orig;
+    if (v === orig) delete S.roomNames[roomKey(f, orig)];
+    else S.roomNames[roomKey(f, orig)] = v;
+    const ov = S.roomOverrides[roomKey(f, name)];
+    if (ov) {
+      delete S.roomOverrides[roomKey(f, name)];
+      S.roomOverrides[roomKey(f, v)] = ov;
+    }
+  }
+  function setRoomBlock(S, f, name, which, ref2) {
+    S.roomOverrides[roomKey(f, name)] = { ...S.roomOverrides[roomKey(f, name)] || {}, [which]: ref2 };
+  }
+  function setRoomFloor(S, f, name, design) {
+    const ov = { ...S.roomOverrides[roomKey(f, name)] || {} };
+    if (design) ov.floor = design;
+    else delete ov.floor;
+    if (Object.keys(ov).length) S.roomOverrides[roomKey(f, name)] = ov;
+    else delete S.roomOverrides[roomKey(f, name)];
+  }
+  function recolorRooms(S, rot2) {
+    S.accentShift = rot2;
+    S.roomOverrides = {};
+  }
+  var recolorTurns = ACCENT_SEQ.length;
+  function resetRooms(S) {
+    S.roomOverrides = {};
+    S.roomNames = {};
+    S.accentShift = 0;
+  }
+  function roomsForm(S, cat2, plan) {
+    const show = (r) => {
+      const i = blockInfo(cat2, r);
+      return i && { id: i.id, meta: i.meta | 0, glow: !!i.glow, label: i.label, color: i.color };
+    };
+    return {
+      floors: ROOM_FLOORS,
+      perRoom: !!S.perRoom,
+      groups: roomRows(S, plan).map((g) => ({ label: g.label, rooms: g.rooms.map((r) => ({ ...r, accent: show(r.accent), bar: show(r.bar) })) }))
+    };
+  }
+
+  // ../../docs/js/results.js
+  var roomsOf = (l) => l.spaces.filter((s) => s.kind !== "corridor" && s.area > 0).length;
+  function resultNotes(S, cat2, r) {
+    const m = r.model, st = r.stats, LAYS = r.plan.lays, tn = (i) => cat2.tiers[i] || "?";
+    const w = [];
+    LAYS.forEach((l, k) => {
+      if (k && l === LAYS[k - 1]) return;
+      const on = LAYS.length > 1 ? ` on floor ${k + 1}` : "";
+      if (l.unreachable.length) w.push(`Not connected${on}: ${l.unreachable.join(", ")}. Try another variation or fewer rooms.`);
+      for (const x of l.warnings) w.push(x + on);
+    });
+    if (m.warnings && m.warnings.length) w.push(...m.warnings);
+    const asked = S.rooms, got = roomsOf(LAYS[0]);
+    if (got < asked) w.push(`Only ${got} of ${asked} rooms fit at this size and style. Make the footprint bigger or the corridors narrower.`);
+    if (m.moat && !m.water?.moat) w.push("The moat is dry: fill it with water yourself once the castle is built.");
+    if (m.autoLights) w.push(`Added ${m.autoLights} extra floor light${m.autoLights > 1 ? "s" : ""}${m.roofLights ? ` (${m.roofLights} of them on roofs and terraces)` : ""} where the floor would otherwise be dark enough for mobs to spawn. They hide in the floor: the floor block there, glowbrushed, wherever it can be.`);
+    const p = progressIndex(S, cat2);
+    if (p >= 0) {
+      const late = materials(m).filter(([b]) => needTier(cat2, b) > p);
+      const blocks2 = [...new Map(late.filter(([b]) => (b.tier ?? 0) > p).map(([b]) => [`${b.id}:${b.meta}`, blockInfo(cat2, { id: b.id, meta: b.meta })])).values()];
+      if (blocks2.length) w.push(`${blocks2.length} block${blocks2.length > 1 ? "s" : ""} in this build ${blocks2.length > 1 ? "are" : "is"} past your progress (${S.progress}): ${blocks2.slice(0, 6).map((b) => `${b.label} (${tn(b.tier)})`).join(", ")}${blocks2.length > 6 ? ` and ${blocks2.length - 6} more` : ""}. Adapt to my tier, in Blocks, swaps them for ones you can make.`);
+      if (late.some(([b]) => (b.tier ?? 0) <= p)) w.push(`Sloped shapes and glowing blocks${m.autoLights ? " (the extra floor lights too)" : ""} are cut on the Architect's Sawbench, which needs ${tn(sawTier(cat2))}. Until then, turn off Angled edges, untick Glowing on your blocks and use lights you can make.`);
+    }
+    if (st.dark && S.noLights) w.push(`No light sources: ${st.dark} floor spots are at light 7 or less, so mobs can spawn there. Turn on "Dark spots" in the Layers view to see them.`);
+    else if (st.dark) w.push(`${st.dark} floor spots are dark enough for mobs to spawn. Turn on "Dark spots" in the Layers view to see them.`);
+    return w;
+  }
+  function lightLevels(st) {
+    return {
+      note: `Floor light: lowest ${st.min}, average ${st.mean.toFixed(1)}${st.sub ? ` (basement lowest ${st.sub.min})` : ""}. Mobs spawn at light 7 or less. Bars show the share of indoor air at light 8 or more, by height above the floor.`,
+      bars: st.byHeight.map(([y, p]) => [y, p, p < 90]),
+      min: st.min,
+      dark: st.dark
+    };
+  }
+
+  // ../../docs/js/gradients.js
+  var BLENDS = { bands: "Bands", dither: "Dither", noise: "Noise" };
+  var FAMILY = { key: "family", label: "Same families only", hint: "Only other variants of the chosen blocks: concrete stays concrete, planks stay planks" };
+  var ref = (r) => ({ id: r.id, meta: r.meta | 0 });
+  var partOf = (key) => GRADIENT_PARTS.find((p) => p.key === key);
+  function gradientLine(S, p) {
+    const g = S.gradients[p.key];
+    return g ? { title: `${p.label} gradient`, sub: `${g.steps.length} steps \xB7 ${GRADIENT_DIRS[g.dir] || ""} \xB7 ${BLENDS[g.blend] || "Bands"}`, on: true } : { title: `Add gradient: ${p.label.toLowerCase()}\u2026`, sub: "Blend from this block to another", on: false };
+  }
+  var gradientsOf = (S, roleKey) => GRADIENT_PARTS.filter((p) => p.role === roleKey && gradientShown(S, p));
+  function suggestEnd(cat2, r0) {
+    const r = blockInfo(cat2, r0);
+    const lab = hexLab(r ? r.color : "888888");
+    const want = [lab[0] > 0.6 ? lab[0] - 0.35 : lab[0] + 0.35, lab[1], lab[2]];
+    const near = nearest(want, cat2.rows, 1, defaultFilters());
+    return near.length ? { id: near[0].row.id, meta: near[0].row.meta } : { id: "etfuturum:concrete", meta: 15 };
+  }
+  function openGradient(S, cat2, part) {
+    const g = S.gradients[part.key];
+    const plain = S.palette[part.role] || B("etfuturum:concrete", 0);
+    const gd = g ? { part, stops: g.stops.map((x) => ({ ...x })), n: g.steps.length, dir: g.dir, blend: g.blend || "bands", on: { ...defaultFilters(), ...g.on || {} }, pins: { ...g.pins || {} }, had: true } : { part, stops: [{ id: plain.id, meta: plain.meta | 0 }, suggestEnd(cat2, plain)], n: 6, dir: part.dirs[0], blend: "bands", on: defaultFilters(), pins: {}, had: false };
+    gd.on.family = g ? !!g.on?.family : false;
+    return gd;
+  }
+  function resolveGradient(cat2, gd, busy2) {
+    const steps = gradient(gd.stops.map((r) => blockInfo(cat2, r)), gd.n, cat2.rows, { on: gd.on, family: !!gd.on.family, contrast: busy2 });
+    for (const [k, r] of Object.entries(gd.pins)) if (+k < steps.length) steps[+k] = blockInfo(cat2, r);
+    gd.steps = steps;
+    return gd;
+  }
+  var setGradientSteps = (gd, v) => {
+    gd.n = Math.max(2, Math.min(16, v | 0 || 2));
+  };
+  var setGradientStop = (gd, i, r) => {
+    gd.stops[i] = ref(r);
+    gd.pins = {};
+  };
+  var removeGradientStop = (gd, i) => {
+    if (gd.stops.length > 2) gd.stops.splice(i, 1);
+    gd.pins = {};
+  };
+  function addGradientMiddle(gd) {
+    if (gd.stops.length >= 4) return;
+    const mid = gd.steps[Math.floor(gd.steps.length / 2)];
+    gd.stops.splice(gd.stops.length - 1, 0, ref(mid));
+    gd.n = Math.max(gd.n, gd.stops.length + 1);
+    gd.pins = {};
+  }
+  var pinGradientStep = (gd, k, r) => {
+    gd.pins[k] = ref(r);
+  };
+  var setGradientFilter = (gd, key, on) => {
+    gd.on[key] = !!on;
+    gd.pins = {};
+  };
+  function applyGradient(S, gd) {
+    S.gradients = { ...S.gradients, [gd.part.key]: { stops: gd.stops.map(ref), steps: gd.steps.map(ref), dir: gd.dir, blend: gd.blend, on: { ...gd.on }, pins: { ...gd.pins } } };
+  }
+  function removeGradient(S, key) {
+    const g = { ...S.gradients };
+    delete g[key];
+    S.gradients = g;
+  }
+  function gradientPreview(gd, seed, C = 40, R3 = 16) {
+    const n = gd.steps.length, flat = !!gd.part.flat, dir = gd.dir, cells = [];
+    for (let r = 0; r < R3; r++) {
+      const row = [];
+      for (let c = 0; c < C; c++) {
+        const y = R3 - 1 - r;
+        let t;
+        if (dir === "across") t = c / (C - 1);
+        else if (dir === "along") t = r / (R3 - 1);
+        else if (dir === "out") t = Math.min(1, Math.hypot(c - (C - 1) / 2, (r - (R3 - 1) / 2) * (flat ? 1 : 1)) / Math.hypot((C - 1) / 2, (R3 - 1) / 2));
+        else if (dir === "floor") t = Math.min(2, Math.floor(y / (R3 / 3))) / 2;
+        else if (dir === "storey") t = y % (R3 / 2) / (R3 / 2 - 1);
+        else t = y / (R3 - 1);
+        row.push(gradientStep(Math.min(1, t), n, gd.blend, c, y, flat ? r : 0, flat, seed | 0));
+      }
+      cells.push(row);
+    }
+    const bars = flat ? [] : dir === "storey" ? [1 / 2] : dir === "floor" ? [1 - 1 / 3, 1 - 2 / 3] : [];
+    return { cells, bars };
+  }
+  var roleOf = (k) => ROLES.find((r) => r.key === k);
+  var themeName = (S) => S.preset || S.paletteFrom || null;
+  var paletteApplyLabel = (S) => themeName(S) ? `Apply to ${themeName(S)}` : "Apply to the blocks";
+  function openPalette(S, cat2) {
+    const last = S.paletteGen || {};
+    const wall = blockInfo(cat2, S.palette.wall);
+    const pg = {
+      hex: last.hex || (wall ? wall.color : "e4eaeb"),
+      scheme: last.scheme || "shades",
+      contrast: last.contrast || "medium",
+      on: { ...defaultFilters(), same: true, build: true, ...last.on || {} },
+      seed: 0,
+      pins: {},
+      skip: new Set(last.skip || []),
+      grads: new Set(last.grads || [])
+    };
+    for (const [k, r0] of Object.entries(last.pins || {})) {
+      const r = blockInfo(cat2, r0);
+      if (r) pg.pins[k] = r;
+    }
+    return pg;
+  }
+  function setPaletteHex(pg, h) {
+    h = String(h).replace("#", "").toLowerCase();
+    if (!/^[0-9a-f]{6}$/.test(h)) return false;
+    if (h !== pg.hex) {
+      pg.pins = {};
+      pg.seed = 0;
+    }
+    pg.hex = h;
+    return true;
+  }
+  var setPaletteScheme = (pg, v) => {
+    if (SCHEMES[v]) {
+      pg.scheme = v;
+      pg.pins = {};
+      pg.seed = 0;
+    }
+  };
+  var setPaletteContrast = (pg, v) => {
+    pg.contrast = v;
+    pg.seed = 0;
+  };
+  var shufflePalette = (pg) => {
+    pg.seed = (pg.seed + 1) % 9973 || 1;
+  };
+  function paletteFromBlock(cat2, pg, r0) {
+    const r = blockInfo(cat2, r0);
+    if (!r) return;
+    pg.hex = r.color.toLowerCase();
+    pg.pins = { wall: r };
+    pg.seed = 0;
+    pg.skip.delete("wall");
+  }
+  function pinPalettePart(cat2, pg, key, r0) {
+    const r = blockInfo(cat2, r0);
+    if (!r) return;
+    pg.pins[key] = r;
+    pg.skip.delete(key);
+  }
+  var togglePalettePart = (pg, key) => {
+    pg.skip.has(key) ? pg.skip.delete(key) : pg.skip.add(key);
+  };
+  var togglePaletteGradient = (pg, key) => {
+    pg.grads.has(key) ? pg.grads.delete(key) : pg.grads.add(key);
+  };
+  var setPaletteFilter = (pg, key, on) => {
+    pg.on[key] = !!on;
+  };
+  function resolvePalette(cat2, pg, busy2) {
+    pg.res = makePalette(pg.hex, cat2.rows, { scheme: pg.scheme, contrast: pg.contrast, on: pg.on, seed: pg.seed, pins: pg.pins, busy: busy2 });
+    pg.gsteps = {};
+    for (const p of GRADIENT_PARTS) {
+      const start = pg.res[p.role];
+      if (!start) continue;
+      const end = gradientEnd(start, pg.res.accent, cat2.rows, { on: pg.on, contrast: pg.contrast });
+      if (end) pg.gsteps[p.key] = gradient([start, end], 6, cat2.rows, { on: pg.on, contrast: busy2 });
+    }
+    return pg;
+  }
+  function paletteRows(S, cat2, pg) {
+    const parts = [], grads = [];
+    for (const pr of PALETTE_ROLES) {
+      const role = roleOf(pr.key);
+      if (!role || !roleShown(S, role)) continue;
+      const r = pg.res[pr.key], on = !pg.skip.has(pr.key) && !!r;
+      const shown3 = on ? r : blockInfo(cat2, S.palette[pr.key]);
+      parts.push({
+        key: pr.key,
+        label: role.label,
+        on,
+        can: !!r,
+        block: on ? r : blockInfo(cat2, S.palette[pr.key] || null),
+        text: shown3 ? shown3.label : pr.key === "spire" ? "Each room's accent colour" : "No close block",
+        picked: on && !!pg.pins[pr.key]
+      });
+    }
+    for (const p of GRADIENT_PARTS) {
+      if (!gradientShown(S, p) || pg.skip.has(p.role) || !pg.gsteps[p.key]) continue;
+      const on = pg.grads.has(p.key), st = pg.gsteps[p.key];
+      grads.push({ key: p.key, label: p.label, hint: p.hint, on, steps: st, text: on ? `${st[0].label} \u2192 ${st[st.length - 1].label}` : "No gradient" });
+    }
+    return { parts, grads };
+  }
+  function palettePreview(S, cat2, pg, C = 40, R3 = 20) {
+    const blockOf = (k) => !pg.skip.has(k) && pg.res[k] ? pg.res[k] : blockInfo(cat2, S.palette[k]);
+    const grad = (part, t, c, y) => {
+      const st = pg.gsteps[part];
+      if (!pg.grads.has(part) || !st || pg.skip.has(partOf(part).role)) return null;
+      return st[gradientStep(t, st.length, "bands", c, y, 0, false, S.seed | 0)];
+    };
+    const H = 7, cells = [];
+    for (let r = 0; r < R3; r++) {
+      const row = [];
+      for (let c = 0; c < C; c++) {
+        const y = R3 - 1 - r;
+        let b = null;
+        if (y < 3) b = c % 10 >= 4 && c % 10 < 6 ? blockOf("aisle") : grad("floor", Math.abs(c - C / 2) / (C / 2), c, y) || blockOf("floor");
+        else {
+          const w = y - 3, s = Math.floor(w / H), k = w % H;
+          if (s > 1) b = w === 2 * H ? blockOf("base") : y === R3 - 1 ? blockOf("ceiling") : null;
+          else if (c < 2 || c > C - 3 || c >= 18 && c <= 21 && s === 1) b = blockOf("pillar");
+          else if (s === 0 && c >= 17 && c <= 22 && k <= 4) b = c === 17 || c === 22 || k === 4 ? blockOf("frame") : null;
+          else if (k === 0) b = blockOf("base");
+          else if (k === 1) b = blockOf("skirting");
+          else if (k === 4) b = blockOf("accent");
+          else b = grad("wall", (k - 1) / (H - 2), c, y) || blockOf("wall");
+        }
+        row.push(b || null);
+      }
+      cells.push(row);
+    }
+    return { cells, door: [18, R3 - 7, 4, 4] };
+  }
+  function applyPalette(S, pg) {
+    const pal = { ...S.palette }, grads = { ...S.gradients };
+    const set2 = /* @__PURE__ */ new Set();
+    for (const pr of PALETTE_ROLES) {
+      const r = pg.res[pr.key];
+      if (!r || pg.skip.has(pr.key)) continue;
+      if (pr.key === "spire" && !roleShown(S, roleOf("spire"))) continue;
+      pal[pr.key] = { ...ref(r), glow: false };
+      set2.add(pr.key);
+    }
+    for (const p of GRADIENT_PARTS) {
+      if (!set2.has(p.role)) continue;
+      const st = pg.gsteps[p.key];
+      if (pg.grads.has(p.key) && st && gradientShown(S, p)) grads[p.key] = { stops: [ref(st[0]), ref(st[st.length - 1])], steps: st.map(ref), dir: p.dirs[0], blend: "bands", on: { ...pg.on }, pins: {} };
+      else delete grads[p.key];
+    }
+    S.paletteFrom = themeName(S);
+    S.palette = pal;
+    S.gradients = grads;
+    S.preset = null;
+    S.paletteGen = {
+      hex: pg.hex,
+      scheme: pg.scheme,
+      contrast: pg.contrast,
+      on: { ...pg.on },
+      skip: [...pg.skip],
+      grads: [...pg.grads],
+      pins: Object.fromEntries(Object.entries(pg.pins).map(([k, r]) => [k, ref(r)]))
+    };
+  }
+
+  // gen/contrast.js
+  var contrast_default = [0.0521016276448374, 0.0984379593879313, 0.1312471174318778, 0.1281134887034969, 0.09611510947929834, 0.21387258298336836, 0.11556422305306588, 0.14908231248783607, 0.022344088476653805, 0.02876848555382245, 0.10158260179309525, 0.06881483770887356, 0.06648567866902373, 0.027286268700014635, 0.04108413466340849, 1862645149230957e-24, 0.03536227115644337, 0.020928554341315676, 0.03518975040672038, 0.14665434251146753, 0.1651121455805752, 0.026268536665921716, 0.1514490361137451, 0.02378600745680813, 0.2950218610905816, 0.13152820626056871, 0.1329766895826887, 0, 0.115433907599814, 0.05786997011764187, 0.13405054252109766, 0.23496929587922963, 0.10258854943041873, 0.05512090762448424, 0.03196377406180832, 0.03196377406180832, 0.023415535213909905, 0.25905853272286467, 0.10818939602530142, 0.14757834285513965, 0.17659645416820025, 0.11997141763198423, 0.19942077021576682, 0.111888701383723, 0.047860021636975086, 0.23839538356321877, 0.20002461169950417, 0.06200467039662961, 0.056660361076796874, 0.04409615028865662, 0.15888584601858005, 0.11773080847054186, 0.14179060581612193, 0.052131512141010417, 0.1317054570050562, 0.1802320950438648, 0.006996335251420504, 0.05723406923271219, 0, 0.007158617512272658, 0.019966516901564358, 5268356063861754e-23, 0.007511764872885147, 0.036516656501497824, 0, 0.004844222594450859, 0.04913271739926689, 0, 0.007269548941892388, 0.052796735814294796, 14901161193847656e-24, 0.007173764633214227, 0.04146930289399432, 9002570788260231e-23, 0.00743920266276995, 0.049091005625780886, 0, 0.004227304663650316, 0.02158373811981454, 0, 0.005388186871428323, 0.043156463551284635, 0, 0.0068978824802795845, 0.03128180638225745, 10536712127723509e-24, 0.007759032582145594, 0.031562989484768295, 0, 0.005292484755531594, 0.022176422461589924, 3725290298461914e-23, 0.005405837928156537, 0.019966560040595934, 0, 0.005002272262017235, 0.022311604152199533, 0, 0.007240310210985721, 0.028626441446123807, 0, 0.0039256532597693305, 0.023627460837761762, 0, 0.039843911269516065, 0.06137261903874706, 0.05796191789655343, 0.06729553306638408, 0.07646566775892759, 0.047772934239621236, 0.04962001061352211, 0.04082977381201474, 0.016181174594414878, 0.02459072909696734, 0.028567106067995823, 0.10031271641444618, 0.03483281964234754, 0.04907487380747337, 0.012111760262839995, 0.01925029902094848, 0.06764008797646448, 0.05926979442082693, 0.19007556425832833, 0.08763970843804282, 0.05719959368141224, 0.05201247761956961, 0.06172158531618696, 0.056110589299784526, 0.03541229641484621, 0.07943590942970818, 0.03452082844368694, 0.01982789025840428, 0.08984098118218599, 0.06310968665290434, 0.07110070965786196, 0.08805038707513557, 0.047002373303838274, 0.036191222997043214, 0.003652629134228869, 0.03498777912932736, 0.15478651111224548, 0.0025920493463458265, 0.03061052918922921, 0.09078766362824259, 0.0027948002138565796, 0.03453971741180499, 0.10267150753679417, 0.002811770320332997, 0.0486205799296572, 0.19928276555788038, 0.0035301934235996806, 0.03916417474369543, 0.12296111858792091, 0.0028339290640757692, 0.04457196954669101, 0.09181364726161353, 0.0027454493464067115, 0.04862828972791277, 0.06855034471572137, 0.0038876102127061883, 0.020213686177454414, 0.11753797286383375, 0.0023895638444610613, 0.03244221453182349, 0.13260886636071548, 0.0023154016828795883, 0.028773621231881354, 0.15477126087832513, 9229294532523304e-19, 0.0307441849831873, 0.09061090553745438, 0.0020355805973506736, 0.025075214631123582, 0.12851507213186464, 0.0020929228179374752, 0.01701482915413389, 0.09544428307733165, 0.0014292391879397188, 0.019650393761955383, 0.13676795769628544, 0.002537820898493961, 0.01927887336768154, 0.07623751257943194, 0.0035918973448438927, 0.01943584439207578, 0.12103031084421105, 0.036437828151412166, 0.0775565453921772, 0.0761506528891333, 0.08273098330158414, 0.06440158486956511, 0.058894560071742645, 0.07032916793316894, 0.10322769438696108, 0.06161104238542073, 0.062388772952922646, 0.07029758989345919, 0.08148645320446596, 0.0521016276448374, 0.01623986471209831, 0.09909076450326132, 0.11496468875843192, 0.14490629143468478, 0.09095076701721437, 0.14091237474578333, 0.11662813874062919, 0.07544040922459314, 0.09586560292185281, 0.07245978327511118, 0.20233237559292436, 0.06696024215322609, 0.07570703242631058, 0.05376756975446413, 0.050285171503936084, 0.0612596063756023, 0.054844620364014655, 0.04378703847561457, 0.04039574245333362, 0.04360360540749635, 0.058685515756722796, 0.0677155762042806, 0.07396790770160874, 0.0774180651214946, 0.07575559491589776, 0.1695954780770723, 0.05036373394191516, 0.043973360317327556, 0.046426110472259335, 0.05738714794198111, 0.07491024731323913, 0.0672551456934722, 0.05560910789332462, 0.06574742729465112, 0.08683880572997371, 0.058722335035730086, 0.0788817478505133, 0.08471990642610816, 0.09345060059298596, 0.1019418514159006, 0.17378892671675616, 0.1822063666453551, 0.040804664121841146, 0.07021720947929622, 0.06917615336522318, 0.04145742296946169, 0.07953358028046456, 0.06324574654459046, 0.023672597909416414, 0.09460157501510025, 0.03602006840983008, 0.07702660641233645, 0.05594602320707291, 0.0726170014789172, 0.08122125199206306, 0.04903753852470656, 0.08989288992046351, 0.08879609718913062, 0.10057711369156158, 0.08349468217398517, 0.09176860504879546, 0.09043273180132934, 0.05541140616700288, 0.07427398725748255, 0.06925106310644424, 0.05607261592571501, 0.057512082956611546, 0.06614761611741177, 0.0928497220114488, 0.07152168542343276, 0.09114973073851339, 0.08286196951240649, 0.08105467993661722, 0.07586653170764596, 0.09753585418422508, 0.05323529752718859, 0.08918998552872649, 0.07160704574078382, 0.016065122355322085, 0.008464503427376542, 0.004749719908976909, 0.0044401490841177145, 0.005548308497342449, 0.008506383768416387, 0.005051611998470996, 0.008516748729162214, 0.006691839062245691, 0.006365647254322988, 0.004589378634895392, 0.032418453627496416, 0.20842178488909724, 0.06344701019391684, 0.161620635235033, 0.12576728775105692, 0.067179915913236, 0.07572930996753414, 0.013983678858208289, 0.05673583862116337, 0.29109061753003257, 0.03604062886780672, 0.04312471670337689, 0.039818034207176174, 0.012750804725524808, 0.0766752055925055, 0.18398956654147902, 0.04446727945570282, 0.05319788382069264, 0.042458567550365665, 0.09759763991442233, 0.0786476594131737, 0.06832587452318038, 0.07598998968485882, 0.09492844607227316, 0.1331929204718238, 0.10595055115712826, 0.08064521343923872, 0.1184957597519938, 0.08212399209723918, 0.05353115595116083, 0.07053882608321438, 0.0418133174314236, 0.06546654291819662, 0.06545109370746395, 0.1031514574310292, 0.09003864790728902, 0.13258811621330066, 0.08104284032737438, 0.03616025939677896, 0.06287743178167568, 0.09079934379059379, 0.10794104210811394, 0.0937780317202324, 0.06324709413771831, 0.10068532150971654, 0.07261365029567382, 0.07837337127902608, 0.08171756503634756, 0.0696505809803627, 0.07364656250064304, 0.08260658509351823, 0.08468283390557668, 0.11766055552327725, 0.08392699901426474, 0.1413513541634534, 0.09940415026979005, 0.16093536695628938, 0.15706279535146056, 0.02393168386617265, 0.06615049865762264, 0.0819076715533395, 0.07591116004574587, 0.14016287102245228, 0.013813609664775505, 0.07009555881245064, 0.05706901091560927, 0.11489781582850078, 0.03404509328390125, 0.048580177120100314, 0.060396605267988214, 0.07388032818541779, 0.09261300909275749, 0.07383575031292783, 0.13009784513383318, 0.20746351608282976, 0.08683553192105595, 0.07401879215294024, 0.1318152015329434, 0.004895945887125367, 0.04879148955767365, 0.16426798631106665, 0.15838945230780366, 0.1588497710009701, 0.024484457828177743, 0.03823604890268303, 0.2107001445771952, 0.015752237400822326, 0.025881854515966734, 0.06751804047412358, 0.08084538594750991, 0.07644313833783795, 0.09311678731811077, 0.12376870539671316, 0.21265084358806005, 0.16525135501515173, 0.09258266955691301, 0.20445294713134676, 0.10778241247648244, 0.12655859649483728, 0.137512272035522, 0.1498427444922017, 0.05756123952604385, 0.13760525547145538, 0.14330451559123064, 0.08263951850547968, 0.11340333965287872, 0.2013409468827873, 0.06967118662658559, 0.07869860183617819, 0.08050739137035096, 0.07812900890600386, 0.06941370069952725, 0.11223542662610125, 0.17197425011178438, 0.12741257044377036, 0.14414089763263896, 0.16699554704963687, 0.05294038378968619, 0.1620524042637107, 0.03236601764437575, 0.014034409734574121, 0.12752702459838924, 0.13284899577604203, 0.04652627845144021, 0.061874189215871664, 0.0734529663286481, 0.16731609978562687, 0.1326250468738888, 0.06483716657478406, 0.0578969195461011, 0.10958934777998897, 0.04995088634967944, 0.007320720933955464, 0.09142182015701966, 0.11710910296324184, 0.117109102963239, 0.1170730617139312, 0.11466527685538926, 0.10980212187656752, 0.14613999104793196, 0.09104174715875522, 0.11129250431928467, 0.11153454696792221, 0.11186147457747768, 0.12419922199778007, 0.1322628502841416, 0.06764237522764933, 0.13575131486564457, 0.11644575175533879, 0.11968110328729738, 0.1585266057192908, 0.16132105245682565, 0.03652500847152256, 0.0786797119841109, 0.09501931475228054, 0.1017992832635802, 0.02316202613872775, 0.04931301426599589, 0.059165556354240444, 0.06318974055520879, 0.07610308435270742, 0.10670596717708862, 0.03461764530954728, 0.05780899281902477, 0.06139033974994778, 0.07644334270331617, 0.06893990161107022, 0.07352450002018474, 0.0643979749033566, 0.07911698042243757, 0.12718797843441856, 0.15806859200027387, 0.19880426702846438, 0.1812309748557022, 0.1218498761094451, 0.07797963490250452, 0.13463691635627809, 0.21540960457773797, 0.08540163977312465, 0.14206241496895372, 0.09043566255169638, 0.07856589426012967, 0.08876743597556136, 0.19955011973284068, 0.22375895523916423, 0.19195683929866061, 0.17687709810278834, 0.18524457007583553, 0.17090255828991954, 0.1758425111288274, 0.16558171301614263, 0.165144879948485, 0.20932599409981678, 0.20436896701305501, 0.06322892944196143, 0.1281134887034969, 0.1464076672111255, 0.1146924702252731, 0.1170564827789378, 0.1602227042505177, 0.1275933931813266, 0.14514246987948104, 0.12420197748919755, 0.10460918977155789, 0.13315207342613075, 0.14414529376379834, 0.10963966028875138, 0.10832188998688147, 0.12901924409978652, 0.09235295845725586, 0.10656129697334642, 0.09611510947929834, 0.10022148482762137, 0.0961218663653722, 0.11142529456747763, 0.10455543949615698, 0.07886431897400964, 0.08240608921344454, 0.08240608921344454, 0.08110427378030022, 0.08110427378030022, 0.08083259346006547, 0.08034656008052223, 0.09733858258807812, 0.07987713359605779, 0.05730618956347527, 0.06930826472986677, 0.06626596464862274, 0.13269746994143872, 0.14178543130303514, 0.06706749335746578, 0.13947037600885495, 0.13302559088666666, 0.10860256141685798, 0.11170049878848255, 0.06633918928439751, 0.06141130390853587, 0.13197558546719737, 0.11805146237213132, 0.041499684192846484, 0.09749800878418409, 0.21387258298336836, 0.21974237091519036, 0.1859095387031918, 0.16977177901800958, 0.158890136641531, 0.20569025566160665, 0.2216988827713422, 0.0916479055275364, 0.11556422305306588, 0.13887355097403606, 0.14413126137363555, 0.18179469350374083, 0.12476419431902462, 0.11906869752906661, 0.1277686381635728, 0.05874917420417082, 0.05433800500307053, 0.059143867024805064, 0.05243407553888004, 0.13808264700570036, 0.06974759719404981, 0.1285004095382555, 0.11093057245412166, 0.1100256421601686, 0.08657197723733434, 0.23103472306254869, 0.2000543158967526, 0.09186495818869149, 0.1230849928897895, 0.13946969013607416, 0.11431694546034094, 0.19351595267850905, 0.05803972311172844, 0.1379969527421094, 0.08464845782336802, 0.05755734084062315, 0.08094912431322665, 0.09602018836900987, 0.12605084044230871, 0.12605084044230871, 0.1130635821213396, 0.10312239525832885, 0.1313342724281518, 0.12973242608135, 0.12432914514088098, 0.11444733914995597, 0.12319077779065123, 0.0996800812580949, 0.10501261705962393, 0.09857366012786666, 0.06213272625769221, 0.08951872826521771, 0.06882934545666236, 0.08097742693101656, 0.05117586805628094, 0.19409631325095836, 0.27181607718016965, 0.24662450441486367, 0.20945881229260244, 0.22089552779796456, 0.13501230687435278, 0.19977425551461228, 0.08363375264375447, 0.06553440601958344, 0.2571067263096791, 0.18364356023336145, 0.1281275587651988, 0.13676086393412704, 0.2574344751319048, 0.11315518225969606, 0.06713458694809082, 0.1758543135266165, 0.11552002445852282, 0.12640930335593237, 0.10954762158692365, 0.15526029127800056, 0.030841615929636478, 0.12876785242289382, 0.15829161249248117, 0.15834954058871026, 0.1040746902827249, 0.16145948197391194, 0.10523287027730728, 0.15700293756600414, 0.11315518225969606, 0.10985012612086889, 0.030841615929636478, 0.1040746902827249, 0.06713458694809082, 0.24395533788921667, 0.1758543135266165, 0.09377847770123247, 0.1340753048325891, 0.15347020044444845, 0.18924909835215012, 0.05077786466732579, 0.1795502685087993, 0.13737738930253784, 0.1169055107773037, 0.15133302502504878, 0.17134557677408477, 0.12580316756399312, 0.20382575497169925, 0.1762445534982139, 0.15347020044444845, 0.12517837355476583, 0.14908231248783607, 0.1560203925736489, 0.18685681698792797, 0.1741268096665637, 0.24777390814908187, 0.13359830465037673, 0.13359830465037673, 0.2031460462469213, 0.15478039874954438, 0.15201490557320393, 0.16818328355481882, 0.1535582325856268, 0.23642806414997602, 0.23715365364251023, 0.17631762034634457, 0.07350875724485545, 0.11955153435664748, 0.08264040919215893, 0.09648721760611863, 0.07647916298411978, 0.13303731398148774, 0.10926339683914994, 0.08652468998324904, 0.097988093558786, 0.09675055119134954, 0.07305056094871676, 0.07421239770504656, 0.03649728842530484, 0.12157794009885609, 0.08026372739812308, 0.14239792859161443, 0.15774545479109114, 0.17803099492677796, 0.27422126754800336, 0.22627077818066152, 0.13326992520469888, 0.18530602478627786, 0.18530602478627786, 0.18625432953545995, 0.17875321822958312, 0.16369959409703738, 0.17776443764183, 0.21075545789672206, 0.043368629568972125, 0.058699781608737886, 0.0674618311575608, 0.08716426553807649, 0.05341150996892073, 0.08377519953384133, 0.04775715626223841, 0.07419513366713495, 0.0583613469124359, 0.0768463589098748, 0.05678919396807046, 0.061660986711154504, 0.05250638498433164, 0.057745707663809216, 0.06282780519763628, 0.04548170161773611, 0.048274210558149025, 0.05444475206052306, 0.05619040962282205, 0.06639985153638629, 0.06185530992571146, 0.0512623345369104, 0.04965045034196023, 0.0570193365780721, 0.05751250754885879, 0.06187176247813357, 0.05776901752246945, 0.05762110659406513, 0.03763124769952594, 0.08852763687962854, 0.09126954074271805, 0.09023570948435347, 0.13938269636338171, 0.10981550107986478, 0.06833909525667721, 0.09303444605808699, 0.09260372123459186, 0.11215530105046817, 0.10207594033915025, 0.07076443036207077, 0.08639284162420759, 0.04571278799329707, 0.06476822499735851, 0.10099627093218556, 0.051063161575835674, 0.06158331003915491, 0.06289103501298163, 0.05350718242608691, 0.06034086333233283, 0.0932699509287123, 0.059483079384049425, 0.04731236502644566, 0.05106316157583241, 0.12224653879346442, 0.10017123520814765, 0.0849412903787604, 0.04731236502644566, 0.04731236502644566, 0.04731236502644566, 0.04731236502644566, 0.04731236502644566, 0.12368278946509416, 0.08959328956944768, 0.1019418514159006, 0.08850667515080958, 0.08018691962707332, 0.10684149792908355, 0.16145948197391194, 0.10523287027730728, 0.15187346987131256, 0.10293691184677056, 0.11571996829903122, 0.09618304691697906, 0.1549483234539115, 0.19179129892115332, 0.21962161831687801, 0.17435175357527663, 0.16612899444872686, 0.17486221172002975, 0.13420490355595727, 0.13420490355595727, 0.18662787453299692, 0.15312133954090654, 0.15574217663008427, 0.24998562355569556, 0.2520254510557826, 0.15892341761086692, 0.1101875435264029, 0.1365492018905767, 0.15734796830124262, 0.15769142866525027, 0.15806473925773143, 0.1670125595053907, 0.084401811630774, 0.16136676179937362, 0.07119335965487014, 0.022521196149512427, 0.13903014348222595, 0.13041253865429658, 0.09007817049624989, 0.08300972798583163, 0.057118228594447124, 0.09390303143415096, 0.05662066223728033, 0.05631188629486611, 0.06761281984627798, 0.05219162318749324, 0.09566843400864604, 0.12390253469922927, 0.10701493352364702, 0.1325956673822638, 0.1469193063282865, 0.05662066223728033, 0.05662066223728033, 0.05662066223728033, 0.19843293585657762, 0.21695276582299172, 0.2030802985495722, 0.2068887733578345, 0.24935269894282638, 0.12074254890005251, 0.19811295492748743, 0.05725254224472272, 0.030014630144831588, 0.122900479828118, 0.19491016416895063, 0.20103391490574743, 0.19685408738371787, 0.1077703500197817, 0.23430760559809213, 0.16656785718980968, 0.1637580914499054, 0.08439090481733548, 0.19168278582770246, 0.20442699544339896, 0.07098702987763804, 0.22416899169353757, 0.045551078481226644, 0.1189226550356777, 0.29301559263699084, 0.17615898517109024, 0.0790451051570763, 0.061215887180207436, 0.1236271783122564, 0.18715120414482017, 0.07397180717895038, 0.10644439909140962, 0.04069170562931292, 0.22909329273205573, 0.03524983745306335, 0.12005899764088122, 0.23797093374700176, 0.11394076664729733, 0.12146051003639877, 0.11191071842825359, 0.20231356063738443, 0.12346488436555351, 0.11530925921695631, 0.10991615160444879, 0.12292986161784213, 0.1942850572858551, 0.1632389377965991, 0.10589785057088273, 0.12921769987085951, 0.046368262945238534, 0.13232289522487922, 0.104118623654896, 0.10605182224547972, 0.1382369058567402, 0.12112545972352229, 0.14197347224963977, 0.029403445294539327, 0.11365498337557213, 0.12774484120596588, 0.1326591498703458, 0.10293100092027974, 0.12370648055539823, 0.10711488546078762, 0.0917740446085385, 0.1315223574318316, 0.023049836911790883, 0.09569159783266483, 0.10515006950517167, 0.10750390104263087, 0.10216221565957545, 0.09016081020397178, 0.1840902853003335, 0.14804808181061935, 0.06879598792241205, 0.07529664269903058, 0.10399076709212075, 0.11160487939223993, 0.1305481224953578, 0.1230427047832808, 0.11359589793315308, 0.08708891349079051, 0.05872459105321313, 0.05872459105321313, 0.06445484301748218, 0.05872459105321313, 0.08027813439511985, 0.08027813439511985, 0.08027813439511985, 0.08027813439511985, 0.08027813439511985, 0.08027813439511985, 0.08027813439511985, 0.08027813439511985, 0.08027813439511985, 0.08027813439511985, 0.123356727548762, 0.08755660968119229, 0.06365245817800746, 0.0676532476273852, 0.07808363250015428, 0.033882230651883755, 0.060981988513329345, 0.07738948404943186, 0.12357403832367048, 0.11627720258823084, 0.15245300951962812, 0.10602125471028294, 0.057888231441896844, 0.058869204961297404, 0.05503966602267863, 0.06130413369936166, 0.07398532740172394, 0.05355980902257861, 0.053568442173062364, 0.07048074869107152, 0.05075778445643719, 0.04995473426335086, 0.0543282523440312, 0.04538410694316084, 0.053645224899146624, 0.05503966602267863, 0.06130413369936166, 0.07398532740172394, 0.05355980902257861, 0.053568442173062364, 0.07048074869107152, 0.05075778445643719, 0.04995473426335086, 0.0543282523440312, 0.04538410694316084, 0.053645224899146624, 0.11370490271815306, 0.1272650246584164, 0.1271407262456124, 0.10415793423536385, 0.11624956043801223, 0.09877856226100744, 0.10167232899876115, 0.12600946018684817, 0.11574142414594879, 0.09157854836792807, 0.12038337575038034, 0.115398760426318, 0.11754757455574885, 0.17802330147343803, 0.13862521643817444, 0.12705041056336058, 0.08855017615766694, 0.1042441393048784, 0.0929105864586416, 0.0990841382483843, 0.09953176704042152, 0.10298389574446776, 0.08869806053244342, 0.09493665171628597, 0.09214274267437994, 0.09717052677841748, 0.10988234109773809, 0.07039870093759498, 0.08347678544686393, 0.026951814149971817, 0.02607608108645376, 0.014925328514228902, 0.06293751849145789, 0.03633347828684116, 0.03338118478584776, 0.06168497727650291, 0.06110891214169261, 0.06696305103085798, 0.07192039345665575, 0.06975565479257392, 0.035628485833927415, 0.11626781908630186, 0.1127746484979302, 0.15135547441227865, 0.17528843275352843, 0.12809976924903796, 0.1822085363438647, 0.16163297317461986, 0.22370688825121093, 0.11387385598987326, 0.16424281963182213, 0.15811464321793567, 0.13625689892295142, 0.11554152393828492, 0.08983799635662552, 0.07519264305469109, 0.045569102843804096, 0.0656115711782943, 0.051457473003562355, 0.053190877556828435, 0.05622571213120345, 0.03146311217756344, 0.050264567669167044, 0.02295133641496291, 0.01771453974192578, 0.04780306654837207, 0.04603828245013786, 0.10553534186910041, 0.06782436131791138, 0.06561293705950806, 0.08603038917556122, 0.08618864868339024, 0.09320771204390932, 0.09120610603567807, 0.11472946691630037, 0.13011179523762276, 0.11492450683761851, 0.11239407899962695, 0.07241468508075746, 0.0474295116404342, 0.132976423448974, 0.048545728663027414, 0.04534986975617392, 0.04534986975617392, 0.008919522294970846, 0.03329682699688723, 0.033011427908764025, 0.07505715255851443, 0.04322862278727436, 0.04391406626398645, 0.04391406626398645, 0.010648994879732681, 0.03129256232424668, 0.03852232524037098, 0.09366094571330326, 0.052532609094726394, 0.051506590554999544, 0.015686075430463693, 0.0519703691267522, 0.017700610375842238, 0.02276678987330479, 0.021934542926440464, 0.03129863667597029, 0.03683804326991868, 0.03365201075480746, 0.059911849728993154, 0.02925011341574021, 0.04540263755088319, 0.05515968938129794, 0.1921610129386247, 0.03801658427176006, 0.038156172376015964, 0.03963791467847232, 0.13051246549388326, 0.03900776604370604, 0.044011386776911895, 0.040581033518925794, 0.04041016349123062, 0.1271583920256817, 0.166518946971414, 0.14526336147913665, 0.11707134837110655, 0.2286835193138599, 0.046900335231294644, 0.1453613094358106, 0.23678410101447261, 0.020755768057471216, 0.11362781940476996, 0.19481442389758188, 0.15506905479283797, 0.25376597329912737, 0.1325009062190727, 0.20099433735372013, 0.21313718392531378, 0.12035465421486335, 0.19323818192435488, 0.07122774574862625, 0.04874773540805048, 0.16557873909273862, 0.15839633589422095, 0.23855304489319534, 0.18560920061429648, 0.15554560856089875, 0.07417398461526653, 0.10061628682358636, 0.07325090366727288, 0.058248047764111605, 0.06884553220032098, 0.07713534090065326, 0.2765740526015991, 0.2864143519061755, 0.2855324588832999, 0.30114103271629017, 0.24130328733524678, 0.24055706641786861, 0.22763061105169868, 0.010386865706364662, 0.2689782453608566, 0.2765740526015991, 0.2864143519061755, 0.2855324588832999, 0.30114103271629017, 0.24130328733524678, 0.24055706641786861, 0.22763061105169868, 0.010386865706364662, 0.2689782453608566, 0.02200756287036408, 0.03257044525151781, 0.03407404297811642, 0.064965775436386, 0.06442742958394419, 0.09167089216940796, 0.08288107030892365, 0.09877961676461333, 0.06899580863488655, 0.06256872083334361, 0.038947301542764046, 0.03626097228359071, 0.010917345345700474, 0.10158260179309525, 0.12406830370840115, 0.16838280821217866, 0.10572590573224173, 0.1345674207971373, 0.10355664827034693, 0.07928136049823563, 0.050285171503936084, 0.0612596063756023, 0.03675779417415516, 0.051143577304809944, 0.10718049875402569, 0.046446984182472256, 0.06466322981691565, 0.04372548814407538, 0.11817158581516353, 0.06304725025890114, 0.04929160741122378, 0.061364968063828164, 0.08479230645680738, 0.10225940476123042, 0.09887831028497014, 0.0941470093468161, 0.09435756641328628, 0.1360298870576286, 0.10839911975344918, 0.10256772244783649, 0.09924876841109705, 0.09396602230090692, 0.08958022203776039, 0.11114610717716511, 0.1598637155042472, 0.17207182325580392, 0.09136707400126697, 0.11813194870661417, 0.11564888023477052, 0.1382555463326852, 0.14446274505848739, 0.0726288459951464, 0.13645004335330588, 0.04296486619259521, 0.018259143340772003, 0.1018117472403697, 0.09628197276136764, 0.07323765192534684, 0.3518795295141268, 0.2397271884386485, 0.2284181239140294, 0.1132461597011906, 0.338580151107405, 0.11205412939725917, 0.10370773455484228, 0.21608005698113245, 0.21603187678279648, 0.21614350905263546, 0.21702938101417393, 0.21084223448553047, 0.21226528984115234, 0.11524743208815084, 0.28251969659390935, 0.06317708372643617, 0.06617379722874311, 0.03774532588938355, 0.10150700831642229, 0.25484032474000873, 0.21299790896196596, 0.23568757344200275, 0.1825490606164744, 0.18525494406142104, 0.19160754874232644, 0.12548267192779258, 0.2022085061657265, 0.08924771564560958, 0.030349662738129658, 0.15917643352795618, 0.14891249852290442, 0.042494131262359555, 0.06335115994965557, 0.08477088712972747, 0.09110676490477254, 0.08453083039818614, 0.01947883056972694, 0.039289732221626114, 0.050634723040464485, 0.04081440362369951, 0.08033290359006275, 0.0894236201447269, 0.09843979722801166, 0.10524703474162024, 0.09908177970758038, 0.09908177970757646, 0.1096249642414137, 0.10663012020372227, 0.09370275561486037, 0.11247940444552593, 0.11261683926114038, 0.12160472417976334, 0.09740770690701679, 0.11386743039485753, 0.15528998339485223, 0.17909321712466822, 0.16085926019177144, 0.16862820122172062, 0.16963142855294566, 0.08597811283327449, 0.1632923277722403, 0.07263348107798497, 0.02378728272664647, 0.14015911209426088, 0.13197842039452784, 0.06502346371732978, 0.08535959106658232, 0.11137265713779412, 0.08992584293526608, 0.087057974318518, 0.10063977288256383, 0.06861162016232178, 0.0681596072739055, 0.05189712789424757, 0.09066092969779704, 0.10299036376096318, 0.11126813284505715, 0.04663709316893405, 0.08869834176090483, 0.09332811418014268, 0.1426207084526851, 0.14671392149037107, 0.038771907810195134, 0.0784297172417678, 0.126648158899979, 0.11959378434582332, 0.03294718369154754, 0.09596205380195018, 0.13703244401506992, 0.10440651802277037, 0.06365245817800746, 0.134999582742965, 0.1039144743227789, 0.02573448912098071, 0.051920225188252976, 0.08900726863963082, 0.1366326461182323, 0.12214589459002975, 0.17142790107111777, 0.08613272819888673, 0.1694764596394297, 0.1095432381657814, 0.17289486484355093, 0.12825271984106004, 0.09743889025932621, 0.14478361281901947, 0.09393623082801504, 0.09022130617094735, 0.08451463697998825, 0.08827401813315622, 0.05523860623745488, 0.04407665539093524, 0.07185042743717267, 0.05343127353536824, 0.0663328532354919, 0.0672681935946399, 0.06104028677454149, 0.04552132543550128, 0.0546721997944922, 0.050959406104243106, 0.060230908621074615, 0.0772072076701921, 0.059302170332690356, 0.07673734475081646, 0.08890562480898716, 0.16850137905414544, 0.09579560483606853, 0.09853343350396603, 0.09796725490382986, 0.08437262020754749, 0.09514497091229297, 0.09283474173641759, 0.0285952874014891, 0.08637687287751819, 0.08712511015241718, 0.09953645199801751, 0.06863681192172356, 0.13023887165662634, 0.10828954439001474, 0.08010419265501009, 0.06688004673510133, 0.074311065932825, 0.11001453629524142, 0.14820578982756033, 0.0940130212371973, 0.089154543859737, 0.052913734583782804, 0.04117344278878809, 0.08676739281292184, 0.04512904435364407, 0.06397193465093133, 0.04711616690843619, 0.09937401862270945, 0.06700337706139126, 0.06514225987178189, 0.07751671901381921, 0.050673011773034855, 0.08249434995747792, 0.14565640258605173, 0.0675097656899653, 0.1046056640454035, 0.10227746575042358, 0.06448158324345056, 0.09952408833038352, 0.048809082414260005, 0.03764003324708903, 0.03827382700297148, 0.06839142117834557, 0.056431921562598936, 0.06152615031263536, 0.061395956236399436, 0.06611824818694798, 0.09178732481820459, 0.09040996220541726, 0.09040996220541726, 0.04259634899139225, 0.05500929124776126, 0.04387054361829147, 0.0522981071877076, 0.0585426738298289, 0.096407448058993, 0.034442538289023834, 0.21199459302851134, 0.16701126392935714, 0.21503978830950507, 0.2351420621965031, 0.17135862452164433, 0.2524142227816977, 0.186062047737343, 0.11723054810682937, 0.18161034891458064, 0.19615063921188008, 0.286982106501752, 0.27146852206289024, 0.3078897835308703, 0.17795583386904032, 0.09727283471373252, 0.18627479857914994, 0.10005553231740688, 0.11152853154358261, 0.11164798920154415, 0.1940897503706218, 0.12346488436555351, 8019101688779326e-19, 7604615120274646e-19, 0.001336076619230463, 0.0015740423825473112, 0.0016289563033358673, 0.0019009176606598214, 0.0020951906104804, 0.002339218264398908, 0.0022938457865486948, 0.0025437153386462094, 0.002771509941601582, 0.002909085218757278, 0.0031960085191993187, 0.0033462171027349146, 0.00397765669555487, 0.004154226382094063, 0.06594020503240347, 0.08114928125379404, 0.09045583991387156, 0.08154922665283773, 0.04642836727598565, 0.0857093156113635, 0.06537644580125383, 0.035703687979982045, 0.04408971939981663, 0.06089698168320741, 0.1992110908488718, 0.18570861709856254, 0.17986056724373345, 0.17297761546954007, 0.14641182243267994, 0.11475923395807557, 0.06918952589960431, 0.045061438499577625, 0.03332891817560565, 0.04372388869459198, 0.06171458785316011, 0.08429215834449422, 0.10851488094951965, 0.12438085756616858, 0.14073339589860026, 0.15333157812014, 8093402155637902e-23, 29802322387695312e-24, 9996002811937585e-23, 0, 7450580596923828e-23, 8024520884654677e-23, 1666000468656264e-23, 3725290298461914e-23, 4148307712994532e-23, 33527612686157227e-24, 0, 260770320892334e-22, 4344397704933063e-23, 0, 0, 37990655851310376e-24, 0.012255086176017827, 0.007675000100722525, 0.00667292153588476, 0.006593439551117409, 0.0055094383337178105, 0.006832932394527038, 0.008604308176123997, 0.008632487725372864, 0.009158491026292227, 0.006182573887812248, 0.005923251280153884, 0.004731158285008653, 0.003259359492637685, 0.004651597285504059, 0.0032937782592054716, 0.0043151522782804985, 0.009955452743442443, 0.028405022619671726, 0.02772155777704816, 0.026534400293696057, 0.02688853028607135, 0.024011805062354574, 0.021557300534634644, 0.016865519537766164, 0.01899848784110678, 0.018551835554441717, 0.018629187287895886, 0.02252801130000852, 0.02290697547817014, 0.012321051424420573, 0.020394360098126736, 0.015182662970766345, 0.05519369465341067, 0.13785063157197797, 0.13594289140474147, 0.12747677923352277, 0.11962688697078178, 0.09866109363736005, 0.09866109363736054, 0.07793620168223779, 0.07793620168223744, 0.15235632692396964, 0.12131266347677665, 0.14045530253848323, 0.19740369490408888, 0.12060878660039479, 0.02365842631763329, 0.022038607243871765, 0.007646111664601634, 0.05983259854801718, 0.13206815634119162, 0.1181966503594552, 0.11336843108089983, 0.11526027024243178, 0.09522399413513896, 0.060150558879492395, 0.03563083602068491, 0.015860878943741864, 0.04033625809875638, 0.058337694126371666, 0.04743620524618261, 0.04689800887113037, 0.06276680503869426, 0.10052188841240388, 0.020045598078178333, 0.03594878511286215, 0.03487832681257468, 0.03373620851218819, 0.033755349591066325, 0.034098007094311, 0.031097640758880683, 0.028335959696130533, 0.02594308165675198, 0.02469404629112015, 0.027259741131312902, 0.027395775039419434, 0.026426333906788977, 0.027882482080821013, 0.03185036258093139, 0.029570778793989855, 0.023943346542195515, 0.024196941757663598, 0.028559658567180814, 0.027793435170928717, 0.021195151092103386, 0.025076120888762828, 0.009687044525357501, 0.015545996391823289, 0.01725130997169568, 0.013014857735551572, 0.0043002910263498185, 0.00815286336243292, 0.012712361355324327, 0.016889575912508527, 0.01809159844802579, 0.010540984147019344, 0, 10899259774631108e-23, 5268356063861754e-23, 7955043205642187e-23, 9483040914951157e-23, 0, 5475036224983286e-23, 0, 0, 0, 0, 3414284955677271e-23, 37990655851310376e-24, 10269916617937551e-23, 3332000937312528e-23, 3687849244703228e-23, 0.022839545768170197, 0.005230904162898309, 0.012767773901313614, 0.010956124181702056, 0.008909864493319338, 0.007110234070855064, 0.00918403893561851, 0.00927375647823419, 0.008881759047115018, 0.009190058277660767, 0.005631731506274854, 0.013501758805888381, 0.008636771976220214, 0.014767925673719675, 0.008411034009174237, 0.0055172696816954215, 0.010024064647834341, 0.07694519257781197, 0.007289948426463837, 0.13804171719255326, 0.21271766291856029, 0.2267427386296045, 0.18341679707940897, 0.15744527529334632, 0.157445275293346, 0.19977496445088913, 0.1988205969089309, 0.2254911612494563, 0.16777300763873695, 0.13030226887681307, 0.1839226689307811, 0.07045076843450247, 0.16307594290026411, 0.03742365137938268, 0.008037870771740906, 0.023135116629254788, 0.053653506643982087, 0.053653506643982475, 0.09235683425941067, 0.018967661689401276, 0.05462635146599259, 0.026518795263203034, 0.09272641178597671, 0.160574879291562, 0.2720054001043492, 0.2720054001043497, 0.03053491353955928, 0.031213296154271916, 0.07969449242337139, 0.03255268701778181, 0.05208909925028087, 0.07084804617537227, 0.1526488242403704, 0.04614663245436736, 0.05804844996856652, 0.08836199400825796, 0.08836199400825906, 0.09737227833002442, 0.10777028798731349, 0.10422406584466992, 0.12013994442316328, 0.11305991423072008, 0.11258024409307459, 0.012023308844559056, 0.01910212042822274, 0.027634184531009187, 0.02379226103915518, 0.059813419420505096, 0.025202559227709736, 0.005748634914926954, 0.08987228637343406, 0.10336512395701512, 0.10752747710873778, 0.05165010982623204, 0.007485916117861183, 0.026857416335608345, 0.03107257150679099, 0.031072571506792775, 0.037125037134079504, 0.007279928395993346, 0.007971107409706161, 0.08712343941093917, 0.09821438815692497, 0.09821438815692271, 0.036547627404897365, 0.043633753330149835, 0.04363375333014347, 0.042155525876161455, 0.0741540683098685, 0.07395345588314267, 0.07395345588315244, 0.05435811949393246, 0.0036327950393416453, 0.0070984480415672785, 0.010730364353182842, 0.008978504960865842, 0.006753692346395021, 0.010703751231297404, 0.0216928775004636, 0.020038894225789108, 0.01606598393102823, 0.02502636085147887, 0.05850770340933187, 0.05570054928423871, 0.06178761888820172, 0.044387301615854365, 0.04667332528986763, 0.050359066659344594, 0.04654466128997455, 0.04654466128997276, 0.01638126003027458, 0.009374300344484818, 0.037357845048837664, 0.02121085417394385, 0.030329358392810035, 0.026561289145551968, 0.04148237904011724, 0.024312296795996086, 0.0173749959190983, 0.03255731679403376, 0.03334463644470745, 0.02343368535001803, 0.020985741665016575, 0.01497065415406568, 0.033112022879896764, 0.026332967738159616, 0.023917046735422966, 0.01043211969071134, 0.01081347215886058, 0.04407347153092696, 0.08921950704914786, 0.09168424562169629, 0.10041043052470794, 0.08782356229808899, 0.08782356229809002, 0.05835912412304432, 0.10339421021388463, 0.1365342669007329, 0.11226502510544363, 0.13353520642904684, 0.10419436752322626, 0.06962347984679484, 0.018468440100012425, 0.005063797227911302, 0.011753681799503113, 0.07810712299399619, 0.10914488212337946, 0.04757363988998203, 0.0475736398899832, 0.04757363988998086, 0.04757363988998086, 0.047819483212322336, 0.04781948321232117, 0.07020561694259375, 0.09075134240834282, 0.08327917637974228, 0.0761867714250054, 0.07618677142500395, 0.05407159352173484, 0.05407159352174305, 0.004181301384516576, 0.05550819652419442, 0.012154829771424293, 0.03374537325806361, 0.22925665098769654, 0.18456616361842046, 0.18456616361842149, 0.2151068417484446, 0.15157983683568338, 0.21657499299166624, 0.15794560439171257, 0.15794560439170888, 0.15530818068661423, 0.02817445431662248, 0.03969461568478815, 0.013798064101613243, 0.008344032636424718, 0.007484396288986338, 0.07054423908400913, 0.007208586334553789, 0.0509859748368621, 0.05997961784142717, 0.39011037251513137, 0.33957473013795747, 0.33957473013795725, 0.11033788000931137, 0.12323794710314939, 0.04309520575947008, 0.006946846610184375, 0.007513401796152563, 0.05367074274510847, 0.06661357536740398, 0.0023588467667401093, 0.28491264902059255, 0.20409039812648666, 0.13447307748888823, 0.264207507739484, 0.26420750773948476, 0.18643497228244255, 0.03815266577841089, 0.22638221965328836, 0.26163556358136, 0.2014477567882719, 0.20144775678827237, 0.23064854517662825, 0.14755602099150017, 0.025017032704799606, 0.03719185387362218, 0.03759662316664842, 0.038174618874255516, 0.07820280029997724, 0.0843457222459378, 0.0914285648902801, 0.07795464343574848, 0.07795464343574689, 0.12068947109201204, 0.06711588137910611, 0.06651951403925052, 0.1544619187510247, 0.0833955085850879, 0.11753870903665552, 0.02191056338556343, 0.07633175762169353, 0.03165694999256654, 0.01646336027407069, 0.09824987545678009, 0.04061005601336839, 0.09584894213587171, 0.10505822385558373, 0.1050582238555838, 0.025415887260343394, 0.11602884141753657, 0.09405512599871564, 0.015921517414477077, 0.1289808771514273, 0.12627255663356882, 0.1344071054554351, 0.13440710545543397, 0.1309586640001624, 0.11524788327959616, 0.009472797417640436, 0.03731643102566271, 0.03988036601673068, 0.11901395695300793, 0.1215934889136863, 0.13613168934320877, 0.13613168934321052, 0.12090323783938059, 0.10448182136615777, 0.11090849170709678, 0.11370784471986038, 0.06699271882961781, 0.046873038505840806, 0.09063688562040478, 0.029157959632073994, 0.00870928513965659, 0.011823736051765437, 0.040416152190356575, 0.03514513716045005, 0.03803237508810989, 0.037869186186931414, 0.03854002488275641, 0.03063635154834332, 0.02618245432679467, 0.020186925638651983, 0.026990414342378588, 0.028020878786360046, 0.026099239566923657, 0.02759472746257373, 0.03254365237855894, 0.03381403329497169, 0.015950382576245745, 0.1767798602490713, 0.23266187007820072, 0.2459129424971658, 0.23548331561020583, 0.23540772630996623, 0.23736659212750316, 0.2079385356834482, 0.15681002184174828, 0.13565956273550908, 0.15056040477029037, 0.16249100620602902, 0.16754972770513105, 0.1646508150577049, 0.1778871560890914, 0.1900577919185052, 0.12879888334886297, 0.043890395180112424, 0.05495897096755765, 0.05220744304260602, 0.05037353782843793, 0.04907043253463995, 0.05012147478403061, 0.03502061140750417, 0.020397261426544123, 0.02026699048297777, 0.03103629285708785, 0.027321996283525638, 0.027091517513128237, 0.02844726044929836, 0.03823489510301281, 0.04414359766089318, 0.019013844207720322, 0.1608199206074163, 0.14638370998788727, 0.14375059152531364, 0.13881519447529597, 0.13360301663867913, 0.13611012972946995, 0.10684417658066955, 0.08290519678799287, 0.07742103409682817, 0.08080753230516513, 0.08888396048934934, 0.09918353172856637, 0.09307964585859506, 0.11388261673422188, 0.13092573806172556, 0.10557784185901717, 0.10179433582621675, 0.12198381131265922, 0.12657882270914783, 0.1248986685824608, 0.12542445653177595, 0.12610640501322698, 0.10536892378986966, 0.09137635112735992, 0.09033594049450419, 0.0910084299977812, 0.09485536647269714, 0.09633425230169797, 0.09569143919967563, 0.10396808133888677, 0.11254232313823553, 0.08054313426683171, 0.24456863103192394, 0.284207385154348, 0.27515318184622656, 0.26905783797792715, 0.25941680958716495, 0.2440056482805517, 0.1915518289380925, 0.1748305351209273, 0.13896857827945305, 0.16933495111688343, 0.1746105801397981, 0.1600094440257975, 0.17059970913324324, 0.2302529479046967, 0.23710171705300512, 0.19916443459035854, 0.1138520179522019, 0.07221062333828757, 0.07779692023048962, 0.08009526561759904, 0.07845183634858968, 0.07663352312161203, 0.09512305068097471, 0.14108048218994595, 0.13530190157053124, 0.1255123914384904, 0.11133962773138649, 0.11509876920237869, 0.11782648852464798, 0.09859609196402866, 0.09947769430718188, 0.13105859798439645, 0.17633984527603502, 0.25092304089561224, 0.2508732412696583, 0.23666071871068411, 0.23606122781783986, 0.23986391396577164, 0.2099072355157889, 0.17043710409574384, 0.14518871751629045, 0.14975299528989305, 0.1624993527363687, 0.17219073299984297, 0.16976200224926388, 0.19048731320760792, 0.2046671225985949, 0.1668083125280104, 0.16186537819814603, 0.2251899322625684, 0.2235512225100048, 0.2143921379187681, 0.2136173156641341, 0.2161622996723867, 0.18890597330821526, 0.15779577364179034, 0.13486841734968086, 0.1384496880661544, 0.15048815283227104, 0.15271241647188777, 0.15322756007740057, 0.1665999285159629, 0.18921585096903715, 0.12298695862424949, 0.08493047601861319, 0.08597745569027752, 0.08699735407692827, 0.08572914791402785, 0.08563941581022913, 0.08753871984412033, 0.08766768350313556, 0.08852262743198351, 0.08843099881141638, 0.08609943052894144, 0.08546651133285854, 0.08593428665934051, 0.0846836310376691, 0.08214509248658301, 0.08194495608899784, 0.09581996974031257, 0.1159757685583825, 0.2462840885278521, 0.08994257338337261, 0.17564373508468625, 0.20640350473494998, 0.11066615330680496, 0.21753501444935067, 0.0893108358541855, 0.015575391423007384, 0.018017224905341238, 0.24791679509148784, 0.042364969103972853, 0.025608624685756344, 0.13936837890951503, 0.1437857044632039, 0.12594166632753334, 0.11070216948672912, 0.17778878994192218, 0.18654864251805167, 0.16019804699790643, 0.1615234932571463, 0.1661904813850792, 0.14596909028294205, 0.09802067925333768, 0.05671472961392582, 0.07176430725367212, 0.08833291027013812, 0.0972405747289948, 0.0924914849167476, 0.09318559286922305, 0.12360007234885674, 0.15653738277421284, 0.14991670254522538, 0.06131363792732249, 0.0717556881601249, 0.08660683031999535, 0.08876442700004422, 0.037345964159535186, 0.04088553467586437, 0.05301100273047861, 0.05433615375612953, 0.05936177445844107, 0.0731114602655214, 0.13696380253735035, 0.038515937855216696, 0.25197833125733254, 0.13318930275279095, 0.14312669671669387, 0.13594180118243193, 0.21114608848798858, 0.20072707126879089, 0.2689777341052227, 0.3091946935175871, 0.15815018330353772, 0.24287631072140276, 0.14199006179008455, 0.0284152567133333, 0.15536285015304724, 0.027199654856705852, 0.06202377029233588, 0.06106057640526848, 0.16598567104144304, 0.08876342057544274, 0.05273412892714859, 0.10358438655404631, 0.07536668131710397, 0.1305630356102344, 0.09616625615753861, 0.08259609208012457, 0.14207143898582428, 0.11966886691523432, 0.11330035706141856, 0.11365329443973717, 0.15359057928662012, 0.11809736081482196, 0.11169531776504285, 0.11355696653304287, 0.07102814176633468, 0.08996346153820481, 0.15663662907608192, 0.11912208284341523, 0.09860473357920002, 0.12100540800741387, 0.10937432863821096, 0.13351046821732035, 0.13508476511598286, 0.05888965916265085, 0.10369126557984484, 0.13556036563549295, 0.03450731599815842, 0.0394103154574853, 0.06678426259963893, 0.04436472367295249, 0.06742860432757647, 0.23653766745601448, 0.05714219486518893, 0.06490824097752979, 0.10011242634139493, 0.06829030758327272, 0.028042891919859335, 0.0146824294034443, 0.02875980930930585, 0.1545377393474192, 0.07545843010500641, 0.13023869226240653, 0.06768867237607984, 0.06780103613442762, 0.1477164894651295, 0.07640128341441807, 0.06260897779889507, 0.043784529256800715, 0.01069423922147153, 0.02677799570307513, 0.023269816202851262, 0.04589212458210019, 0.0408217394695702, 0.17829667189393927, 0.12820158824256608, 0.21936293994365583, 0.12096921817453342, 0.023009052769052414, 0.12103115429859233, 0.18652323868035428, 0.21877391598635998, 0.06670147558363042, 0.06866510028448768, 0.1166795275374, 0.08506009974451154, 0.19281467608826403, 0.24347237498878674, 0.2180217605425765, 0.22796997264393934, 0.11893519302934423, 0.1166795275374, 0.1166795275374, 0.2754245715441574, 0.16156992784524157, 0.17947291455244413, 0.10008363034356499, 0.13658440717635026, 0.13358103658854012, 0.09972046301304413, 0.36241091143342175, 0.36241091143342175, 0.27231573206527937, 0.17680199832816187, 0.22859898089191644, 0.2099149373287233, 0.28557373126205843, 0.24881225541384533, 0.24881225541384522, 0.1950904100353659, 0.2572795685482973, 0.29146749687602513, 0.0676395009660562, 0.1725377751040093, 0.21516450096699988, 0.14766088923366485, 0.08351731247478231, 0.07264179404029462, 0.11278810426767312, 0.20215392879725191, 0.08922592221190465, 0.07954636731237917, 0.10248774262258402, 0.09984315017154223, 0.07992634521530347, 0.10959027651602846, 0.08757570036003477, 0.13582382786165545, 0.07325351362581639, 0.05672574834607125, 0.07923353776864847, 0.08410490730576213, 0.07609316439989804, 0.07516987551965917, 0.08058969806680309, 0.16496539133089347, 0.1752140154576588, 0.13632635070013963, 0.07034441254672939, 0.14765123302734687, 0.12073316425408917, 0.13560538830269342, 0.06558792450899203, 0.17118438680812587, 0.18816104470179887, 0.12353377066745655, 0.1275542645811806, 0.1342903851584391, 0.1342903851584391, 0.16934321361889842, 0.17029675256755, 0.16704412909164276, 0.16704412909164276, 0.16731429504240197, 0.1774416781594158, 0.17932814941601669, 0.1637329537700132, 0.19137016664323092, 0.19269504432497628, 0.0627055935397348, 0.10391607050079779, 0.08058508692478385, 0.052530643236710924, 0.1135830742317973, 0.08149643830272146, 0.05582837939083219, 0.04775537674516718, 0.11683403156566567, 0.027569030844011952, 0.09533152124377389, 0.08081462176480506, 0.04266218901837061, 0.07574658710498701, 0.11811208854638544, 0.27298678828244244, 0.08405475038185369, 0.0640641962394393, 0.05437437770222294, 0.0363828416123916, 0.0937216927861684, 0.029064992236452387, 0.03187886881991303, 0.05485672760012109, 0.02198854646947368, 0.012774131797244497, 0.059096893918265204, 0.20600162341849704, 0.23473708034820692, 0.2482414157436711, 0.1338212685202565, 0.137867323064613, 0.10806204574715715, 0.16270394186335246, 0.21916088420943927, 0.008640424919774814, 0.021155175746855836, 0.0580308263334479, 0.013559104545066748, 0.013884707191627084, 0.06835983123512478, 0.015537245685094719, 0.02716869561190935, 0.0149906680777146, 0.03747788103581985, 0.10190198074104966, 0.023189618221386293, 0.025153067756210724, 0.07446515128404588, 0.028639187909613867, 0.047267268169232046, 0, 0.0493712287167867, 0.09900999837556307, 0.0570652299188249, 0.032137842023250006, 0.029777125313992684, 0.043344198965114204, 0.21564071367671217, 0.37598714614139006, 0.05801797092157563, 0.19634636696282132, 0.01014183760585036, 0.026086327153446612, 0.13326453327084, 0.016086279963433814, 0.017517141920508548, 0.14878038078976527, 0.019789231309911205, 0.03160354761809647, 0.03011872355415126, 0.05803734309081573, 0.0734136467408805, 0.036720718383239696, 0.040037130285322325, 0.0886591726751948, 0.04586554960790949, 0.055296746876371435, 0.10024419329480404, 0.009279738689704723, 0.019190851702167725, 0.018901508157989237, 0.1150690686167551, 0.09088906367264854, 0.060216370475408926, 0.037283252443924504, 0.03260237742586761, 0.12078690177417495, 0.05458099954390883, 0.02132936816378214, 0.05444790474332931, 0.18986243226068225, 0.03377876989481067, 0.03682342378744946, 0.1457956189771229, 0.04153782561763362, 0.06541278108650722, 0.0325615600659214, 0.08427547647257173, 0.09790624920497452, 0.05230125547673282, 0.05694753131803219, 0.10957420622423994, 0.0640529697471274, 0.11667758847146771, 0.0657368574397396, 0.17120572489759767, 0.039468759882207285, 0.3220995150829252, 0.3220995150829252, 0.3220995150829252, 0.3220995150829252, 0.20340682172186017, 0.111637471903011, 0.10390838009672589, 0.07240359225614472, 0.3220995150829252, 0.06549644163518507, 0.05497268263438923, 0.3220995150829252, 0.06348231422496507, 0.13022645381980572, 0.24034795936168526, 0.027639495960371373, 0.053349310851660656, 0.17114526968310517, 0.07368309102112963, 0.10626358439358269, 0.038066958624361595, 0.03504146884390178, 0.03646488065628262, 0.12507447168090674, 0.03513652452466417, 0.014935937422085991, 0.02866630733805534, 0.10461952850300679, 0.03697802396672215, 0.04867787892373681, 0.07909151582190352, 0.007167455360841242, 0.061956103720773814, 0.10702391457122654, 0.039843911269516065, 0.10995916608654895, 0.040743322926580824, 0.16170957243791445, 0.04720191887651885, 0.020201239994783512, 0.1215765637375342, 0.04653406512710349, 0.04314628566338237, 0.27115754692928745, 0.006860851486326463, 0.013533815962274095, 0.006299234320493636, 0.2608134612070232, 0.18265274700409603, 0.12078333838286019, 0.05908951542670967, 0.11641350752296138, 0.10985893376906959, 0.1828186668409056, 0.15440968631503169, 0.05384790427309098, 0.06942779700862438, 0.145703287137889, 0.03283092667640573, 0.020538255088872526, 0.10287420767787933, 0.02462595373875626, 0.03606182566592856, 0.19346686307101826, 0.22432306427756132, 0.1964527892614192, 0.05730534708880765, 0.016181174594414878, 0.04569050009744972, 0.29240668937486164, 0.19294711283584384, 0.1742828724290897, 0.14260328603539194, 0.0831612749190275, 0.14467521632059457, 0.05888988583166031, 0.1733853548288392, 0.21662942671843252, 0.1810883746479029, 0.08390318049944191, 0.08390318049944191, 0.07173032174186576, 0.09449228839009446, 0.09515433838762732, 0.01931363470329213, 0.11900951530136702, 0.031940663131304996, 0.0384812725269299, 0.11946456514634138, 0.12995867952308174, 0.1053713563652144, 0.013371833752825215, 0.18199682960815916, 0.09867904833383649, 0.05677690050065242, 0.18308659620634518, 0.03620926022875758, 0.08302314964887188, 0.06100388882626276, 0.16203846365485006, 0.10781661068997002, 0.14056432670107039, 0.07898802697848324, 0.1369828023867616, 0.12317006898190441, 0.015053966046896714, 0.09824502666492553, 0.04258919782291018, 0.030240252159734058, 8458427736558101e-19, 0.1440312546461237, 0.013239729909990783, 0.023390417815715353, 0.09010092335334206, 0.11419859348203738, 0.04386207870684999, 0.10694005511567364, 0.09237737655369309, 0.09020164135297992, 0.09555435762766781, 0.07514625909898287, 0.08157695525149042, 0.07343413925883552, 0.01879539914060621, 0.07114476100328468, 0.09478215146509125, 0.061086547802310875, 0.05801813993031331, 0.10809465059366878, 0.131444712127147, 0.08911820592053785, 0.10803144256774892, 0.03458843333428999, 0.08060970463752705, 0.030296949805620643, 0.025663682326204116, 0.02851050393883712, 0.11753957378188745, 0.04226737043705115, 0.020175716659636793, 0.10755682488589836, 0.054941257504065526, 0.06750109934984204, 0.18440144864251715, 0.06389245976586135, 0.1792064810129165, 0.18578486250498444, 0.12427169575042811, 0.015535695771574418, 0.012773906052366401, 0.09280995425616607, 0.008251353728033924, 0.0563087331751637, 0.02442090968967571, 0.009527075280211557, 0.08396235432305196, 0.1304322207470202, 0.08601148909337729, 0.1751704751548928, 0.3220995150829252, 0.18316901774391578, 0.07110600558316695, 0.064685522467081, 0.06951967829066914, 0.029084727271009053, 1666000468656264e-23, 0.014896583164565066, 0.028947335380972286, 0.024131808428412123, 0.023187249514140175, 0.027129629037606847, 0.05831006310064427, 0.05168161592755259, 0.03047544858528068, 0.02508891982258968, 0.01749413286696305, 0.01049720109570778, 0.013895987611021336, 0.030350586160755404, 0.02633776094218958, 0.012314156759822757, 0.030447135317352318, 0.030328284495019977, 0.0453851029935908, 0.028088051507805873, 0.03686481243459224, 0.03612114074550512, 0.07822564912251427, 0.06914199480894521, 0.040794758581048744, 0.14505470496431205, 0.08563191460736737, 0.09403814604581574, 0.043604470639490765, 0.06765075650402573, 0.051410661410533166, 0.15162760428613356, 0.15512603060305796, 0.17186370125286066, 0.03901640118149885, 0.03335841944309112, 0.07742389370664558, 0.04645028404991367, 0.047234776912340494, 0.18837661122793675, 0.1858445654205243, 0.03774936615232353, 0.13010791832859453, 0.13021812773465466, 10323827311807139e-23, 0.07453786228852684, 0.0916614156381981, 0.054844620364014655, 0.050285171503936084, 0.1808850332823286, 0.08110427378030022, 0.18806450862197632, 0.2499443768294305, 0.03436083496335928, 0.15102603377280763, 3332000937312528e-23, 0.19511588698316507, 0.13751031819842222, 0.05546600786773095, 0.0904280526431873, 0.023939761994116078, 0.10371357099068146, 0.1839085495687542, 0.22153167734950044, 0.1589336844034437, 0.3059786308541735, 0.09959646738970789, 0.04874866930371852, 0.13491594006655488, 0.07321447423111282, 0.08954256172986698, 0.06312077489549425, 0.0250018869480791, 0.06739446938423263, 0.06575183293292355, 0.1519100535774523, 0.054927547228050426, 0, 0.08383954875406066, 0.08086982480519041, 0.06887363009761538, 0.015681933359217328, 0.011141575589361684, 0.010364293771250062, 0.0178578656311172, 0.014113726352476798, 0.023268020424368884, 0.009068444128793374, 0.12168169853053555, 0.12533174870823346, 0.12439359780923467, 0.12420242224998301, 0.12674939570988042, 0.12510499743828637, 0.09264682020889048, 0.15002239132856013, 0.028472320387662953, 0.136666137080194, 0.1418929701398922, 0.04524865903792423, 0.09502487152803621, 0.17353514900852904, 0.0999999296253819, 0.16178039209316267, 0.04586526857469616, 0.11234889061982177, 0.0786476594131737, 0.13400551007902342, 0.09150268013437396, 0.01581614968178152, 0.1146924702252731, 0.11955153435664748, 0.07953500088673124, 0.026560560212013962, 0.07110804739404751, 0.034749321349667496, 0.058155479487666466, 0.11106166639484163, 0.05703228714396174, 0.09632579010270198, 0.014125159671470454, 0.030457396682410775, 0.014125159671470454, 0.18903016483922966, 0.08055419093297804, 0.0827525668862615, 0.023976212876052953, 0.08271556761992568, 0, 0.09980607015976879, 0.09551640756439024, 0.14035905154445905, 0.12185405239186539, 0.03461212404014433, 0.06939588612802426, 0.18989901766829823, 0.008528017123399125, 0.05512626750202457, 0.15911545336183094, 0.14536716429946467, 0.12988064195034885, 0.04297358788044288, 0.02901702654504236, 0.01481898290625697, 0.07478511361772472, 0.03377937876954046, 0.1270106078013339, 0.06402780668793687, 0.11477601684674425, 0.16363071955013542, 0.1010988637512356, 0.1658538393503267, 0.051893728711528, 0.06939588612802426, 0.01373040591458929, 0.037083865809264774, 0.12062149287224777, 0.08303387754821574, 28855974571462102e-24, 0.13918092476205035, 0.10723650338029611, 0.20744069964222567, 0.16323837905518893, 0.022814330188732194, 0.11511503023277977, 0.2569924473994043, 0.1351169117332209, 0.12547077676379426, 0.03230094421770914, 0.2041992508514947, 0.10087994920005951, 0.1003054760816084, 0.21237289405914897, 0.21358273270169462, 0.16550018955097426, 0.13799721456522007, 0.1660059306077131, 0.16828071695084396, 0.12147580806080571, 0.1708672426750656, 0.15660086902739215, 0.0506672728362155, 0.11692558744492125, 0.24370677133605675, 0.15004352042994146, 0.17275518172400142, 0.2104300861960703, 0.18263289977174407, 0.1284649595278589, 0.13307149174785549, 0.18131104597641545, 0.06928806065487139, 0.04376661920392789, 0.04259360910315088, 0.04753339578167644, 0.05985007752390756, 0.012154637311485932, 0.013819546439072914, 0.08672780143367866, 0.012811460233146423, 0, 0.04710596082853541, 0.09717469313460432, 0.0144136641102756, 0.11456270515230452, 0.04029307356094169, 0.012811460233146423, 0.03993360297498809, 0.07239223900374724, 0.16972726487441758, 0.14771018861584678, 0.008867235507117991, 0.0900086553853434, 0.12384107328966433, 5053229617420784e-23, 0.04204291269924809, 0, 0.05692423572788935, 0.02896664969781845, 0.11595178724411338, 0.04121851177079001, 0.005978164370947356, 0.10525627206143012, 0.062693241727121, 5913715014751086e-23, 0.038527094147839974, 0.006236166388817051, 0.047486350549437326, 0.03923450633773847, 0.046308320262150884, 0.060994944423848854, 0.039660968679070686, 0.007484396961901, 0.066803004604432, 0.25364745336891126, 0.262980369906783, 0.23429213623043305, 0.0754066476852825, 0.050981560311600484, 0.06838605793491552, 0.0726718571071453, 0.07646088090162417, 0.09184927632968339, 0, 0.241763910864485, 0.1916901697454298, 0.17115005257489993, 0.21577149410719257, 0.12285573480124962, 0.15523961896366537, 0.11234359897333687, 0.08794965863596911, 0.12799070852566902, 0.0524615921789374, 0.0590604363160842, 0.0905194533281717, 0.14916330300054814, 0.1393682343008099, 0.18786424876639113, 0.07406221385060682, 0.012992732455864055, 0.23849249576857381, 0.06036255074609602, 0.12534279901441964, 0.1811439392177686, 0.14089957071433065, 0.04199062196137921, 0.20192396359412237, 0.035219167242446295, 0.2565864942209233, 0.3149123111419761, 0.12610101051801775, 0.1870919192591904, 0.10618937256638868, 0.17921677235051187, 0.1368849191765888, 0.1654161488089799, 0.020896973115112495, 0.15585157798995591, 0.1446988668059408, 0.13291801429682548, 0, 0.21388949856738734, 0.1625499886952085, 0.16034198490431295, 0.19817114837009817, 0.03832087575992894, 0.03746807868941559, 0.03342842351711608, 0.08984098118218599, 0.13215928895928789, 0.17727156573304387, 0.018693411263739117, 0.05564270426667252, 0.06494345882529715, 0, 0.06286388623859103, 0.15188505567473629, 0.1522590397534707, 0.02937154589924198, 0.043524913630032976, 0.04859959177370172, 0.07024536691647341, 0.036706192220980434, 0.09704681898851225, 0.17631033636060217, 0.19522550481628403, 0.053642394980125255, 0.11497442291186163, 0.15942139557550306, 0.11698323285287987, 0.24046527147442637, 0.31130176346566696, 0.31130176346566696, 0.07186156408683606, 0.2741892062664004, 0.06139899458057065, 0.00747833837455173, 0.014743815833282013, 0.012092613393990094, 7256870597476756e-19, 0, 0.006494820981307306, 0.00240357724680463, 0.0029785405952199753, 0.0038267746504552554, 0.1243594817137352, 0.07521353183871789, 0.1120950237578541, 0.13597472664533022, 0.09930206963321171, 0.20607692212801154, 0.20493711080027, 0.05296173990337095, 0.09690294624381952, 0.025126340848760538, 0.04498691925976861, 0.01368516735594259, 0.01466233894504204, 0.050919431571858194, 0.2280184526335645, 0.07578734773875133, 0.11469674602878654, 0.06487901834687768, 0.07504695622652113, 0.08896912493620986, 0.05746402768748859, 0.05924324349408098, 0.12803099901971585, 0.10231077360053743, 0.09862584772766861, 0.10141646637367296, 0.12071632075932566, 0.014187623277427192, 0.016432892039079626, 0.05046185693852544, 0.17388399336159593, 0.04486039635715737, 0.08014517058509966, 0.027025993626216122, 0.06732681125254589, 0.0281124041977955, 0.13092517335942597, 0.12805689552722138, 0.004748113403250496, 0.18098574867958603, 0.2073796678717431, 0.03687044296997115, 0.19285051513577947, 0.08039572146372219, 0.082152523936506, 0.05999234345627012, 0.012240386117468166, 0.07871149560373292, 29802322387695312e-24, 0.11034050527156258, 0.028018358316327114, 0.10676991830852661, 0.012950419692326284, 0.08067528666267378, 0.12239542889667539, 0.15791984432310757, 0.12423264860985214, 0.2212654827129682, 0.21039132089439125, 0.1474981965292575, 0.003051956509414442, 0.21180299484395965, 0.01731835249059458, 0.06707930695274335, 0, 0.07947833201490373, 0.03373181768711469, 0.09760553009186886, 0.09661714908882792, 0.05034545590206241, 0.028054162340148216, 0, 0.18297109493350414, 0.1589055494985442, 0.08014517058509966, 0.17645750922533737, 0.07468051302942823, 0.10111363336526559, 0.10594431026243827, 0.08791173295105038, 0.05461471065092404, 0.06317677221208803, 0.11486498311559727, 0.042318000407687725, 0.04385935279530041, 0.024661515313620323, 0.11178017607876863, 0.03467699658370793, 0.21304890858836836, 0.1478613457820533, 0.029132288550171803, 0.02023623860316729, 0.023310981716181702, 0.01418871211214949, 0.010355641814447373, 0.21823644405743076, 0.04693482738631522, 0.16911593032407124, 0.02753490270404576, 0.06018434954003272, 0.244672173806443, 0.00909778605147914, 0.12841512612676198, 0.048630239787055475, 0.023849158928946977, 11175870895385742e-24, 0.12356600445705183, 0.01277635994097899, 0.007465746523288865, 0.19906590450204176, 0.040584695917466024, 0.3163157718117541, 0.24872721439524784, 0.09943324120480496, 0.08061439957999883, 0.008286674586395062, 0.03299599788210571, 0.10862725542302883, 0.00741560380352973, 0.004152574745606315, 0.1165310826631573, 0.014412062343642092, 0.1332666508421077, 0.007134884023906227, 0.17130238875549986, 0.16146203735895484, 0.0030839203149449165, 0.2374526446314902, 0.14781305607227554, 0.10676991830852661, 0.11797862990132017, 0.05549183132944328, 0.05329297423170652, 0.024556733570455704, 0.008161652528799362, 0.005683422886007877, 0.017788874771510074, 0.018054290732765144, 0.005464625750692558, 0.19741176378860054, 0.1338013272761439, 0.19786175787330806, 0.12950810482577432, 0.04883132418684727, 0.20980875105080113, 0.3535918993373476, 0, 5268356063861754e-23, 0.2984197108690945, 0.19629091983782368, 0.17451200459509716, 0.12014799470581665, 0.1863880642655841, 0.16659912579747407, 0.039830179205167376, 0.013822564811516912, 0, 16535168442630713e-20, 0.0012020554976699695, 29887819141376085e-20, 0.13357603466403126, 0, 16535168442630713e-20, 0.0012020554976699695, 29887819141376085e-20, 0.18300431918122964, 0.010175394190386244, 0, 16535168442630713e-20, 0.0012020554976699695, 29887819141376085e-20, 0.13111198529740165, 0.02303485434336809, 0.18469407045503053, 0.07562154189121414, 0.14429451757634046, 0.1102986539488036, 0.116652365718349, 21673812757797028e-20, 0.13790714582623786, 0.122046580035697, 0.09866352421147374, 0.19783687398673677, 0.1404569299431732, 0.06307018051739377, 0.020905754965767548, 0.1836590033540806, 0.02998822489227677, 0.1943895522569251, 0.1825045675789089, 0.05771905185010985, 0.11702963783347668, 0.14673406214423307, 0, 0.21725332815454249, 0.18533936902579312, 0.23268358904165742, 0.14341272303356337, 0.17843294650479172, 0.11529364242206436, 0.13943289406162884, 0.013064149598973838, 0.043685502778619864, 0.022537136543387872, 0.055967370812920386, 0.025678201711035045, 0.023138842901786336, 0.0698557752651823, 0.12443855752527282, 0.07133672505158457, 0.09350536505164408, 0.045856170642013805, 0.0791831646946914, 0.07594052504531457, 0.15666633725574222, 0.031711773320472675, 0.19999624023124737, 0.05661314053156347, 0.0671822779640409, 0.08001277015488986, 0.055309713215102856, 0, 0.029452672167384154, 0.027827159015987132, 0.0635049826163442, 0.055309713215102856, 0.04057312008579334, 0.025174381069051982, 0.06924975745968509, 0.0962952209018594, 0.24097562961005523, 0.239630263556213, 0.07777589616905853, 0.2230568783554292, 0.1414796748916717, 0.1168271480825495, 0.06821006890570909, 0.07277357103430583, 0.2058130889633455, 0.04119285400955142, 0.011117571751096445, 0.1381423386116767, 0.2576685184975622, 0.040015256957645594, 0.08191789686018595, 0.09295212025310523, 0.073915689790704, 0.12383929007093727, 0.12005239840543748, 0.2705251773903377, 0.1521125413249278, 0.11882896554847996, 0.028212466308260253, 0.14573580044875356, 0.05661314053156347, 0.12013308118221637, 0.09822979164788295, 0.09165167138891811, 0.12453747691201104, 0.026866851076303513, 0.037275753471288496, 0.03840514478689787, 0.04746882710833984, 0.018551630104404842, 0.01268461584726028, 0.012112911061442739, 0.08405628894616518, 0.013501550829767003, 0.011270624751827045, 0.041463466458642205, 0.07223926950410853, 0.015877357093540146, 0.1538415056091175, 0.05254542455395992, 0.05610199411180343, 0.12139387492691224, 0.11479368907965441, 0.07017749128373212, 0.29406383063758856, 0.10214051260424903, 0.12584896397508943, 0.2262828635580317, 0.029580919521889088, 0.1551155432568635, 0.08334012972674461, 0.25701576168731605, 0.19697111992526642, 0.22550698477333564, 0.019566677171244367, 0.11704380747194457, 0.18114541967841705, 0.05801813993031331, 0.060686678557413117, 0.16325187082510118, 0.08720765737518378, 0.23439347220323592, 0.08959548909163126, 0.10503219832000273, 0.09232467880186478, 0.1269445363351717, 0.11334986585183052, 0.19781974590304133, 0.11044992121668074, 0.07293054979271578, 0.11139852430567625, 0.11689696013560114, 0.10098187159873982, 0.032564827544534894, 0.10125078390301087, 0.07944906449057154, 0.1029781883339516, 0.0995574456046743, 0.2190469460006968, 0.06432979810867423, 0.11718947717531276, 0.06859165618182649, 0.09015928841427841, 0.07610339664969118, 0.18438703728073413, 0.08923610958675209, 0.09751826710084471, 0.07284020126315056, 0.04948676283280604, 0.057120469761436234, 0.07505543311809988, 0.060014421596002336, 0.075094181663813, 0.09836927175228166, 0.03880237887210458, 0.04764909484095345, 0.030309808473424505, 0.045139442698724476, 0.0781695099333849, 0.0945666229599182, 0.07944906449057154, 0.11145006255015587, 0.08722895012072517, 0.10965307138188772, 0.05401668223780845, 0.06432979810867423, 0.1137930580085926, 0.08153588971835778, 0.08264662572547114, 0.08594120946874834, 0.15963288623997518, 0.16516911200246484, 0.11093482047700097, 0.05448396328453121, 0.06015245731759195, 0.22680424685655837, 0.04576976763257858, 0.039843911269516065, 0.15233318012239133, 0.14317063284084586, 0.39155482868630054, 0.09075305153519257, 0, 0.05926979442082693, 0.013962097877116325, 0.15696275659215628, 0.03128260309679153, 930577218293905e-22, 0.02877876056443348, 0.08885750488586375, 0, 0.13192431600266655, 0.09003120013524461, 0.02829912195601832, 0.16721592916035968, 0.039843911269516065, 0.06657450196764295, 0.14361150225868247, 0.09640736580824882, 0.01347240221878117, 0.1597805192898171, 0.06259239968967648, 0.2470826718791496, 0.09075305153519257, 0.09075305153519257, 0.025048200524899762, 0.24497599622325578, 0.013127038151651867, 0.20054525933855757, 0.11210207306503397, 0.10871400269074778, 0.11354039808543641, 0.009384585932177685, 0.1373949837306243, 0, 0.1309204712290317, 0.09115873530217826, 0.06764008797646448, 0.10485215810710248, 0.1375954725930205, 0.20611559534443297, 0.2296777704392589, 0.10153509644957068, 0.13229791744922403, 0.115433907599814, 0.11775220800709874, 0.09637093950088185, 0.10961439288575416, 0.09605821492465152, 0.17818600378238597, 0.16040734050844788, 0.09557273503586083, 0.08972284639079504, 0.019445421658117044, 0.15597122657846216, 0.17222934156244352, 0.0355025663581223, 0.1008505396922023, 0.11980527397564893, 0.10992552673008522, 0.021255066204258818, 0.054886324724741385, 0.1072796493594286, 0.04108032520361665, 0.07020781184471858, 0.047109204590406364, 0.034693357663049096, 0.1074744502036707, 0.06894606996402956, 0.027245311108918917, 0.06084862983891298, 0.014523708492022905, 0.07373396561407447, 0.028065645939203233, 0.04777777706478032, 0.03541540207166101, 0.3311799743794692, 0.04814097116639775, 0.04510136353837836, 0.2622196062440894, 0.05037111366132827, 0.16596393104503485, 0.06445502107646758, 0.02929551811226315, 0.013171947267656199, 0.07484385575334818, 0.11935121122606987, 0.19173996945807217, 0.2479357558689587, 0.2975567286878441, 0.024620644180759804, 0.11521078783790133, 0.08889282352208985, 0.18829545055752595, 0.18621165410492568, 0.031191285778876254, 0.2134760880092907, 0.19245861015662505, 0.1967812359715928, 0.02369168863420053, 0.028986617784962396, 0.11280704979091474, 0.15932626598848007, 0.1038750303164989, 0.052960767298792566, 0.010973510039322185, 0.07155050473967027, 0.06957237008789832, 0.07583360118874086, 0.1624880926156681, 0.13384783390532298, 0.20880683422741667, 0.16408342527775485, 0.2156115894024505, 0.2551208545071828, 0.2156986489520085, 0.25570630791687643, 0.10711512072831222, 0.24807922739793525, 0.10788559130531439, 0.010751477464102882, 0.05774338564250587, 0.06969806141085357, 0.11437901484954817, 0.1338290675829479, 0.17157643197882758, 0.06123508130765105, 0.08856973071646991, 0.0299403576589039, 0.08066188098769857, 0.1331773671030252, 0.16453311029893575, 0.054297147834293374, 0.08259814245127232, 0.09111916300926971, 0.08259814245127232, 0.09111916300926971, 0.05844968050597587, 0.05548035704255847, 0.06445021065314913, 0.06077058485668153, 0.07149983731895769, 0.06939296755547188, 0.07793456280604147, 0.07637048424371848, 0.08256791851439953, 0.08939333638884614, 0.05063131895694978, 0.06227960010257259, 0.10516702961969128, 0.10132654127558523, 0.12647487928787077, 0.06746562579434337, 0.03406356819458494, 0.04723707673315478, 0.1028378425831631, 0.10306398121981301, 0.059906059862613374, 0.06398971069730104, 0.06437240323647601, 0.07221667615914651, 0.07133792904315173, 0.05092268978960231, 0.07294198225886778, 0.07294198225886778, 0.048354911844066706, 0.04447879264792048, 0.15665892802146136, 0.09765954062646645, 0.04035552892669877, 0.08664206167812559, 0.08516704906884962, 0.06616393122529368, 0.08479985420730662, 0.21039132089439125, 0.2633760120959663, 0.06412077114104019, 0.027474111079958514, 0.08030396314516171, 0.0663691333681478, 0.09005497409273813, 0.097704387791676, 0.09887099904705861, 0.054695906611575654, 0.03475609870180829, 0.0739642807566737, 0.001517595732012453, 0.08455158671574717, 0.03574961365047439, 0.09216440285123344, 0.06512628150609619, 0.02712971021439601, 0.09135492521037894, 0.0556979346954504, 0.0385480198746626, 0.13601610720978938, 0.0808907317732223, 0.038298657380061586, 0.017323512592614443, 0.05157471159363364, 0.09449668805404701, 0.054693506225992276, 0.043678400483799354, 0.03494841049670685, 0.015839888647924766, 0.06886041117005368, 0.06447197377005674, 0.05212131214653331, 0.19056888591430787, 0.1921425178164297, 0.02761341937993042, 0.03032970056905035, 0.09593824841909208, 0.0731422063901142, 0.11649084424625573, 0.02381564496427419, 0.1291199224459845, 0.09183632131436156, 0.09583447857992289, 0.09099507785067691, 0.16124449888281692, 0.04858467167612128, 0.14632825276385544, 0.038833421534434906, 0.04097369837381416, 0.020330082008904477, 0.018165762044699104, 0.029752823795995753, 0.04997628933255778, 0.041453844314566696, 0.009358930762976782, 0.10429941741286128, 0.09417954038180584, 0.1887613794198453, 0.02038378905241547, 0.04694124280591068, 0.03201990767244369, 0.07831772794641789, 0.047492671256131595, 0.12596279061428725, 0.1302218468940789, 0.06720289037661926, 0.12793732721898934, 0.038141343533844276, 0.17733224196858283, 0.033897204665715455, 0.03727862558751613, 0.05267503807504229, 0.07135506681940784, 0.05478190900115783, 0.2471552563668424, 0.04183388730353347, 0.11559504659719672, 0.04003347015376687, 0.03491944061581433, 0.03915751290448087, 0.017987055296324966, 0.01783528326785401, 8024520884654677e-23, 0.2544555445651396, 0.09501837457072972, 0.04145742296946169, 0.024614556926254902, 0.05692423572788935, 0.02129066186181849, 0.15311520987412586, 0.04183388730353347, 0.17567982874218308, 0.0578879698189331, 0, 0.02129066186181849, 0.10854491684068363, 0.03457138530032548, 0.10446770914596268, 0.3220995150829252, 0.1336282583691765, 0.2856984610654322, 0.15616785368953248, 0.12227299290134012, 0.011141575589361684, 0.04454850203197025, 0.06814166275029626, 0.21830013539240464, 0.1310281071425197, 0.20823542375326434, 0.17871471446833626, 0.18325019254687197, 0.1357446051936593, 0.10941949729784273, 0.11088780945252462, 0.04315768566854214, 0.018633627770128326, 0.06891989756552623, 0.16710040720810226, 0.10809465059366878, 0.08110427378030022, 0.07370841981057473, 0.056418846237235684, 0.036175723574579585, 0.025103249385232056, 0.024285792937873724, 0.15220686915362416, 0.0291686794187193, 0.040050138323119745, 0.2224224765620463, 0.2528927773933808, 0.1167020227377955, 0.08313994908557346, 0.3027780167729956, 0.010492543561132661, 226600562419676e-22, 0.1243594817137352, 0.07322308014275883, 0.0887492089246811, 0.045295985895647255, 0.11342190366828893, 0.10922487257816504, 0.15837459912413374, 0.18524257522789173, 0.1610412066470818, 0.015643802797608533, 0.06155068998472154, 0.05239729881298383, 0.08053407921069643, 0.08371088800915744, 0.0614280641304091, 0.0403531808297195, 0.05267812952742649, 0.06338547790763596, 0.06436651270915023, 0.09707373708828569, 0.016718025471262297, 0.0552820310459453, 0.07049100699633049, 0.1232132623050088, 0.12615787550722374, 0.04460449154741823, 0.05725902681026542, 0.06799583132631801, 0.0757580157210628, 0.025536106988202217, 0.12077072765407114, 0.3120615900979199, 0.04930965868735879, 0.11238349018206173, 0.10067561350329746, 0.10688237063799079, 0.04530606200149886, 0.2767277369245419, 0.011576894700942328, 0.1805347190070844, 0.07445025229582035, 0.06484636693032071, 0.07786438432670822, 0.08107401676080647, 0.0747581018956611, 0.08696474029857582, 0.08745928742816993, 0.08386267936911815, 0.07868257718574542, 0.08125043983752703, 0.07629943721641669, 0.07723666629140731, 0.07685353303781797, 0.07508493541034526, 0.14911642986147494, 0.1070636632267476, 0.07139115734306414, 0.1188164035506149, 0.13540512918553954, 0.13499509612306798, 0.146821359846351, 0.06501203701505916, 0, 0.07845029829158721, 0.19031031229992926, 0.06725838204701927, 0.20556015645965192, 0.028047134381471942, 0.07373796458537589, 0.07757611791828074, 0.10287905422521201, 0.00892042405559553, 0.2095703699030332, 0.16741031332472334, 0.07543200250808003, 0.3220995150829252, 0.058050930408351326, 0.08344853493642419, 0.07167136457341264, 0.0629056601399335, 0.05519280079044729, 0.044825380446093285, 0, 0.11736871575290483, 0, 0.03859647909022313, 0.27151891465361055, 0.04027230130500737, 0.13825739448126287, 0.33197440204930073, 0.06737892443072017, 0.11948996281235572, 0.1284581592022406, 0.04034963593394899, 0.18519034412306673, 0.17873776082728202, 0.15847361145466596, 0.15866460056781986, 0.06472419859806912, 0.08043506899185872, 0.10534166433918919, 0.1923417196491646, 0.1077894890616828, 0.19215791811790536, 0.12392943512674891, 0.014287996124031047, 0.022920986540854, 0.30070038885646555, 0.1812967983818537, 0.026463571049581677, 0.18279339789493185, 0.03260588414999106, 0.027683338899508168, 0.17303313267359122, 0.08791207424035712, 0.08658996111365728, 0.07873325142651133, 0.10157009905710761, 0.10157009905710761, 0.10157009905710761, 0.10157009905710761, 0.03615192640280959, 0.03615192640280959, 0.03615192640280959, 0.03615192640280959, 0.02307888560629436, 0.13601404601435768, 0.16633898790934162, 0.1548783904787717, 0.19621956862928894, 0.01981551050443146, 0.10942417318041522, 0.09645388449829888, 0.08924341068915978, 0.12937189557775028, 0.14710672902900954, 0.08534573394866224, 0.12937189557775028, 0.3220995150829252, 0, 0.07396776111686994, 0.08994274809173664, 0.0984379593879313, 0.11934134097161156, 0.09311678731811077, 0.16716069905686906, 0.08600714069266789, 0.03652500847152256, 0.09501931475228054, 0.02316202613872775, 0.059165556354240444, 0.07610308435270742, 0.03461764530954728, 0.10825186053134357, 0.07067061219927347, 0.10993662755858848, 0.054844620364014655, 0.2168607330108371, 0.07448068844023324, 0.13658344850958248, 0.20108983452232512, 0.036624461281055905, 0.08515312578835557, 0.057040546639432255, 0.06783705390111004, 0.040693891109394684, 0.06948783444102793, 0.042083269422181664, 0.06484004209777708, 0.038846784449946034, 0.07273496341478465, 0.044243620129776146, 0.06594175545174732, 0.03941620247922515, 0.06225301672705953, 0.03696510720928218, 0.06230038551955781, 0.03715703804933709, 0.061865528041674264, 0.037075884948742165, 0.06162899364114556, 0.037006267870841575, 0.06005192663584576, 0.03597827971292906, 0.060111697178794554, 0.036027526261683346, 0.06432160188323575, 0.03872177019726963, 0.06055671416667136, 0.036225083753549554, 0.057044632487304334, 0.03409008270677553, 0.05849589053138035, 0.035046321883965594, 5962461314025246e-19, 0.004710425191463882, 0.07109870347511509, 0.10788777085605424, 0.21218291182569046, 0.11220503612237452, 0.08763970843804282, 0.046368262945238534, 0.104118623654896, 0.1382369058567402, 0.14197347224963977, 0.11365498337557213, 0.1326591498703458, 0.12370648055539823, 0.0917740446085385, 0.05192448089883971, 0.023049836911790883, 0.10152376465580151, 0.10703695524739266, 0.18191248486705414, 0.06836076365794853, 0.12443234303238986, 0.1305481224953578, 0.11668413438055499, 0.12651076265539657, 0.23943152416571273, 0.1221884181513481, 0.26450644396323253, 0.21582972046788707, 0.08033390150967255, 0.07243891384547911, 0.08780897622349967, 0.1226003312087815, 0.12442323533995366, 0.020624987358168326, 0.11141801684575767, 0.12442323533995366, 0.11141801684575767, 0.08196899897973173, 0.10236871413731127, 0.09763541006300604, 0.0912446515962101, 0.09327929542359792, 0.09893079004867095, 0.09327929542359792, 0.09893079004867095, 0.22860594835299455, 0.11223781214211091, 0.06394166598250246, 0.08746412288595598, 0.1264258471939831, 0.1741377609818838, 0.15760017671416718, 0.2136231250898446, 0.1941140525348937, 0.11907538100868639, 0.1782414476602865, 0.2452976031279456, 0.23816327264373433, 0.091271394606728, 0.16595372880733059, 0.16591336230583775, 0.20479902788949778, 0.10126517467905054, 0.06280944705923378, 0.06295327338342524, 0.0252066262887678, 0.21948530650905426, 0.15367034761588605, 0.09173223984808299, 0.16107262611074627, 0.15781863873992794, 0.12703893261938748, 0.0014807754758479825, 0.17722872414817256, 0.08018983715674931, 0.07357049402482659, 0.11431808485734984, 0.16098373559694534, 0.19607678816699076, 0.15877108863148345, 0.15816510531641764, 0.15662797652707905, 0.3183731265938944, 0.2652448695270172, 0.2508754199085344, 0.20779120428707526, 0.2666821091096821, 0.23115607796626128, 0.11545868824997677, 0.1565860138349966, 0.17114075627483305, 0.19930231756736488, 0.1570677511079885, 0.06211224333927667, 0.25164825612415803, 0.25084162681922567, 0.2107997298974852, 0.05873070287147857, 45012853941301153e-24, 0.06664190271699284, 0.030274559774292307, 0.028939356602396382, 0.1755678406807199, 0.04561558053667506, 0.10340162845316529, 0.14798729070329408, 0.05216036308894562, 0.02119255530966616, 0.05828386152820407, 0.07683605607113864, 0.08229907515031791, 0.12755254550747866, 0.05046924487364511, 0.1334141105527802, 0.08227210095367132, 0.08508885178747537, 0.14643667403365776, 0.16967712365223925, 0.11203154257990866, 0.047609079683951, 0.16715753887520157, 0.09052192988831984, 0.0463433712455661, 0.05641286779626894, 0.07949798073844322, 0.1097427683335295, 0.19297143763259414, 0.08397598504149807, 0.11931733273184554, 0.10357903407730208, 0.10021720559584157, 0.10193585419284582, 0.13063536901969275, 0.05183054238634823, 0.10607490122650728, 0.10716460961352982, 0.12210134173407705, 0.048988571246337556, 0.08222325379892764, 0.06131136587762617, 0.1605637272549175, 0.11215465496253837, 0.08083059175225711, 0.11462697253198079, 0.09664526976845085, 0.09961214672041104, 0.13588802712769543, 0.056746034524840616, 0.05414481976842271, 0.14520476268361823, 0.08196100624147752, 0.09116726894027519, 0.1607762060186952, 0.09732657097191948, 0.1059467420364335, 0.05386763405752256, 0.13087670807840926, 0.04102698089096944, 0.11844111708509178, 0.0449266654132541, 0.029105155169366063, 0.01789807746676442, 0.05594584905281334, 0.031913963245428174, 0.025363556339461267, 0.033940870173773875, 0.19687031227271476, 0.04150045193858076, 0.04062665521436987, 0.3220995150829252, 0.13064662834377366, 0.048985620386922994, 0.08480990231703596, 0.08147710619062364, 0.0517649397939481, 0.03859802596681754, 0.03860779631079541, 0.04949059685459519, 0.2077993387632643, 0.11482426124238092, 0.1822467685607095, 0.11049065947387512, 0.07737288628234947, 0.07333186106049253, 0.07233112944112344, 0.04584326426433231, 0.08455718975900725, 0.036716316864731716, 0.11159226773458762, 0.10367398110134515, 0.17502533418232685, 0.155121342068159, 0.18414412540200623, 0.1278419123495, 0.07708138341646377, 0.0771751260586647, 0.05762198153836089, 0.2573906625034251, 0.02688942048397211, 0.2083460042407846, 0.1496317404060694, 0.07436874253904856, 0.055504832566273234, 0.17531191748071948, 0.05267503807504229, 0.11935771861853327, 0.04547094460584326, 0.25335946791001085, 0.04672133875119854, 0.050804258830098155, 0.03823321592164716, 0.04845078384583505, 0.10093376327618167, 0.2731026018191752, 0.03634298193565715, 0.14325015209114236, 0.04504220895977336, 0.06504799434035946, 0.15977406255652404, 0.045206616343294065, 0.09867581950180504, 0.020091013334456884, 0.04089013291407872, 0.1337701087885624, 0.050993880518587775, 0.056977846242780655, 0.05941685818547894, 0.12689140198759882, 0.12051924520218141, 0.11114131116147687, 0.04435605202944127, 0.0986438976361108, 0.08601097766480556, 0.05110718763056471, 0.04407825110142035, 0.11087785309210811, 0.03967259297456581, 0.02364794900641708, 0.08571341241645816, 0.06851893901434397, 0.24504104303138752, 0.02957156831943044, 0.06611769787171293, 0.011095846697382618, 0.19844431108475966, 0.08858089796616453, 0.0640440556733903, 0.07847380226783347, 0.19738427768090114, 0.07618414582392294, 0.08281209574260721, 0.06618079140858417, 0.042260754342299485, 0.03467606464961799, 0.06409920863103906, 0.05700881971507926, 0.13382952959343364, 0.08625881512701335, 0.200685590657204, 0.15960758997012037, 0.1455707877042762, 0.11097396912737766, 0.019634338660309263, 0.05501975718839022, 0.032131210949702935, 0.05393825971381475, 0.07246252511925456, 0.07210377424158615, 0.016181174594414878, 0.0456338310978729, 0.05723406923271219, 0.14846005017330283, 0.14316205432231544, 0.13744381292078134, 0.13889399241529674, 0.1308746178531488, 0.1318976267384648, 0.1086178863438405, 0.11419876035168536, 0.16558855542731493, 0.15137448937414974, 0.13194143885814683, 0.006726715683629697, 0.0013626913219757168, 0.005749970283907343, 0.11695444252404191, 0.05719959368141224, 0.050340399757464224, 0.02665710096884436, 0.06915679900013957, 0.06443497444467333, 0.06263535291587378, 0.08816422184417694, 0.2416975041456908, 0.08098831857935898, 0.06598369706420411, 0.05727306823869839, 0.045842003466365966, 0.08959609362796257, 0.04431560161774376, 0.0062629372184632714, 0.026546847665869722, 0.004339502871813566, 0.052607804186472734, 7300048299977713e-23, 0.06360458416614531, 0.15408248205885125, 0.06799541890115893, 0.10761018951729483, 0.06044365367334067, 0.08886435469646962, 0.029519431900084415, 0.03482097914988295, 0.07400115968322622, 0.08401124710304152, 0.08736884380231309, 0.06445892572879625, 0.29578352259280527, 0.10761018951729483, 0.1407233948427456, 0.05020946539703504, 0.09596359472208285, 0.09821029689812408, 0.09129974412246186, 0.046953391952285435, 0.07476969598506365, 0.06914197500415369, 0.04152652066954137, 0.09058500659564116, 0.08673781584142616, 0.06897422350895237, 0.12373719163755464, 0.09345920713928126, 0.07906153866658305, 0.13171484445208673, 0.07178321762893658, 0.058677013261367934, 0.16313465638766217, 0.05166085869774972, 0.08892009521900607, 0.05680779608766531, 0.14269057396931625, 0.08222688774890947, 0.061844239900656496, 0.1635853446292338, 0.06563802773631502, 0.10767411725528495, 0.13359264430541468, 0.08918654142079044, 0.09388945152932257, 0.28577416741298606, 0.08876409905974282, 0.031951746824089466, 0.25010850901523907, 0.07234430772104876, 0.19646213413669739, 0.2048849611010644, 0.15442573124322523, 0.24620218133414576, 0.22996368410321713, 0.1024434047540308, 0.1166576025787695, 0.11524714417266804, 0.23651832480777935, 0.09942106256543619, 0.09793027106753673, 0.07863092438727864, 0.10543992601650835, 0.12464452556630608, 0.093296739377737, 0.15158314505618978, 0.07279221046977849, 0.18647544077372663, 0.10636171320804536, 0.1187234326168027, 0.07303260604404845, 0.07606697943327591, 0.19638132080021853, 0.11655556987976658, 0.22490920790732485, 0.09236700868615888, 0.09559814251120168, 0.010533666692606322, 0.06155461962905791, 0.20387766616631003, 0.022774487327752196, 0.11810051214381992, 0.08098100829177977, 0.08207495877954715, 0.07176677527249756, 0.09783248406361529, 0.1940868338812014, 0.08438006970951067, 0.06078450645528593, 0.12424920093025153, 0.14521514506197777, 0.08271906983827958, 0.21883831534659434, 0.04817696583980642, 0.03281681815184248, 0.11152027511307024, 0.07348935689154047, 0.21202574540296257, 0.12763434607999774, 0.1945873818562697, 0.09301498009659447, 0.046355020310214066, 0.16476119902304334, 0.07347274106492123, 0.06595810431676026, 0.18954313508499201, 0.05485046519507205, 0.23326158807140163, 0.157127472433263, 0.18483085799392657, 0.02336308671956896, 0.13323188935445848, 0.14962913558133117, 0.11259989036514507, 0.10710620328542843, 0.1817741822875359, 0.11364913521253589, 0, 0.1556714662516221, 0.11835886258584384, 0.1625812115742484, 0.12033328713761758, 0.09956563948974674, 0.1606129225521655, 0.07769014251614631, 0.09149626979516097, 0.09873551131454156, 0.11657664947239975, 0.10144223846279836, 0.06439005729310317, 0.19804890220481342, 0.16218208646097784, 0.15198087238503888, 0.11760728396952087, 0.1176116391098984, 0.11619434645117536, 0.11867597167261182, 0.10764697888607686, 0.10825558228906812, 0.12402186261089981, 0.1161049512704901, 0.12469794849013145, 0.1503732986227118, 0.13735345905591523, 0.11597006377112856, 0.13040097642666015, 0.14703119113411553, 0.10732250328644369, 0.015176524176497843, 0.06097490947773412, 0.1392966292927539, 0.1173605103591824, 0.08840216061161354, 0.049746356205901524, 0.09816659085374102, 0.10769097921416515, 0.1920181149652363, 0.07845048401864681, 0.13835632072205717, 0.11268740766417251, 0.10312878164182614, 0.08844404963544084, 0.06845469704191742, 0.13237399886167675, 0.051193284138207396, 0.06234709077174185, 0.12476075660097766, 0.10794739923156285, 0.1761418642326915, 0.14445834327987905, 0.056071061525457426, 0.10444150089422195, 0, 0, 0.1829202474143687, 0.10272576609453073, 0.1716705695347793, 0.18884109721519163, 0.10300019900678925, 0.1864611775250194, 0.07796949086516108, 0.2318299827244704, 0.09318560140083476, 0.21407503429374097, 0.17315421231582948, 0.12309883084039328, 0.1332650387610126, 0.16627833885519555, 0.045400184728224754, 0.13255807795745994, 0.18880130846527268, 0.09982347325201252, 0.18468196344873658, 0.20481175857662143, 0.17831883832965192, 0.10389792648203362, 0.13660376738343685, 0.18704913968209025, 0.06467868848560662, 0.20645124647919677, 0.08818748829930936, 0.12845317285625305, 0.12780811218356297, 0.13352680568754996, 0.11364913521253589, 0.07123577539875942, 0.15894826045851507, 0.16753952685787135, 0.1858128951299403, 0.051423124991030036, 0.06824781263993114, 0.10493332253653863, 0.043668847673155264, 0.08649727770294346, 0.08584408524540497, 0.07623384063081126, 0.11576788040964421, 0.06853193278587998, 0.10937031313873993, 0.12425975035273717, 0.08948163902041457, 0.11203730582313126, 0.0642391796285105, 0.18303312788701412, 0.0698016914732925, 0.05498643356129793, 0.0782972585553276, 0.07545044482277699, 0.17854098249668818, 0.10862463416363122, 0.16514046767049884, 0.07078994315137882, 0.012641164925037194, 0.19243786871245164, 0.09830561740221792, 0.16319108722943945, 0.2085230486067784, 0.10270988907603155, 0.11482939879564401, 0.15158314505618978, 0.030589147449807435, 0.08045745162631264, 0.22853808940101647, 0.09554409945792958, 0.0287422881326242, 0.018486019736803607, 0.09695167191973457, 0.05942526298468289, 0.10483631393684999, 0.03577292503969404, 0.0728651606267262, 0.2118862624989835, 0.09174235299734133, 0.05168260300938092, 0.09000353055502973, 0.14141553679677388, 0.1651443387575348, 0.13003009108860142, 0.19963297956787485, 0.04054482143512551, 0.05772906186260515, 0.15076880229036715, 0.1863534867836334, 0.09911743480190995, 0, 0.05904940399652477, 0.2364133124636605, 0.15452237162804128, 0.1347632752938961, 0.08474872267258467, 0.1655227642180511, 0.28345728517409907, 0.07146167779805959, 0.14993374386491085, 0.09626979415022127, 0.20715338950321355, 0.1059464883698715, 0.09935260707875428, 0.09503564053341874, 0.08902320576523443, 0.09142202639537518, 0.0962718478650872, 0.08506686788602587, 0.09120922844120859, 0.0750207388940872, 0.08749950285504123, 0.08180500461303865, 0.09092058427021338, 0.09505464494836853, 0.05542533829510851, 0.06638910908883405, 0.09986718393235443, 0.042908563239891874, 0.10851475023953308, 0.05894215540692894, 0.14993374386491085, 0.10231342090743367, 0.08204369018863979, 0.08682047660715482, 0.05222994039275985, 0.016240106692908783, 0.028594536012828815, 0.024921162386182073, 0.08910834204023975, 0.115476646652061, 0.11989566094507867, 0.0286873069065376, 0.16892501759583997, 0.04089184142142007, 0.10814912887195, 0.28099772927573224, 0.18106573957891367, 0.07066565697484653, 0.11537320487913208, 0.06827417900017545, 0.11438553634366079, 0.08536021335664397, 0.11688532908360867, 0.050453824818109706, 0.19564247150805275, 0.04027230130500737, 0.03740911286628398, 0.15798038735394915, 0.11056860351315274, 0.13087670807840926, 0.021371262445267616, 0.0920852407030495, 0.13812890674359357, 0.20928844818109266, 0.08764117648764382, 0.1593400734375517, 0.11485584607042156, 0.12026880480743159, 0.049432234177060747, 0.02118872623967398, 0.10840603883984555, 0.22473904702945288, 0.07642144884393919, 0.15865708758251143, 0.12586237014862378, 0.1978251083715622, 0.10809465059366878, 0.033672852651997424, 0.08058819276318063, 0.0664828973640171, 0.09694669125132938, 0.10157009905710761, 0.08136379577188521, 0.08596491993239687, 0.24257310908642918, 0.06729791999674707, 0.09519670931551699, 0.1338532391107374, 0.09788659292350219, 0.06763016952649711, 0.09694669125132938, 0.13569776163658867, 0.1382446905381891, 0.13087670807840926, 0.1338532391107374, 0.22902023933113635, 0.08857621854583986, 0.14696131196675172, 0.14179060581612193, 0.19393091899056672, 0.04685732895918658, 0.09013518033748062, 0.042863234758892636, 0.11913742171473929, 0.07543200250808003, 0.2212654827129682, 0.08297005368870106, 0.09845118520563673, 0.05358557370083516, 0.13596563207165424, 0.08402809667946036, 0.10636096384932975, 0.07644900481015776, 0.03456238279787681, 0.05965362075927777, 0.05727644791596483, 0.05719959368141224, 0.06344091479174035, 0.05719959368141224, 0.051555582129707574, 0.06564207083070576, 0.08391997132376522, 0.02689626252626526, 0.025902791875905044, 0.06564207083070576, 0.05931766576126906, 0.08391997132376522, 0.053597187576210424, 0.020240471145265747, 0.01958584183379184, 0.10950930523426462, 0.05569387779411568, 0.1641234518563801, 0.12354916922540214, 0.14748415976134177, 0.13276143787133263, 0.06733609173415707, 0.06587517355008518, 0.09957921465477199, 0.14076211253338194, 0.14207754012477006, 0.12891148893825088, 0.12088573304520592, 0.08201195051557086, 0.07558582423525681, 0.1243594817137352, 0.05376756975446413, 0.08835433266547, 0.014346958196436676, 0.009161287794584283, 0.11274891626245505, 0.05923879047930545, 0.049210167775284884, 0.06050346560939017, 0.087051092988398, 0.12681233177025045, 0.1796266536827545, 0.051572431811854655, 0.12110852562897352, 0, 0, 0, 13431725187092979e-24, 0.34952964305795026, 833000234328132e-23, 5268356063861754e-24, 11780402288468106e-24, 3725290298461914e-24, 833000234328132e-23, 1666000468656264e-23, 21073424255447017e-24, 0, 0, 22351741790771484e-24, 0.21961441180925867, 0, 0, 247107803102985e-22, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.22527234771130542, 0, 0, 0, 0.1673626627375308, 0, 0, 0, 0, 0, 0, 0, 0.23124489811411048, 0, 7450580596923828e-24, 0, 0, 0, 12904784139758924e-24, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.5, 2356080457693621e-23, 0, 37990655851310376e-24, 0.4089540489390379, 29802322387695312e-24, 3332000937312528e-23, 21073424255447017e-24, 3161013638317052e-23, 5053229617420784e-23, 21073424255447017e-24, 3332000937312528e-23, 0, 0, 0, 0.197046711333257, 0.2077647856174129, 0.19009438875606113, 0.4089540489390379, 0.4089540489390379, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.1672743952120127, 0, 0, 0, 21073424255447017e-24, 0, 29802322387695312e-24, 10536712127723509e-24, 0, 0, 25809568279517847e-24, 0, 0, 3650024149988857e-23, 3650024149988857e-23, 0.059034557363619226, 14901161193847656e-24, 51619136559035694e-24, 10536712127723509e-24, 0, 0, 21073424255447017e-24, 0.12991382944535154, 0.16958271200584835, 0.19215546908806122, 0.2829559351195764, 0.24089737743568548, 0.2026391707528617, 0.2713110300767939, 0.3029164189337865, 0.26774926979260905, 0.3220995150829252, 0.26884208297071854, 0.27453583650157587, 0.311562141160932, 0.2660100791905566, 0.27838578765133437, 0.26782513819305065, 0.27430235764517025, 0.08616581164582038, 0.11418059085182966, 0.08713568123188314, 0.139214522859141, 0.08271393398331131, 0.326085950365401, 0.08337864988818998, 0.02757859889946507, 0.008033716616753292, 0.04307188591929581, 0.032606589364114674, 0.2711735623054311, 0.2824547220393142, 0.29904727639381035, 0.21299963583829176, 0.2683619643578072, 0.16079592274854562, 0.27994321159196855, 0.27681070431583693, 0.003056626349700188, 0.15469165066489257, 0.02643741289189736, 0.1354839749525985, 0.02643741289189736, 0.1505422897082402, 0.15273183869791157, 0.04176714386008091, 0.1386340184636664, 0.04954012155655913, 0.13889645442123671, 0.19643869669756955, 0.04631012843251052, 0.21443790999964168, 0.0953532683113753, 0.143206793860508, 0.05088526196289854, 0.16541689320420258, 0.1832612635365202, 0.23290027030719573, 0.06669425758745637, 0.18123109559113953, 0.2076172173429425, 0.14749061601168628, 0.06860660866692403, 0.275096877601363, 0.11584894028475161, 0.13075137000942302, 0.12948576833287856, 0.05669022187057741, 0.02291142853644802, 0.16606570290645992, 0.08370788407044895, 0.2012074934559463, 0.08409276555650416, 0.07599376001915105, 0.24230897363691925, 0.052764978958472424, 0.055731943919793685, 0.09419601710669313, 0.17074276052693946, 0.02068621541383887, 0.2053193089649957, 0.07385204548964822, 0.03822775480491551, 0.03842045227780854, 0.026165850632869248, 0.054173768705504624, 0.3220995150829252, 0.3220995150829252, 0.17304485049038684, 0.14499345334839517, 0.16626814537679815, 0.1576448735175062, 0.14875036290492544, 0.11114131116147687, 0.11084741587059191, 0.030495344061413143, 0.13475079630886577, 0.05801662935391615, 0.0746124663206578, 0.061998545486961244, 0.07877416871851466, 0.11861465666527266, 0.10679553517410079, 0.16753632812639782, 0.08113821787757289, 0.029488081074092586, 0.07667999850430628, 0.06359025277831709, 0.026309963629814526, 0.016776802361917025, 0.07485941655910226, 0.39592846108782515, 0.2703137130082468, 0.1142633309684745, 0.17128870424257295, 0.11402093975936527, 0.20107314594243397, 0.12836555285441215, 0.049141878514824135, 0.12382312041620253, 0.10094648280964681, 0.3220995150829252, 0.3220995150829252, 0.3220995150829252, 0.23541710873637078, 0.10849763312619819, 0.06096812507608841, 0.051109044539822505, 0.08338985665092383, 0.0776292569645245, 0.07128044212184258, 0.1153324943991888, 0.049428424223611454, 3725290298461914e-24, 0.029050092906332262, 0.09834640420546449, 0.15999040853172514, 0.03971986759385734, 0.20958576954202326, 0.008681307876430497, 0.032898030119562584, 0.24730277093650485, 0.012599416595904472, 0.08672557789700962, 0.10269674581328442, 0.061541594902137675, 0.022135608743724222, 0.04088206915113777, 0.2175057923500142, 0.12317549153255337, 0.09693010697690725, 0.0452489015978724, 0.013301268999841099, 0.11829743180545889, 0.05797458694989876, 0.06472018288790217, 0.1576631591445011, 0.02689539312460948, 0.16133463136572052, 0.002412636777406135, 0.04396622243393361, 0.009652199225076265, 0.05210980358203297, 0.023392326473882043, 0.17219966537678802, 0.056756764710006354, 0.047168916380199905, 0.1198540306960522, 0.061762213214435605, 0.16025795869835852, 0.004690399885283217, 0.004690399885283217, 0.045754794249427036, 0.22484508276046172, 0.22797406553787808, 0.16776499984757148, 0.0011765746445529714, 0.03568204759335855, 0.12006633537203287, 0.06010365110506111, 0.0786866719175993, 0.02752285479973677, 0.13177715164623918, 0.08686830544075279, 0.1612890905931667, 0.05661919919126089, 0.08751576709055206, 0.07160763284237494, 0.045900486229921794, 0.0925279798127925, 0.040367550893131016, 0.04009711328949729, 0.08540531044467069, 0.059877935126273756, 0.1059938048376028, 0.07508342940973337, 0.05150541475782384, 0.06463403586471712, 0.09611846706944305, 0.2258934343412817, 0.165514617009697, 0.12272164145803229, 0.24522300144004133, 0.19560921706449694, 0.09529879359621783, 0.1274888387471529, 0.2113461389776425, 0.20260065546067857, 0.07324462920348464, 0.13968608350284695, 0.09016963644011798, 0.1980807967816357, 0.14680654863348205, 0.013371833752825215, 0.013371833752825215, 0.07675904250921271, 0.12299236655414517, 0.10964994408532633, 0.0789836341717042, 0.12540945790646124, 0.05401658810751669, 0.11331509786506985, 0.11420680666740556, 0.12412977175589916, 0.09828754557840942, 0.10877318615774434, 0.07362286093190723, 0.07096123044000106, 0.10983974166459301, 0.09552705423407573, 0.19083139169805713, 0.10632458069592278, 0.2215567207120581, 0.22667318106639747, 0.11318307944637049, 0.1379901748140059, 0.15349254938578413, 0.06761821368861531, 0.1310010124809519, 0.20759091578431005, 0.0771379925136715, 0.0720683733842951, 0.11277801833821746, 0.16805608426040877, 0.17540334470483399, 0.22450338163938466, 0.11671616950929022, 0.07781422237672733, 0.15332401746837543, 0.10066268811079977, 0.08371746753855017, 0.13143775571912053, 0.06851893901434397, 0.07673094387982922, 0.07411437359667877, 0.05682557189107195, 0.09052783280495384, 0.07898379564577603, 0.10534266966968524, 0.09999391503166716, 0.10945749542406909, 0.08252241210326657, 0.06164797116562504, 0.10535027066708338, 0.08502176542764728, 0.08060674252751021, 0.05968838683978552, 0.05263226911109623, 0.10788715193703739, 0.082479677723108, 0.12124945978907146, 0.07523811765481107, 0.13066767543524271, 0.08181112143346982, 0.11948070909225673, 0.060911387955145314, 0.1250715461345057, 0.04845833223993246, 0.09531299482336635, 0.0773689083554623, 0.11415573231008298, 0.11353381019197771, 0.07964290179332727, 0.1574862613309354, 0.12741006389641815, 0.1029174067306709, 0.10529299785145568, 0.1602237579717331, 0.0572060863779688, 0.08259225625029373, 0.09058442754975878, 0.10821943102514982, 0.07374317454434703, 0.14122479559034637, 0.11386525105775412, 0.06065767950092847, 0.12145147547057046, 0.07068796231760606, 0.07732617024526091, 0.04642470659398553, 0.04640849345487426, 0.08072803359873726, 0.0740593834594926, 0.09162896165629039, 0.10527768730487343, 0.07104467783070903, 0.07160387139150372, 0.09599310639676618, 0.08200623428633393, 0.07394648810179077, 0.10049936872001845, 0.09857604415079803, 0.08548285208200679, 0.03502361263496084, 0.10717213964016377, 0.07971149058911975, 0.13825900831783838, 0.07942464955712786, 0.09321528931656434, 0.06961571926811813, 0.09318192107909146, 0.10915592194119901, 0.09249181639524505, 0.10720626678730154, 0.01523742559019496, 0.055077865854802004, 0.06282636512141772, 0.09158073685701601, 0.07852563847562571, 0.08258528729449015, 0.128943992077922, 0.055073555013515345, 0.052116492699756746, 0.18343537726830308, 0.062034569030497075, 0.10262247503370568, 0.10863352493621105, 0.040807300122176475, 0.07109743264934165, 0.05343778016717272, 0.021492437305297117, 0.03888405884630708, 0.17315408379800806, 0.151601423799404, 0.1162692766312659, 0.08029839772500481, 0.10460960648858411, 0.07253294187304547, 0.04067050589922123, 0.08008065836381581, 0.13222097841051056, 0.09017509778388759, 0.07937766194874235, 0.15925359387155477, 0.08249219947589875, 0.1085452258271268, 0.13321572617752042, 0.051163297675607324, 0.09866579063857814, 0.01614474772378437, 0.04107930119988568, 0.019801366792054628, 0.0617238965417489, 0.07559172327972723, 0.1125839941373015, 0.07685294154069926, 0.1386418459712629, 0.03501605741684438, 0.05628652560648498, 0.03398408777553529, 0.048424938153879916, 0.044469823330508085, 0.08752150263554948, 0.0899342995083273, 0.04469754054652976, 0.18326473690331274, 0.17591314494508573, 0.17430297241102205, 0.17730605574523176, 0.17336865830292253, 0.17520773302044199, 0.17627920461890106, 0.16669341086686998, 0.16982715953278663, 0.16289341449216765, 0.17303142897447035, 0.17450173203741223, 0.08499490011499233, 0.08958586480518262, 0.0774170393999289, 0.16724846604551757, 0.1632016710815988, 0.10190746392805827, 0.09586767445268106, 0.07262637542429645, 0.10805470276469178, 0.04905677101078843, 0.09271648023426936, 0.05174064684398182, 0.0744577025994705, 0.14869214125993152, 0.14996106648332935, 0.19660008217717762, 0.199822299201963, 0.13014182117428338, 0.07814480968695077, 0.0612596063756023, 0.08933633067580604, 0.07469595977756274, 0.0837705227392378, 0.15814973529427043, 0.173780595191099, 0.11368784993770664, 0.09441490882152916, 0.040773333002327404, 0.06438655831947572, 0.1091520209017083, 0.050627272391192135, 0.0845905064759727, 0.06844717333891034, 0.08591243989564637, 0.1315806910402646, 0.051116054616777866, 0.163237554096151, 0.12869029241189245, 0.10119188184881772, 0.09668817897464313, 0.10284147682196187, 0.03644306682613979, 0.036203456272010257, 0.03978524633634116, 0.11038689905207662, 0.09258516190762696, 0.08421332948300786, 0.09176814013097272, 0.04330810105136155, 0.16891093978104255, 0.0956525848287028, 0.0617728342898753, 0.08784206450296238, 0.046845072291713724, 0.07174092751326541, 0.11751065869125986, 0.16228406348504032, 0.13883335171669783, 0.16046944551453302, 0.12994446863886203, 0.2191050869073664, 0.16643686617811473, 0.18583478162781356, 0.0527057218520438, 0.08777134575455267, 0.02520249576854926, 0.028352017424285877, 0.035744959713760176, 0.04123238688613928, 0.016197581181029392, 0.01830731179473622, 0.028658433750752114, 0.031857018171228824, 0.022161637659245587, 0.024769180471459845, 0.036657945241358056, 0.04156177570103535, 0.01390615079564637, 0.015815694835902838, 0.12114637339998488, 0.10654195581881452, 0.10954336551372974, 0.16632260963107476, 0.17631617251560852, 0.13610210198214856, 0.14012963684009808, 0.0887991749255162, 0.09313530316862775, 0.14405338935144782, 0.10495546497818933, 0.14749018147844994, 0.1130654191205496, 0.11816674131622022, 0.1814977750818666, 0.06832587452318038, 0.023109604257808464, 0.11217928265876935, 0.08264040919215893, 0.09289491009734642, 0.03330850410422473, 0.14307974960458458, 0.10910338462408715, 0.05068870041216047, 0.09162928630160225, 0.09409143083842827, 0.10046592597061277, 0.08116156648573486, 0.08909189704650182, 0.09611661124151505, 0.08271854519771442, 0.08348852365170968, 0.0868721559312209, 0.10595503236388737, 0.11980107261048557, 0.0811058833128768, 0.09483571585154504, 0.11209131493835553, 0.08212621631510719, 0.08319782577468157, 0.09358401806627584, 0.03174498172430132, 0.04893984897788529, 0.08620366757097643, 0.07205439347427504, 0.1061500178668371, 0.12238675350193169, 0.08013156809459315, 0.09486207280166967, 0.11599024231844697, 0.08246563244943977, 0.08403358583665342, 0.0940087596004382, 0.05840349259570249, 0.05263712069323749, 0.04169121857415615, 0.07574324155353501, 0.045720477415876336, 0.026641421538788502, 0.13057601160135407, 0.03040905556215558, 0.09736504511729621, 0.04581528868353028, 0.14591774746423586, 0.10396530724645087, 0.1839407420435757, 0.22204254070197632, 0.15588022756853284, 0.17169276661751606, 0.1709914367071033, 0.04608691231746172, 0.07399880559781676, 0.07372260643170242, 0.12356978743436098, 0.1966588846354579, 0.10546285577335208, 0.10298806822915531, 0.08846955468336282, 0.07144949643903288, 0.053239143932044555, 0.03778225848311897, 0.02194327880329487, 0.09053007648085197, 0.08618574264372757, 0.087868437317817, 0.07536448441475851, 0.09395055155143325, 0.09245844413767433, 0.11928133307063912, 0.12364619378836658, 0.16132336149696996, 0.0775234323957907, 0.2076542685855549, 0.060319629849788864, 0.2248191133446671, 0.29093812962991944, 0.2834141350690505, 0.3671577923015678, 0.16040311957037412, 0.16913003226222534, 0.22428444085925542, 0.20340699413286575, 0.16844477096105656, 0.13556099339978234, 0.14046871785693768, 0.15845074877062562, 0.14526230954597463, 0.3007165397945321, 0.13582675566399147, 0.25755191423689944, 0.15049804165853753, 0.17655751698691718, 0.16946255256487025, 0.22634609528727415, 0.0878477743048232, 0.10770259679310472, 0.12570311209092552, 0.16622392605808786, 0.3380643535995597, 0.0924405300652898, 0.25106852404914476, 0.16049340845487334, 0.174568798088063, 0.1880311065727807, 0.3043914712794966, 0.031230654602098954, 0.06353822988126295, 0.10611288761554288, 0.1461789590952428, 0.29439353819552516, 0.04484022098782775, 0.23954826602419171, 0.13741500870804513, 0.14350963127156008, 0.17558916204347005, 0.2948209634756088, 0.19532576217291725, 0.018818296871816246, 0.01938237665768337, 0.03682464054016459, 0.10396985037310039, 0.1351771585451551, 0.13146017442141553, 0.12890400958699721, 0.12248134553362224, 0.1512382889739286, 0.1492959668045962, 0.30278149663795384, 0.1283073173502511, 0.18116579546748662, 0.0933610806014635, 0.0817117807324679, 0.09030938314491689, 0.0541559021297962, 0.026179559893387595, 0.07542773185795801, 0.31130176346566696, 0.09847305004031223, 0.07542773185795801, 0.07733546785049501, 0.10856970724613914, 0.026179559893387595, 0.07733546785049501, 0.08317769216154103, 0.31130176346566696, 0.08317769216154103, 0.28988117172665423, 0.07089366029856126, 0.22362570996754683, 0.1600888597823951, 0.06923915843547802, 0.1629408175717779, 0.06271586356361991, 0.12603685646847182, 0.023833758653972182, 0.01973522991617916, 0.05778447178114863, 0.03066110408099324, 0.094600345370216, 0.06354702824261331, 0.12577081264243345, 0.10098431415752863, 0.014676267677819179, 0.0518059562625787, 0.05457013958607222, 0.13595775573750363, 0.07635120777405986, 0.09330225067695087, 0.09508230522984855, 0.06253613861166618, 0.06273149570639654, 0.11266744413086167, 0.11436248179870351, 0.11362982623296972, 0.17293429048509518, 0.15611644699289143, 0.10173043483885358, 0.03128426916706862, 0.24735676419873037, 0.2613858281154351, 0.22125035086249376, 0.23781243234570537, 0.23483133374683315, 0.23983055278559934, 0.06311967784330172, 0.11118543217596945, 0.16685115490931798, 0.04023791870806192, 0.09947740356853904, 0.08233158986689176, 0.1130157099864712, 0.08647768178695872, 0.06277871483085416, 0.06702992463737797, 0.019466598439791108, 0.0378845174513269, 0.11645265856902556, 0.12323623538051985, 0.10980770903968946, 0.01779790867613547, 0.018521252504269274, 0.0910225500848341, 0.013060633576668647, 0.020489573717299373, 0.1780315261895958, 0.016641251580665376, 0.13372085220163263, 0.21709204133455975, 0.0485970140237694, 0.16565950849799757, 0.007194260151448211, 0.007590543486591771, 0.05131594711355978, 0.030199863586879344, 0.09594026453964559, 0.03156471225390707, 0.028845889651928674, 0.10696278969047673, 0.022281033539440335, 0.10895594070288638, 0.04873903258869968, 0.04737469744321774, 0.042005145242798074, 0.02559925454080879, 0.03185929713219497, 0.05893855339455267, 0.05991665507831474, 0.11868973030424125, 0.020913346458097934, 8296615425989064e-23, 0.05547832144135865, 0.08017376886540206, 0.09530245165870434, 0.008236626478113683, 0.034121816386905666, 0.21697810542391296, 0.06225177388409503, 0.04737508296275111, 0.049120854459226065, 0.0412968489788195, 0.03459678081825859, 0.006647012024908528, 0.038224649978688956, 0.03086088412267935, 0.08978958642053331, 0.10110011974027505, 0.1155352634673633, 0.00643854626095591, 0.0052416371190005945, 0.1659974591774585, 0.006720604547395735, 0.006903267154441522, 0.12292841310424336, 0.012668235071445157, 0.010167454444136925, 0.022696770320798414, 0.14522637091291443, 0.012999201399089428, 0.04036113797859223, 0.037141732560323555, 0.00549560579103787, 0.004649074456075485, 0.17674613035564563, 0.009400524192488222, 0.014798029646447932, 0.07013749401542481, 0.13360589462298889, 0.1353188863315617, 0.02623696339255257, 0.024227452029801262, 0.05258712069813269, 0.06890309286218087, 0.008253278055819926, 0.00745422491365661, 0.06088163254672715, 0.2348902787476114, 0.23335019743144023, 0.07954636731237917, 0.06121157288737444, 0.03994018612140821, 0.03273549965916387, 0.19778393698654842, 0.196318643449646, 0.1975136519322896, 0.19474438922081383, 0.19633975675284424, 0.195396914970738, 0.1955271986609587, 0.196249546679768, 0.19960668766464007, 0.19882145334128656, 0.19860139810828198, 0.19647576640536893, 0.19608053665297226, 0.176431614744436, 0.1722827563997106, 0.1707627129291018, 0.16241048746839679, 0.16535151528795955, 0.160978188468669, 0.0560629561319319, 0.05510381223015072, 0.05992256926406851, 0.06108203128495137, 0.07554156549472192, 0.0528779412841352, 0.25628906914046645, 0.10202117461613226, 0.08767877602210972, 0.04564833432615047, 0.03830741712790309, 0.017542380761494742, 0.06996655359586687, 0.025908437948767123, 0.03686692968228712, 0.048681784178208176, 0.054206880078033405, 0.05802278308140012, 0.0660466375257875, 0.051899887705733616, 0.050595920305998104, 0.052646682002563255, 0.07902734987243897, 0.09658730272716387, 0.10026535967074991, 0.1581680137197718, 0.15586530322418654, 0.03648329065187253, 0.065010430624139, 0.05352984158513048, 0.08413544622948166, 0.06481034781215067, 0.09007462839099117, 0.06798236850895328, 0.017753675587986184, 0.06008772519845458, 0.0718969646317814, 0.12676784741391398, 0.21103688275247723, 0.13198780502770546, 0.15405891115851114, 0.09268362182798483, 0.0399676692633205, 0.045207868442718964, 0.05515701370553134, 0.05280034027281699, 0.05407379425187166, 0.054904486816381624, 0.05419605711992342, 0.05366511575406875, 0.05421974224931908, 0.053463048423103586, 0.05452367072248086, 0.053771141277103106, 0.050904354496072286, 0.05255718781709565, 0.051856424670857056, 0.05287015638273304, 0.04937343010353011, 0.0830542883132816, 0.07789295832088353, 0.07985074621638524, 0.0763739565112353, 0.07675572197870008, 0.11789965978569965, 0.06587422885109018, 0.06074060994720281, 0.17401869813655374, 0.06074060994720281, 0.17401869813655374, 0.09564397137242701, 0.08580357649733866, 0.18035805021237392, 0.10955917106417888, 0.06587422885109018, 0.06924975745968509, 0.18926384740218474, 0.06821006890570909, 0.22971143674128874, 0.17894667211144644, 0.2705251773903377, 0.06924975745968509, 0.16619164761589245, 0.2611107585026338, 0.1724801926665917, 0.21626099600900237, 0.11349766291480592, 0.22971143674128827, 0.22971143674128827, 0.13013616676067494, 0.2230568783554292, 0.1816784899762458, 0.05719959368141224, 0.06924975745968509, 0.06924975745968509, 0.06924975745968509, 0.06924975745968509, 0.06924975745968509, 0.06821006890570909, 0.06924975745968509, 0.04215171093532929, 0.10251612535251912, 0.06924975745968509, 0.03635007813440023, 0.046955222269703466, 0.04054760722965163, 0.2748939815570271, 0.09269595573665836, 0.11278203347799477, 0.046955222269703466, 0.06924975745968509, 0.06924975745968509, 0.06285339499921344, 0.05666441050095876, 0.06728997062781357, 0.06924975745968509, 0.06924975745968509, 0.06821006890570909, 0.06924975745968509, 0.19400975932962858, 0.04141410372263846, 0.22014418751962872, 0.046955222269703466, 0.0363424662819363, 0.281340790346919, 0.1639058857439165, 0.2741125866703138, 0.15606477507591182, 0.11232610939875672, 0.06924975745968509, 0.04205478843495016, 0.03940289383762838, 0.1279190639178235, 0.11694447523391516, 0.05930373851101664, 0.06924975745968509, 0.06924975745968509, 0.1243594817137352, 0.1085313306470115, 0.0806202560748663, 0.060848463013391384, 0.07347396518048342, 0.01624625725834006, 0.056804222135696344, 0.053675198532981055, 0.08934959529005602, 0.0545236025965779, 0.054505212968291576, 0.056804222135696344, 0.01487109062235256, 0.014246368675877374, 0.08642953051828724, 0.07284320608528531, 0.042258720934756785, 0.051210512200660675, 0.011070330856238271, 0.09941088672574938, 0.10802402634750134, 0.12327248177325671, 0.11186700438873341, 0.06645126448785053, 0.12187186670603059, 0.2664573115708543, 0.22455193394014186, 0.03054956218068209, 0.03997732177754778, 0.04279613392305959, 0.020457530361956862, 0.02784997008147741, 0.0118785110503377, 0.11586018108797204, 0.2346959438616621, 0.2877035703631455, 0.09714763002036601, 0.09687419368490843, 0.10562327823930448, 0.1056275164116347, 0.16638311901805694, 0.1963039310858806, 0.14614029394182204, 0.12195080724311776, 0.1557445664943438, 0.1566955716900809, 0.15994485667732086, 0.11187729123946424, 0.18525538730798558, 0.13363048724388063, 0.13173595604344954, 0.14697912061734203, 0.2381853607319522, 0.25843932309381373, 0.20571872285511403, 0.11159407161557452, 0.22294688239375796, 0.20837023659140555, 0.17883879144173084, 0.2106560413570118, 0.3011808466417887, 0.19293286117406713, 0.12755038152787396, 0.21979630152653779, 0.04704689674423785, 0.14093218564275195, 0.05708527073276204, 0.053548997485138784, 0.09096185403698753, 0.1068123453118376, 0.10428639856748383, 0.1036946542895734, 0.05282209901308989, 0.08868483073147551, 0.061668212448386835, 0.16309882776885243, 0.0866050151556272, 0.11695948009878755, 0.1371689500967962, 0.07049748656907687, 0.14836529894199127, 0.13916326314880134, 0.08095502716286647, 0.024187157822314693, 0.08299997555922609, 0.11236512200239365, 0.19602018131331048, 0.18370383809215216, 0.2276964906131713, 0.12638001468507257, 0.06778852536898906, 0.12207498601112701, 0.20012082334021786, 0.06685426162635254, 0.055628609106771275, 0.07381450213393884, 0.1693070574541167, 0.0668093266823479, 0.07431500481271937, 0.11878156114953528, 0.17782250799475546, 0.15979430421993598, 0.19076270362489417, 0.1180653110819764, 0.16147604094310897, 0.1582244305816478, 0.1596123874588369, 0.12567911923393427, 0.11680660697051706, 0.14817812252710408, 0.18379800081614353, 0.11836448610391104, 0.0714418504278463, 0.050308527239571674, 0.12224680896101665, 0.09350788326861119, 0.08054978050129216, 0.10888121081804154, 0.05529835884174264, 0.021746382293529504, 0.05685355678944254, 0.05283166418434152, 0.03255102675110634, 0.06724329085966176, 0.03687980190982726, 0.020563741738115, 0.05596314243446464, 0.05822485763157412, 0.060287670298035806, 0.05302796358899492, 0.03591117957881814, 0.09417777309352819, 0.07682743783089228, 0.12871541244057447, 0.08862795548613409, 0.0433180717963918, 0.037770530581917386, 0.02502865953029684, 0.030060092695139522, 0.02913003592013316, 0.05940839053700127, 0.024226944919007048, 0.02400986489731637, 0.09907016717854637, 0.08600179097209894, 0.043928718082142285, 0.048804880191891976, 0.04966359660943711, 0.05645413304969507, 0.09402809579766183, 0.07678188825310571, 0.10988522527437777, 0.11394956008132849, 0.09650815083550673, 0.03787720559902453, 0.029991907595130877, 0.04533542357236479, 0.04465557185009932, 0.045428196999638105, 0.065817979879058, 0.05291877891389491, 0.08146140268355548, 0.08064448874786317, 0.09790747888316335, 0.03915056786794178, 0.031586763748983296, 0.044163158031414726, 0.05097764713325039, 0.053400197173359074, 0.028706862486321576, 0.023410033604248398, 0.03083475092186895, 0.03163361105050761, 0.03940304376261677, 0.09421755685671158, 0.0769294557867805, 0.11010633282224253, 0.1141816737978406, 0.0967244686209683, 0.06478409996757553, 0.05208532901924203, 0.08007094837480083, 0.07926442244135892, 0.089756469927349, 0.012142427062108822, 0.09359679903304702, 0.07287297167943431, 0.03554163748384484, 0.03702406844045941, 0.06082996872892757, 0.047926904796591376, 0.04081952502343907, 0.01947883056972694, 0.04494625187688693, 0.28857356157409897, 0.06987864691355127, 0.2646891340236774, 0.03568052953859106, 0.09847061121700362, 0.06894606996402956, 0.1302746950556306, 0.15865708758251143, 0.15865708758251143, 0.22962258187196702, 0.04697809483931803, 0.29689921439140277, 0.053548776896265284, 0.04630788104664929, 0.1409619861255838, 0.0300936792622572, 0.03166382073446517, 0.12734319277577705, 0.12749177709393514, 0.053939765038008236, 0.0425919159664816, 0.048110008627793896, 0.179023833572402, 0.04335219874828375, 0.08834868791780183, 0.05155597926774854, 0.09117898505840497, 0.1547752586275321, 0.2690940361825805, 0.15709419748195946, 0.20509466820072153, 0.1717324653033267, 0.04501813704588168, 0.24978321021508437, 0.10361271938878211, 0.17320153805711297, 0.11707537776388155, 0.0819506257713134, 0.05943293815052227, 0.2682939484483514, 0.1504070587563976, 0.16730550820613171, 0.1530280163246688, 0.17082125321191877, 0.17082125321191877, 0.22776242354873572, 0.25093640201548034, 0.17232053229977434, 0.16778472394977395, 0.09430318100533087, 0.0985423387522588, 0.07804118841223903, 0.197833437914636, 0.08147119133917656, 0.07989246574692846, 0.21933613082327516, 0.07919955150508678, 0.1263212458241186, 0.13001020710529973, 0.047614376018839756, 0.16740960104561897, 0.09411740502193157, 0.09322560081237584, 0.17195494539241624, 0.11175435739356503, 0.01522409792866703, 0.01767534414640734, 0.01049798041068291, 0.017035715240372055, 0.013841234298866741, 0.01187226457324418, 0.013543829544182252, 0.033864829375246264, 0.020109699238510255, 0.010196070940584423, 0.02470888134765838, 0.01959901936184122, 0.013042992286636645, 0.0128177720372213, 0.01690583742393162, 0.03181947926047354, 0.012586870346577603, 0.013615732675646506, 0.012586870346577603, 0.013615732675646506, 0.07843021183001175, 0.07393049452478562, 0.07746362221077883, 0.06675757794900643, 0.06634079453057502, 0.07391389901506067, 0.07762196301742882, 0.08749197321701202, 0.16471803592890683, 0.17681997111192074, 0.06794002378279672, 0.059869768968938676, 0.06762239488192813, 0.08151091929331349, 0.04460013926626881, 0.033631474815165784, 0.06520934167218852, 0.07435258275459035, 0.08889962334486941, 0.04891054587171956, 0.03679744061898826, 0.05145303563452741, 0.040226889777173945, 0.08074781116976093, 0.07693268775719835, 0.07091031218672893, 0.06874521500013572, 0.08321019570919642, 0.058109726900572777, 0.07899422849293766, 0.08078372151394334, 0.0795403643767278, 0.10512027822570852, 0.09496304890078051, 0.057182390432160876, 0.04394218594448913, 0.08949093485504513, 0.08492185055465316, 0.07571166702385834, 0.0774382061903025, 0.09153030630435537, 0.06461278508774132, 0.08677698852813476, 0.0895678239160328, 0.08759220552951616, 0.11564545419590162, 0.10350773605130441, 0.04748066499730435, 0.05629120132414846, 0.06591628483204698, 0.08986551266419594, 0.05339908500467985, 0.08504146089143748, 0.0610353176160913, 0.06851972383741269, 0.03588966632124205, 0.047194455391542205, 0.027246409085942735, 0.0913378573777479, 0.0536887184493774, 0.06841492982178235, 0.05119152239925613, 0.03926040307107261, 0.0512818131312516, 0.03931645708801854, 0.055089006013406216, 0.0490405185171123, 0.048653425362721374, 0.05687385485063026, 0.03059858903638468, 0.0322347177792687, 0.07591982578424758, 0.0504036913471457, 0.05098490141284983, 0.051954197405580646, 0.05957143897020671, 0.07205813252179039, 0.09899737841240656, 0.05838735046112012, 0.09218552230858122, 0.06721671449589313, 0.0744846460239595, 0.03925063530439974, 0.0516964281835051, 0.02942779207016338, 0.10054988923166312, 0.05885394045258639, 0.07457820512991746, 0.056076643401761085, 0.043528403059394136, 0.05669853702082711, 0.04370947333640424, 0.06116239115746037, 0.05364279696735843, 0.05329682809880283, 0.06285191454869903, 0.03333722895130321, 0.03461889236190664, 0.08266513643538266, 0.052025315796427246, 0.056658297627505856, 0.07163464109341998, 0.06417216840339354, 0.05487785362615296, 0.0417939855295037, 0.05232987358279395, 0.07080856448604657, 0.05495934022257228, 0.08999615669126541, 0.06536316284800822, 0.0630293843743993, 0.07465088240591788, 0.02353766802688745, 0.12032806596549689, 0.08309232852850384, 0.06850398276424062, 0.051651596038198716, 0.031791691000913516, 0.04260661637646562, 0.10569992261543214, 0.07831685986496213, 0.07041600776856374, 0.06145556124114314, 0.046740869521642074, 0.058794536960496746, 0.07497237776102995, 0.0613422542092731, 0.10014366777508933, 0.07262274451272513, 0.06880877926310987, 0.08181600729891725, 0.023531327695595988, 0.13227577022003076, 0.09139655530384005, 0.07474576715485537, 0.05646487321672423, 0.0337690235811358, 0.04559034945002698, 0.11618179614907485, 0.08366728710703744, 0.20385685219501873, 0.06693654429440389, 0.06350826457106201, 0.057339047140959255, 0.10813543190958182, 0.09467140971294356, 0.09523326817628884, 0.1565218310837499, 0.08338342470554606, 0.09626036098130107, 0.08969210226433573, 0.09167617366885872, 0.22524344129239868, 0.07188323437226467, 0.06812071310556116, 0.06287294258808375, 0.11913907950571728, 0.10552378402438044, 0.10297619191188696, 0.1621355200032823, 0.09118798288610516, 0.10363430250614226, 0.09861104721417001, 0.046131983307967694, 0.044781815003287095, 0.06963894117156307, 0.045327821658187696, 0.08491061912236031, 0.05747647598172393, 0.02738538431642763, 0.09832923724096185, 0.09832923724096185, 0.09832923724096185, 0.09674335167897352, 0.10863142046964994, 0.07162836400677755, 0.11964177711568524, 0.07949799183287062, 0.08164370705015907, 0.1236085971908937, 0.10070721604627962, 0.07468966818271654, 0.1257907329545925, 0.06488192482283524, 0.06806158653778446, 0.11168883382676463, 0.1362134064559503, 0.04273703509575641, 0.15040879764302986, 0.12878817014705124, 0.16695581598240847, 0.14091632796956838, 0.0825614821149419, 0.09975225512938127, 0.14520476268361823, 0.12935471386504718, 0.04666475062519344, 0.048343090431930184, 0.04213735188785886, 0.04213735188785886, 0.1265108224084795, 0.09271936432420068, 0.08354629128591134, 0.04415792073150817, 0.05567172742389342, 0.052452526818452735, 0.0732474859355732, 0.07624328768492213, 0.0969268075157936, 0.061787488198291024, 0.051735112004170754, 0.06422198441904342, 0.03751211053031623, 0.12519787894902765, 0.17261319753345936, 0.055763272483180346, 0.07918128769134293, 0.1299630113369958, 0.1282911712634901, 0.07478789591448869, 0.08561728858310343, 0.09997832898538855, 0.0992710841999593, 0.11318422317247463, 0.08272453606717359, 0.0872282248145906, 0.04796557174013446, 0.048354911844066706, 0.08588924390344299, 0.06422198441904342, 0.06347160390543163, 0.06403875835156092, 0.07117581752310148, 0.059906059862613374, 0.08034415142119201, 0.06870042097839706, 0.03997459034085616, 0.06191024708102736, 0.06684025055303307, 0.07730644874044565, 0.07709774672677476, 0.16394146538390847, 0.1459103483577736, 0.1362599760393887, 0.09441833701123398, 0.15299244771359707, 0.10380153123271878, 0.10805771439642466, 0.0735584807844706, 0.13297080474567202, 0.15403997843109724, 0.1505932398892205, 0.12443566140734785, 0.13081893465167496, 0.1090327577962, 0.1598240440871975, 0.22459208018448745, 0.10364976272488072, 0.08155795040525823, 0.06028842839715294, 0.09564381507998493, 0.0912180851121462, 0.12026848942529046, 0.09186998452458475, 0.040625524155917095, 0.09505777457477414, 0.06657450196764461, 0.05480208471207157, 0.07491255382075193, 0.05886242216629233, 0.07034617613868288, 0.06217706657853105, 0.059440708937606904, 0.059564332398677367, 0.07055237800709005, 0.09009645421822257, 0.09996338183631877, 0.05205847706529532, 0.1047220520469147, 0.07795320951862009, 0.06243908535864381, 0.0812334460439916, 0.0671646187650113, 0.07510314754117228, 0.05521842776686573, 0.06190706392284424, 0.05719128908397734, 0.06841683991876388, 0.10576575677184365, 0.0742111542731437, 0.07723955566278345, 0.06604343609269411, 0.11588287563207054, 0.11240224965700447, 0.11700571731827844, 0.13152241739195417, 0.12909612992382166, 0.11678453199020523, 0.11243111361316058, 0.25510110638717065, 0.19476997987927352, 0.1854818874527591, 0.16233106826942734, 0.13946586790391527, 0.022934133141434682, 0.18203188255586494, 0.16464115910797786, 0.1654101695997351, 0.22587610228377616, 0.03926142758288716, 0.10688714443639442, 0.06055474603809588, 0.0844756980863056, 0.07690940112167498, 0.06512225445854973, 0.07850874780322656, 0.11913079251903823, 0.23621344721990345, 0.24106201370081085, 0.20677421182446853, 0.13398498850955537, 0.10462807740204587, 0.03196377406180832, 0.03196377406180832, 0.1771314652614478, 0.07938816046047616, 0.08028343203427431, 0.05443279974804584, 0.05915955835683853, 0.06599016268272798, 0.11441861911799862, 0.2901514378423955, 0.2903615255478679, 0.18028975721957746, 0.154773934917703, 0.1547346755349774, 0.11875947003162524, 0.13440343463483498, 0.20556250104207496, 0.25872907015539387, 0.06478628080082698, 0.06408977527826389, 0.09706526455387642, 0.07931959217679667, 0.1834422184308406, 0.09007957053731076, 0.03712139158179864, 0.03734258000211214, 0.03264809405009625, 0.020538394096247106, 0.024044380296017766, 0.033157404972046355, 0.08336915971508703, 0.027686212916985243, 0.01154960314137328, 0.07036169010068262, 0.016278653554963846, 0.04040097902579555, 0.04499608874468543, 0.05076110086110712, 0.03231190397112212, 0.03348382360876577, 0.026747358687269424, 0.041771103080689154, 0.02843975473288796, 0.03244033039775661, 0.054409161986830316, 0.05864662574222115, 0.017814281628434164, 0.02246823174795913, 0.03915751290448087, 0.013122215769609319, 0.035744959713760176, 0.04123238688613928, 0.01215460896597504, 0.030081692290860614, 0, 0, 6537857940340133e-23, 5053229617420784e-23, 0, 0.0410336978207651, 0.05113055077736331, 0.21872624470085603, 0.21054986082322086, 0.13987277107132726, 0.1243594817137352, 0.14368168736109635, 0.06633811179396627, 0.0633156576751412, 0.2076489671096922, 0.10207125198397757, 0.06706610232795716, 0.07661336122407733, 0.09630976162490368, 0.14943361506945932, 0.13016578871230283, 0.2377973208309558, 0.044512787052503125, 0.035763425583823755, 0.051856698064600526, 0.04835665766664873, 0.05267069697766908, 0.03894473807492202, 0.0408769532525083, 0.09600637353550896, 0.17663065934829503, 0.05939514421930605, 0.16995552669004516, 0.1383842464378155, 0.19077320441690662, 0.08334877405627118, 0.08126667848991637, 0.07926148997645902, 0.17113603260243182, 0.17040578829460193, 0.0756438593918128, 0.09779772349570966, 0.08217890280020486, 0.1372053705099783, 0.15741432306321695, 0.15260440866447428, 0.15274095792923517, 0.12535742290006477, 0.17542432109873357, 0.1485856455196501, 0.19978505795898316, 0.19620278850733003, 0.11624504692806313, 0.06409593781253117, 0.05516973054939858, 0.08502668481889303, 0, 0.08699051493490417, 0.1371352368471171, 0.18976880340507302, 0.255271369694415, 0.06382200937342862, 0.06505411924062855, 0.08836928587355872, 0.3220995150829252, 0.3220995150829252, 0.3220995150829252, 0.3220995150829252, 0.3220995150829252, 0.3220995150829252, 0.3220995150829252, 0.3220995150829252, 0.3220995150829252, 0.3220995150829252, 0.3220995150829252, 0.3220995150829252, 0.16022270848546916, 0.19979483498178002, 0.1870121475308581, 0.23919127503459336, 0.2181627869462499, 0.21526426723845307, 0.213413401816036, 0.2720187022335798, 0.25451594467726796, 0.25966641671919183, 0.20460053385694624, 0.2104874991541835, 0.21725987710787623, 0.23726593984404962, 0.20446718211998308, 0.16418622333487404, 0.2082068185859318, 0.2406767831399144, 0.23870344124447487, 0.22502135603242218, 0.1566663488622816, 0.19216417924894216, 0.2031404245052616, 0.17482229196084298, 0.1672291333943293, 0.15846763678813125, 0.2011391613555873, 0.1659532866379419, 0.2771409027453644, 0.17679567031011922, 0.1665271407914665, 0.22585321077896114, 0.21179364578839238, 0.21708774382529056, 0.24585383520808862, 0.15818737190835916, 0.17401048017237644, 0.2149703580433408, 0.1821054625154447, 0.1576140694216501, 0.15506353427920666, 0.21025200473381878, 0.1704347238041258, 0.030095882100455513, 0.049048341717410265, 0.042395176068778274, 0.036167563979518424, 0.08853906886755598, 0.12063569944272541, 0.21403184671809386, 0.04827183322414474, 0.024208853197654402, 0.23676164790107954, 0.15100626344906, 0.025004373089319576, 0.19600228837489728, 0.00932687737513502, 0.022272421871307485, 0.2302554599252016, 0.015130704417742358, 0.12945993356371754, 0.22439531633202708, 0.06135651121874411, 0.14919999550689703, 0.28107277016214316, 0.11597876463541723, 0.05393863629440544, 0.05336601485119556, 0.05350318603786654, 0.05777330309242433, 0.059017982136279686, 0.05332501349732776, 0.05323860228232845, 0.05281006632310296, 0.0458591649138687, 0.056064279857656656, 0.05508766868768543, 0.0832206873525923, 0.04735089243950572, 0.05653379738000386, 0.05651320507914782, 0.005316016819551605, 0.004246018569645063, 0.2939438286262082, 0.13967938505201014, 0.023397405699525208, 0.12698250702049305, 0.10123470302821613, 0.23825364692573367, 0.05692818529666184, 0.04028771782171111, 0.051982476152394576, 0.02212106165399197, 0.23933344478122726, 0.002179591439079659, 0.038140891588289795, 0.11995400487907415, 0.21270783324695092, 0.1898475874768443, 0.1280056163310199, 0.016183747246995988, 0.10746136269948087, 0.21477346119489066, 0.1989070772130076, 0.06945343507549938, 0.16721155695277917, 0.06101010941487042, 0.1067690092091319, 0.05022906012480557, 0.12902775774607264, 0.13958049911525783, 0.2081360527987354, 0.12327994975018679, 0.13958049911525783, 0.14710672902900954, 0.2081360527987354, 0.08534573394866224, 0.12327994975018679, 0.16457258272204225, 0.23187473110021853, 0.1617042758533831, 0.13873227700895874, 0.15827443727301677, 0.2130370305108307, 0.2625085693170492, 0.1664712690512787, 0.23171738731087074, 0.2763522273537755, 0.3155814071809255, 0.2171481192921451, 0.19144422566246144, 0.23089486501748602, 0.3262361931345716, 0.06201174132095992, 0.06294082596529063, 0.06047063792243379, 0.05105678409523084, 0.07031878247936986, 0.06532961197110318, 0.06734619766055609, 0.02991653338862995, 0.03373180835521625, 0.05581844574656612, 0.05401994563183046, 0.09127336868280357, 0.04362922331971931, 0.06910660361955992, 0.07029741511798393, 0.09872036381748482, 0.12576184596541093, 0.14770369412137768, 0.16576296151164654, 0.07339938648740915, 0.10845892775156558, 0.12376870539671316, 0.21265084358806005, 0.16525135501515173, 0.09258266955691301, 0.20445294713134676, 0.10778241247648244, 0.12655859649483728, 0.137512272035522, 0.1498427444922017, 0.05756123952604385, 0.13760525547145538, 0.14330451559123064, 0.08263951850547968, 0.11340333965287872, 0.2013409468827873, 0.09423697809564052, 0.0966410668299055, 0.08400885215843751, 0.12149876704021527, 0.04781768783209317, 0.1157710937170307, 0.10971024427000768, 0.056309439573008865, 0.05718039518336548, 0.05721211935793251, 0.06147408682180161, 0.06258583818015889, 0.0564665272762821, 0.05710543991195211, 0.055418359805715654, 0.04882843235349511, 0.05986196111075973, 0.05794782102274732, 0.08843043092827986, 0.04999805198202444, 0.05973759403319046, 0.05963634864376587, 0.12977064713703884, 0.10960154934370532, 0.10497564085645589, 0.10619011214093234, 0.1257514452340518, 0.10275723471450005, 0.0786797119841109, 0.1017992832635802, 0.04931301426599589, 0.06318974055520879, 0.10670596717708862, 0.10997223970450001, 0.1394657736746397, 0.14008894148608914, 0.08238612095724207, 0.10559378689546634, 0.06442941460195344, 0.0711121778962252, 0.09412455804164517, 0.11284237377661832, 0.11123714460090812, 0.07739813587500594, 0.10977652164012898, 0.0793219185934937, 0.06472264347672972, 0.1114841010759562, 0.1318137664378497, 0.09714114530939638, 0.07810900124937034, 0.08337359464600363, 0.08084345620352067, 0.03474567253524228, 0.03379063511744913, 0.033736541090207336, 0.03707172522572183, 0.03807652934355748, 0.03397666904458449, 0.03369640505412846, 0.03365783512235227, 0.029924903251542474, 0.03570102811394766, 0.03378013032626368, 0.05401269169380745, 0.030849929479937532, 0.035846695408788674, 0.03620917426676695, 0.050917934425450784, 0.0509466456739719, 0.05097544683619165, 0.05476521723538258, 0.05577823236992147, 0.05108417698223067, 0.05078020078108308, 0.04912185642053114, 0.04291653649994163, 0.053056981050502924, 0.051235798610923075, 0.07782941138499384, 0.04466074984194577, 0.05315365228534331, 0.053668096964649595, 0.1583122191924746, 0.13847688535005673, 0.13340456129674708, 0.14408087360997118, 0.1809461156076636, 0.13094524907913546, 0.07440966998667664, 0.12277140320098372, 0.09634181704457263, 0.06688977767924713, 0.05478725200490356, 0.07188915320959753, 0.05823500196576219, 0.14318078847052582, 0.13290028676583615, 0.2193847065345598, 0.07239682120640928, 0.047689485034014725, 0.09364585030170422, 0.09335980663254916, 0.09336601900799943, 0.10074639008995487, 0.10256418413258847, 0.09291785450905521, 0.09263608472235814, 0.0918116639048193, 0.08052398327728814, 0.09695865519003208, 0.09551393082981731, 0.14485115734008006, 0.08183844494435316, 0.09851480618180052, 0.09874283949521383, 0.0819882152950087, 0.1986131802615209, 0.22661166229096155, 0.05386413947625901, 0.06738392339977373, 0.08223938872663177, 0.11409305371744193, 0.11409305371744193, 0.10069826940754395, 0.0900424049889817, 0.1313342724281518, 0.12973242608135, 0.12432914514088098, 0.11444733914995597, 0.10005885783856722, 0.08343011462316596, 0.0895825393053198, 0.08263463575868663, 0.10001132194181793, 0.10000230400552325, 0.10003502570528322, 0.10853886876054064, 0.10976768386524037, 0.09929849310439195, 0.09970864845703431, 0.0986329091509742, 0.08638031273623097, 0.10440679980097649, 0.10209985045377658, 0.1553119134706666, 0.08716686890324932, 0.10522803431023643, 0.10445081276115703, 0.06863224158981042, 0.20230379305481352, 0.1300604495832301, 0.15220333674489073, 0.08481835824103905, 0.10625131922718488, 0.023235721863138492, 0.02327669262438513, 0.023393949944771696, 0.02501125434790963, 0.024816705813414736, 0.02370870429478592, 0.023495261038439918, 0.022326111333085628, 0.02008741080320424, 0.024733091029063584, 0.024021214811242426, 0.03889941690797681, 0.02037171284950757, 0.02396123387556197, 0.02417712603284614, 0.03872212521258074, 0.05963312807583959, 0.048086843664774746, 0.05613954245152108, 0.03961745409072408, 0.05282796187504751, 0.06492758642165476, 0.05290118228854106, 0.05249160523921478, 0.07212068843294042, 0.0799242713744564, 0.08591145128597391, 0.06208691311111997, 0.06508657420347828, 0.07488681255053618, 0.0768721805004404, 0.09195473674293635, 0.08439166409108012, 0.07151019023333209, 0.06849292850358887, 0.07924828563418387, 0.07875000667013365, 0.08434079814752157, 0.08033565443970661, 0.05312056697648787, 0.08288636574665156, 0.06695109938031037, 0.07837655682949354, 0.05474228347240879, 0.07171581546795876, 0.08957813858621146, 0.0748521274252034, 0.07312581259569824, 0.05798844753895957, 0.06390590766699711, 0.06913579183070438, 0.05002362451563829, 0.05307258474634924, 0.059927270090426435, 0.061815717293657625, 0.07342893490301426, 0.06769477094947642, 0.056958468408105714, 0.05561552426550567, 0.06297551937766706, 0.06299177796394244, 0.06817209934054438, 0.06402310784888292, 0.04286086396714595, 0.06598493576485336, 0.053093904140122924, 0.06251542957418008, 0.04381466183946258, 0.05802195037376803, 0.07156764297465044, 0.05816991637581382, 0.05834291881383471, 0.05928965644142619, 0.06545489071258381, 0.07071500310098769, 0.051219060762836735, 0.05429064265915046, 0.061310146423008076, 0.06313237356751428, 0.07513920763710037, 0.06939240082733508, 0.05837513937429087, 0.056899704944065, 0.06459192069264026, 0.06453730044858073, 0.0697150644018118, 0.06563108439813249, 0.04362865479128421, 0.06753441881807312, 0.05443990372009971, 0.06410104409953275, 0.04486141872684159, 0.05929171791304128, 0.07318658462759435, 0.05971380684548586, 0.05970269043404357, 0.05566862350472981, 0.06100549814211626, 0.06610853503674674, 0.04811437100933424, 0.05100593565835935, 0.05722478670159611, 0.059268358931376136, 0.07016146305643532, 0.0646239299139119, 0.054595971634946984, 0.05331453534535458, 0.060176057056815085, 0.06029888621912721, 0.06514000400946098, 0.06117104768430326, 0.041177491136492134, 0.06304419994803286, 0.050756672786860656, 0.05989964963449645, 0.041819712735545835, 0.05555618889096189, 0.06841736045149782, 0.05554573916709077, 0.0559700387622416, 0.06207634124507107, 0.06853978952792462, 0.07394994127666801, 0.053504838629447556, 0.05663008192525701, 0.06409869665385824, 0.06622545020336934, 0.07879092906390862, 0.0725944998408111, 0.06102904925007701, 0.059395718565746616, 0.06755108065949253, 0.067468812777776, 0.07289761419484392, 0.0686229281308644, 0.04583559306265328, 0.0707457374988068, 0.05688876004748662, 0.0669545646820689, 0.04695874417823111, 0.06197705538284959, 0.07661878995464451, 0.0626467642547086, 0.062366570654524445, 0.056481747884782864, 0.06208598728864147, 0.06712604501313466, 0.04869960905821896, 0.05160414234955258, 0.05808023306582149, 0.05992287055438401, 0.07142815436297835, 0.06584236034460048, 0.05531281508453131, 0.053943237052456676, 0.061154477629426225, 0.06117490362106575, 0.06618204357747737, 0.06218629995431149, 0.04153509256235619, 0.06411381231774721, 0.05162671565092721, 0.060713611210477074, 0.04249772287888477, 0.056363456777929394, 0.06952107021227084, 0.05658251165269503, 0.056595056338318205, 0.05318602299070363, 0.058650228522824255, 0.0634708923984442, 0.04580799511848543, 0.04865739669556045, 0.05493000365714653, 0.05679977484645817, 0.0674785494241021, 0.062063271261759534, 0.052190657213995066, 0.051057684407610895, 0.05776140581962625, 0.0577779038721476, 0.06255522961585831, 0.05869823826537449, 0.03931515513454291, 0.06057968694150649, 0.04863134536065066, 0.05734882197250164, 0.04013419327087787, 0.053196786553593965, 0.06569895802786897, 0.05318832652800652, 0.053471805457928616, 0.053190224971067034, 0.0586941425596264, 0.06348337064899744, 0.045983898614401456, 0.04883652632608953, 0.05499781375334207, 0.05676205793076961, 0.06740947238813444, 0.062090969992076694, 0.052228179800611604, 0.051134286484895715, 0.05784860953791206, 0.057800863379868284, 0.06261803334733576, 0.058854002678279026, 0.03935034985004993, 0.06059836957402804, 0.048716216918008835, 0.057444464235166685, 0.04027295399250596, 0.05326702592228006, 0.06565935074853302, 0.05333979458633802, 0.053524874750082996, 0.05297869066750396, 0.0581175450472495, 0.06309515987578938, 0.04584806657800396, 0.04868280264679738, 0.05459018589662419, 0.05653576028574571, 0.06709659163183555, 0.06171023571662216, 0.0520762293042452, 0.05090211624329867, 0.05745589332037301, 0.057540621648774506, 0.062167403725421747, 0.05832113556623643, 0.039191123781772794, 0.0601100168112597, 0.04843040944741668, 0.05714681344506293, 0.03987092569747036, 0.0530805539472754, 0.06533139043111172, 0.052784720508110845, 0.05347809947973252, 0.05258568124587486, 0.057987161964785046, 0.06286236145546223, 0.045741898103007606, 0.048579004785814124, 0.0543617003558583, 0.05606206911865746, 0.06658330854052993, 0.0613810610742355, 0.05173841718754144, 0.05080212125588395, 0.0573332542955724, 0.05732427991528386, 0.06201708957371117, 0.05828069870157768, 0.03892227792868403, 0.05983648443469925, 0.04825388265649433, 0.05700101911549002, 0.039908829394098684, 0.0528394311253772, 0.06493016760723802, 0.05266148832827765, 0.05323269539480775, 0.05107322744934049, 0.05661466073309985, 0.06132303443592551, 0.04456073968102355, 0.047315360268405854, 0.05299947914146755, 0.05451396338331783, 0.06507075920138744, 0.05990130427512541, 0.05023135030913029, 0.049542220001323765, 0.05592394247482789, 0.0558634914104407, 0.06050784838217685, 0.05693512230376208, 0.037764408543982365, 0.05832666488710011, 0.04709905672434686, 0.055521180287331606, 0.03901759846134236, 0.05152685472611593, 0.06328006537929057, 0.05119080071917545, 0.05176129541223854, 0.05117762395854774, 0.056702898207678445, 0.06138627152050894, 0.044605129491121685, 0.047363217727104556, 0.0530018697021848, 0.05467589938426224, 0.06495697972886141, 0.05977868365974819, 0.05048036931971733, 0.0496121858511097, 0.05599898896271944, 0.055926945000998554, 0.06059132562817285, 0.05694196333746799, 0.037938709416780826, 0.0583908185336615, 0.046963319246281846, 0.055641191511228365, 0.03894682570813955, 0.05150887021010269, 0.06330365666485732, 0.05127061960900721, 0.05185256089573654, 0.05492944680721123, 0.06061476848623888, 0.06570426218668185, 0.04773515843554353, 0.050666770407712565, 0.056842267601165355, 0.05866086706986418, 0.06960192505853355, 0.06400626034092267, 0.05403920812006459, 0.05303448428645894, 0.05991726426202036, 0.059881177359796735, 0.06475233202963165, 0.06086953108844613, 0.04073771147588876, 0.06255619257159999, 0.05024811410168516, 0.05947187840820812, 0.04163593825508928, 0.055136866217970266, 0.06784722534119231, 0.055076782800792846, 0.055569193277264804, 0.051418424944875744, 0.05714168269088677, 0.06188116609650999, 0.04487231117289666, 0.04775484136854484, 0.0534976853303312, 0.054953597147800314, 0.06538707848317572, 0.06039926846209458, 0.050670843914221636, 0.050043605962621314, 0.0565144709619136, 0.05641608018265414, 0.06107751015524013, 0.0574718687895617, 0.037994400545610846, 0.05877030205001427, 0.047457699488651556, 0.05609549815139767, 0.039422176684206216, 0.05191251382767698, 0.06375022086613348, 0.05174242413698198, 0.052239260096895564, 0.04874603016795065, 0.05371303439297136, 0.05825908481664162, 0.042356701724509796, 0.04496649386437724, 0.050372186917817786, 0.052159590456402095, 0.061802160512192644, 0.056744049792524565, 0.04811335029142679, 0.0470147130320963, 0.05297833313888237, 0.053056315873649576, 0.057495496182825956, 0.053841443483287406, 0.03627375077403319, 0.055445868834867684, 0.04451939537372685, 0.0527035781275689, 0.036847939830202125, 0.049013828971243734, 0.06021553178950566, 0.0485990933143262, 0.04934770453099096, 0.0499268172469038, 0.05503219243995652, 0.0596677908487332, 0.043466869280244, 0.0461364837304191, 0.051599165640190514, 0.05319810328898581, 0.0632704051610951, 0.05829240780708065, 0.04908717571038574, 0.04822916937254714, 0.054389682776440094, 0.05438294221982917, 0.058859378418357214, 0.05532962879495369, 0.0369021126745775, 0.056788807081177776, 0.045832686181052705, 0.0540920627568991, 0.03789276903066791, 0.05017700603658388, 0.06163947072037911, 0.049920084248416076, 0.05050185513852812, 0.10071527807113854, 0.09928295197854113, 0.09917259162557801, 0.10730373798134284, 0.10872402262382844, 0.09880197881452679, 0.098481669564903, 0.09803237963823441, 0.08637260105201208, 0.1039446364353997, 0.10163851721801848, 0.15494721890009752, 0.08716921995790097, 0.10503423806510441, 0.10505898825866788, 0.004784086775288771, 0.0012202581099349389, 0.0016830641135033581, 0.0015262270341696446, 0.0018290377929874359, 0.0017424287529143804, 0.0022847750840295426, 0.002036809333185268, 0.001678660470221263, 0.0018163267802647739, 0.0018217707386231942, 0.001219961211159532, 0.0017419238345812726, 0.001028907328269734, 9507205865453076e-19, 0.009176807689016263, 0.009509100762367243, 0.015738259801973825, 0.007539691664052915, 0.012101332251960431, 0.010327814417293649, 0.00966954116652655, 0.019012340131123618, 0.01666167803409924, 0.010431030665724454, 0.008925938035472779, 0.011718531964393491, 0.013949780752950358, 0.010714189730147221, 0.004406237754736185, 0.1494688639669436, 0.12302118135871079, 0.11678773072424117, 0.12467330828288989, 0.13864477891585794, 0.11422024318207989, 0.14952457471254377, 0.18558292883841535, 0.1339099450488962, 0.20681358418461773, 0.08804443263239169, 0.2156243981733129, 0.15607252193247748, 0.12892030947621655, 0.21711114321586902, 0.1722065102059556, 0.10012765645768552, 0.1310841352628157, 0.12710716566135896, 0.126564482216997, 0.1266656089793414, 0.13665713247528047, 0.13922349442657142, 0.12547439997917634, 0.12497570679891777, 0.1241985691559401, 0.10874656932166676, 0.13225771643991488, 0.12944408677654076, 0.19643576244386785, 0.11047719651588855, 0.13357280577703487, 0.1335555153527406, 0.0798505019537494, 0.08987588115049848, 0.09320722840510587, 0.08769405984501051, 0.09643097974943562, 0.09507583832791469, 0.12133992190532968, 0.04567861598861908, 0.054204505808855066, 0.09025038597499886, 0.09166867697047695, 0.14825881459176493, 0.07189844068188739, 0.10197509048788311, 0.10371443497406811, 0.0925771164864347, 0.08143272684599312, 0.09234501064818093, 0.09687122258032033, 0.23597644003256377, 0.1056491082975734, 0.1956994170036322, 0.13232289522487922, 0.10605182224547972, 0.12112545972352229, 0.029403445294539327, 0.12774484120596588, 0.10293100092027974, 0.10711488546078762, 0.1315223574318316, 0.07920386024518888, 0.07884417827075256, 0.07887346128821092, 0.08530610835689004, 0.08644654567441495, 0.07865542525827801, 0.07818420198575066, 0.07807164259647588, 0.06888541502071498, 0.08276788889438236, 0.08162759745673606, 0.12428947104830232, 0.06866595385986766, 0.08287298045173419, 0.08298112433529559, 0.10044833240760516, 0.09949493473634242, 0.0993849246965264, 0.10779912373707654, 0.1088878842712371, 0.09863111023281293, 0.09862828061329099, 0.09794310860717623, 0.08646256802213506, 0.10375178893153986, 0.1019318328162167, 0.15470974617576763, 0.086516728453257, 0.10485499381077121, 0.10457840944822888, 0.12161739783999907, 0.12051323397260748, 0.12064099134091688, 0.13035842070778564, 0.1321957357842741, 0.11945233212607381, 0.11981753773405472, 0.11140891317643874, 0.09499966217541275, 0.12585178241461104, 0.12262951649904404, 0.18598043162020755, 0.1047941227956264, 0.12729449903759651, 0.12721398816146898, 0.06481826262461829, 0.037811098966532, 0.057420419948127036, 0.09845374725277446, 0.10155696041347043, 0.10155696041347043, 0.10155696041347043, 0.1060787717728886, 0.1060787717728886, 0.1060787717728886, 0.08823651333313054, 0.08823651333313054, 0.08823651333313054, 0.11932010566828936, 0.08755660968119229, 0.09482514444877645, 0.10152376465580151, 0.09482514444877645, 0.10703695524739266, 0.10804435694960536, 0.18191248486705414, 0.14467391199885218, 0.06836076365794853, 0.06836076365794853, 0.12443234303238986, 0.12839447951926233, 0.1305481224953578, 0.1230427047832808, 0.11668413438055499, 0.08708891349079051, 0.09482514444877645, 0.09482514444877645, 0.10804435694960536, 0.14467391199885218, 0.06836076365794853, 0.12839447951926233, 0.1230427047832808, 0.08708891349079051, 0.10533011828754067, 0.14876732536466175, 0.097636368556956, 0.1536044509237376, 0.14026837180987742, 0.1392096129561371, 0.15072756142270108, 0.2072257403499231, 0.1358918279168021, 0.08415030330174879, 0.09508998451696668, 0.09617875384199082, 0.09073426771197629, 0.09986348860811077, 0.09718384166955325, 0.12293152426338573, 0.04696397505004519, 0.05560655587563994, 0.09577837100252745, 0.09375049814920505, 0.15864521387183092, 0.09748716140797249, 0.10762790537454893, 0.10946074294189394, 0.05482288160822388, 0.16973936392701905, 0.2158228686479279, 0.16370770849947383, 0.17724416648045385, 0.1037385747558765, 0.20965188803630147, 0.17605265515664711, 0.10083695286879356, 0.10075686075641568, 0.1007907282958582, 0.10820689823989292, 0.10938370781803147, 0.09911348761860285, 0.09957950592402476, 0.09816861905807192, 0.08644277405876181, 0.10361969252457293, 0.10209778075880871, 0.15556487855559428, 0.08694924081925139, 0.10505422460864446, 0.10510958699342256, 0.10098577294179371, 0.10083080536079385, 0.10086060261596697, 0.1083056354315115, 0.10938849357596292, 0.09921570443562736, 0.09986604862459428, 0.09811812762894624, 0.08677020699903328, 0.10392242782189218, 0.10224656138824521, 0.15584786379808482, 0.08711181386559846, 0.1054131247974099, 0.10520687537945611, 0.16336835514500292, 0.14520569107927922, 0.1416003904793205, 0.15373657507456603, 0.19312818517164224, 0.13872550713904214, 0.10956195689068417, 0.1504943951366605, 0.10069512389689844, 0.0732709656155313, 0.07328245395703896, 0.07333230151841792, 0.07885601105117125, 0.07965643318444601, 0.07208928878688642, 0.07273300673547144, 0.07241415004341012, 0.06354699851862977, 0.07639479778305554, 0.07544307933329672, 0.1139794110457852, 0.06322699830745224, 0.07669560543090766, 0.07656798864262943, 0.26439735637359546, 0.2636135384225771, 0.2653420061370033, 0.23796557763839601, 0.2913413130885356, 0.2903252102546349, 0.3102164928786124, 0.006136982164501859, 0.005682487440369716, 0.14479810201299995, 0.294709718523193, 0.2937264262458999, 0.045882882815417504, 0.147994456596135, 0.0874871018545167, 0.13414602978096624, 0.18261922459516955, 0.12258136144058822, 0.16634798663985575, 0.07715297424257049, 0.19265640387853883, 0.11856859357081216, 0.09247760750751664, 0.0908257261784261, 0.09088388165307773, 0.09744743629282224, 0.0994975990608361, 0.09025502550266332, 0.09097696228489663, 0.09485516493855187, 0.08233611278183234, 0.09521664470698656, 0.09341951172471852, 0.13887797342544295, 0.08340976147945577, 0.09531569539947718, 0.09326915884050317, 0.06578541464878586, 0.06531860612279353, 0.07843020663602793, 0.039721749860582724, 0.0806594657412246, 0.08997926884193115, 0.10259955492706194, 0.09321536258369487, 0.09285219607725452, 0.08953071260344064, 0.09692496147314272, 0.09675031034955885, 0.0852943047166238, 0.09453893478551444, 0.08989969752815852, 0.08589377975247557, 0.10660956241646001, 0.10272020598153923, 0.1014366587895027, 0.09582958371173882, 0.08972581872193952, 0.0991731177442601, 0.13634861943110305, 0.17057098894838627, 0.2046372910762537, 0.07940165630733285, 0.1334691034320223, 0.12163866813050846, 0.12045676845584323, 0.12058732148939193, 0.1303314643105408, 0.1321465257470926, 0.11953560961291955, 0.11986546174971939, 0.11137427375027303, 0.09496682648093761, 0.125783409926959, 0.12252086226453898, 0.18622005032032496, 0.1047886090373565, 0.12728495133146595, 0.12722187870539944, 0.06689318513908506, 0.06644252099267257, 0.06645190312984257, 0.0719938039211708, 0.07310562130808922, 0.06599166548317488, 0.0660423838223535, 0.0656228689693062, 0.05769565274651251, 0.06954284479023114, 0.06814513219066227, 0.10364448445118188, 0.05808231842301169, 0.07021712232658064, 0.07008632907187788, 0.1083362130479742, 0.13872521068130944, 0.032173826696381816, 0.1207366944951278, 0.10439546372611623, 0.13418395605726222, 0.03424890387977793, 0.0912446515962101, 0.07839076412657969, 0.10057094829178784, 0.019442231540862855, 0.15312533786874308, 0.13339741947540673, 0.16653435169712064, 0.08703285188552738, 0.0327795260583439, 0.05458810879926171, 0.03988200546165517, 0.016912772067039002, 0.04893206964612387, 0.03574989023023261, 0.07755904274816192, 0.029531715811257537, 0.0882226866753452, 0.0821786905212542, 0.08889208439732597, 0.10192763697286569, 0.08319195680038234, 0.07193046055773125, 0.254040133726032, 0.10134369701661336, 0.12634758533085516, 0.027051731195839694, 0.09273332481800893, 0.08606382308303813, 0.10386888459076739, 0.03599201290896021, 0.09763541006300604, 0.0839309521074414, 0.10798003592514809, 0.022509109960317603, 0.11299285841991623, 0.09811040267251933, 0.12572980549273396, 0.02640734351204259, 0.1083362130479742, 0.13872521068130944, 0.032173826696381816, 0.14485309378021033, 0.17592997459941634, 0.1207366944951278, 0.10439546372611623, 0.13418395605726222, 0.03424890387977793, 0.13895828500920168, 0.16865623030260488, 0.10134369701661336, 0.12634758533085516, 0.027051731195839694, 0.1357350706832916, 0.16051714094297836, 0.09273332481800893, 0.08606382308303813, 0.10386888459076739, 0.03599201290896021, 0.11260929145174206, 0.12586807564174723, 0.07203975143589274, 0.09117463940206026, 0.017143556722410927, 0.09713929068244863, 0.11651984574784932, 0.10614811113387296, 0.09511496691147421, 0.12011935609235333, 0.022265611962876342, 0.1282332041109002, 0.1544946329966728, 0.09328766863885626, 0.11607148205619715, 0.02764131321775279, 0.12477323743492083, 0.14678622386710669, 0.1259715625536386, 0.10994416269742173, 0.1408250737842111, 0.03150919171196411, 0.1471081090086425, 0.17917275969321383, 0.0839309521074414, 0.10798003592514809, 0.022509109960317603, 0.11293583610236345, 0.13772458918208094, 0.11299285841991623, 0.09811040267251933, 0.12572980549273396, 0.02640734351204259, 0.13165389886403878, 0.16009953912428412, 0.07839076412657969, 0.10057094829178784, 0.019442231540862855, 0.10566842171985263, 0.12885882825424808, 0.15312533786874308, 0.13339741947540673, 0.16653435169712064, 0.08703285188552738, 0.16660904776256744, 0.18270135385487665, 0.08740515111110274, 0.10305068856153157, 0.04370265301052906, 0.11241638202351951, 0.11983641951373075, 0.10142413322502768, 0.09140920553704025, 0.11492518445356445, 0.023954356410824662, 0.12291306268215496, 0.14680516547262462, 0.09152487216609433, 0.11109195794843911, 0.03479501585802887, 0.12036752143312958, 0.13643730600816834, 0.11487995358229922, 0.10304027590471977, 0.13040509224834837, 0.023253171354374495, 0.13888675497592703, 0.16798907840965502, 0.08740515111110274, 0.10305068856153157, 0.04370265301052906, 0.10142413322502768, 0.09140920553704025, 0.11492518445356445, 0.023954356410824662, 0.08196899897973173, 0.07203975143589274, 0.09117463940206026, 0.017143556722410927, 0.10614811113387296, 0.09511496691147421, 0.12011935609235333, 0.022265611962876342, 0.09152487216609433, 0.11109195794843911, 0.03479501585802887, 0.11487995358229922, 0.10304027590471977, 0.13040509224834837, 0.023253171354374495, 0.10236871413731127, 0.09328766863885626, 0.11607148205619715, 0.02764131321775279, 0.1259715625536386, 0.10994416269742173, 0.1408250737842111, 0.03150919171196411, 0.1210901607067182, 0.1808800247231978, 0.12304050202136599, 0.1690175071290262, 0.08210092414982599, 0.18073294896244316, 0.133698527601076, 0.12754929356929495, 0.20424578273412058, 0.17330171632579874, 0.09823166568412423, 0.13098253340667565, 0.06243244658228853, 0.13577120968728373, 0.13577120968728373, 0.09085420602963057, 0.18550163726596453, 0.14360926988113853, 0.06424055840290242, 0.04758155056595485, 0.06872990851526496, 0.07944814362718243, 0.03508571969121102, 0.03508571969121102, 0.033463635105250245, 0.048575360099055824, 0.04483353731242227, 0.03879089300635052, 0.06061129662807824, 0.1386600155771336, 0.15375423338450522, 0.2052498365772012, 0.08468534632218458, 0.12508790664453065, 0.15720191203907105, 0.16216801865742275, 0.12244033887097955, 0.18025187567061532, 0.14448890032306097, 0.18406308109555283, 0.11540183321432038, 0.11470849224725246, 0.11960514701770555, 0.13140655848738522, 0.1572264336509474, 0.08346629103644165, 0.13825549714435906, 0.16193599392078986, 0.13432286554408965, 0.19121288747236898, 0.17761501255188755, 0.08695183159220639, 0.13017687129196484, 0.08568505041974545, 0.07217160144870878, 0.0871936038078708, 0.2526082419802997, 0.1223210015536928, 0.12571984089706986, 0.09458576720254605, 0.0971757117926466, 0.029066689931121513, 0.08777713155039693, 0.3420774957090173, 0.1223210015536928, 0.15537645559086785, 0.09793413510771176, 0.1798015555082467, 0.1719094392759373, 0.18073258538677944, 0.23143041416209736, 0.21743822308759717, 0.1807040088199057, 0.14799957064837824, 0.16329074674115057, 0.21102849678940322, 0.15396287463487227, 0.15577618832984416, 0.1663743124388262, 0.15197134865048653, 0.16171273636707306, 0.17146289649985996, 0.10628291503445744, 0.10631977760612014, 0.10636072008864021, 0.11512680013020085, 0.11648739065246447, 0.1050380924875575, 0.10550596108379329, 0.10506944879968703, 0.09195618870886592, 0.11121587479877725, 0.1092815783775587, 0.16568131490202215, 0.09260617750444261, 0.11208619265411292, 0.1116790974488664, 0.00720922208390262, 0.013404817275717351, 0.019691901587366684, 0.02185217655944784, 0.015954827767843727, 0.020934255508269342, 0.007855104532097127, 0.016260918495276642, 0.011270136936994364, 0.011281798876263743, 0.007982463204816317, 0.0070012737684063235, 0.007941513801968227, 0.010466531476523794, 0.008395103717930931, 0.20146888807477215, 0.20198959068810282, 0.22509605727570195, 0.08383124718241065, 0.07648373488626346, 0.09022885133989571, 0.13730859984301363, 0.16940579229701946, 0.2220707630218752, 0.11224224738577267, 0.10668991633267712, 0.17064245404449518, 0.22324128094578446, 0.18217649412795278, 0.2303026814321783, 0.1488633723097094, 0.14515570197959923, 0.019676416995628866, 0.016980864019427215, 0.03362483734708337, 0.02793073847156323, 0.04087543052007989, 0.04178385548127243, 0.036223241336491116, 0.05895267957853529, 0.08632425084055916, 0.03372692139472199, 0.04354941045386455, 0.04111899292644512, 0.021133737857132094, 0.08871843981121696, 0.10251734135711017, 0.12221777009066016, 0.04896087341601472, 0.06141836632885757, 0.08370616042997166, 0.08566772435887984, 0.05721089364375682, 0.06202824315662694, 0.09359581794317075, 0.019164066419688618, 0.022950704808674893, 0.034710440137235406, 0.028601544054878993, 0.02805518672357304, 0.023032556164041547, 0.2810428241293394, 0.08836928587355872, 0.06911884249120867, 0.06932185558811331, 0.020937041175263606, 0.03401311445375359, 0.06913302356328689, 0.06664760835600246, 0.0852616062674394, 0.07239592356606141, 0.07056068488961736, 0.12874028198532367, 0.06467620705360884, 0.07281516014632936, 0.07695542809106222, 0.08017234840871737, 0.07170307774641484, 0.03644320373753057, 0.04589306828925562, 0.053189280598760914, 0.026910163142705376, 0.05592933372871609, 0.05473288307210429, 0.05473288307210429, 0.06154633401968587, 0.07188654491815029, 0.07324540841086363, 0.030982615154431466, 0.02498918554077277, 0.026819888297445135, 0.03930351824843407, 0.08017234840871737, 0.03644320373753057, 0.06739200943057218, 0.038565372086535925, 0.06334130633254295, 0.07324540841086363, 0.06228128542563126, 0.06484539092139133, 0.03151822938205463, 0.0857340948597391, 0.055923901028912454, 0.05313844192419923, 0.05393529293757635, 0.03644320373753057, 0.030982615154431466, 0.14505470496431205, 0.06266254742647216, 0.05719959368141224, 0.08849967060702514, 0.06298167781998137, 0.030907032292907713, 0.04973648596350176, 0.05778755818945664, 0.044531752612863434, 0.06330114021268532, 0.057884713543750035, 0.06512780329184291, 0.0644408821566488, 0.042609234238229245, 0.12953730665325877, 0.09273491125767692, 0.03773984511695726, 0.0621230498280475, 0.06025323773446227, 0.05211057598986975, 0.031614450038730674, 0.08692891483550877, 0.09547535718613524, 0.09164361742715821, 0.0946209632652316, 0.06353090020745247, 0.038539616616779016, 0.10571593938663641, 0.035313746594920585, 0.05719959368141224, 0.059441517529160326, 0.04038636324642784, 0.055111854991316746, 0.06386286221394574, 0.059750177557425545, 0.28774171123844805, 0.05810325885785216, 0.06268051160695363, 0.025246176744095374, 0.06269367793706944, 0.03902507799197406, 0.055105414135215, 0.10102240135404948, 0.10331521672285165, 0.05719959368141224, 0.05389277675277196, 0.0815989924994852, 0.06749177472303175, 0.05714609198198593, 0.05172047934051169, 0.055245377710173904, 0.06571680928353364, 0.034681763755209274, 0.09233439879791973, 0.06290241783379448, 0.03239520019856988, 0.03601567222204406, 0.13568027109704173, 0.051522510467066324, 0.051522510467066324, 0.056697179352528576, 0.10121085671985132, 0.06598369706420411, 0.10331521672285165, 0.10767440820790322, 0.10767440820790322, 0.10258955461515873, 0.019315898290424512, 0.017770107524863177, 0.10123090914509582, 0.06978179378309056, 0.13323472634242298, 0.0855313105145787, 0.037337641296767074, 0.11321277462359092, 0.09908345688280899, 0.06086266262359199, 0.04417881197036406, 0.1290131713967166, 0.09205416666156577, 0.09544323834530723, 0.058668359012312835, 0.06160504865497782, 0.0523941658822823, 0.05414463424228574, 0.08107841890928265, 0.06342045391816617, 0.028306780682192847, 0.06905503603887171, 0.06269367793706944, 0.06269367793706944, 0.07068510710554514, 0.06019867657465667, 0.059017177001797344, 0.05719959368141224, 0.13269061884133043, 0.08405160858000758, 0.06440127848084583, 0.032872761917339746, 0.05605833293238634, 0.10329434179776269, 0.01313470457951737, 0.051522510467066324, 0.09844999612890021, 0.13568027109704173, 0.11399965521362186, 0.11180245083468907, 0.09527599696239085, 0.0855313105145787, 0.056661435111623505, 0.06840668984528878, 0.06512875295025194, 0.066356783954264, 0.03902507799197406, 0.13323472634242298, 0.09928627832519055, 0.044531752612863434, 0.04417881197036406, 0.05380894039371375, 0.24950141111463858, 0.037713992919418814, 0.056697179352528576, 0.10014507712670541, 0.048364036951318884, 0.11241842285102487, 0.10121085671985132, 0.03805696463744914, 0.014992914088740603, 0.05938693554545223, 0.0402963579532151, 0.14899478854868978, 0.08597823652842258, 0.07257403436006293, 0.0919621061092778, 0.16540441402173053, 0.09210783506265004, 0.17857751711763145, 49421560620597e-21, 260770320892334e-22, 0, 0, 0, 3332000937312528e-23, 21073424255447017e-24, 0, 0, 4012260442327338e-23, 56250649953415616e-24, 0, 0, 3650024149988857e-23, 7742870483855355e-23, 0.29932444652357637, 0.1321954546590792, 0.12839015301861495, 0.080544018420467, 0.31336791670925235, 0.17383785515163477, 0.06996836917183206, 0.15918025011521933, 0.1402159849549593, 0.09372378440186857, 0.2428620806747515, 0.29355277425931436, 0.05795871699448285, 0.09029342196394362, 0.05499675610434186, 0.10261847486883112, 0.041496573502042215, 0.37372788305116506, 0.031951746824089466, 0.18999836128820494, 0.1496437000185514, 0.07461514638089535, 0.03116610887421128, 0.02939399705562982, 0.1845492549718739, 0.23731573689777202, 0.21492667994029352, 0.26110641428044795, 0.29103444561887415, 0.16128212030194705, 0.16871008355711187, 0.0838007588357644, 0.15694201706612365, 0.10699445052226561, 0.09743722027668557, 0.046118666005428126, 0.07617390221032899, 0.05283407008999985, 0.10699445052226561, 0.10699445052226561, 0.08663985735704924, 0.08298740464694224, 0.12640217153750294, 0.12474041922406189, 0.1300401075824547, 0.14446768727069567, 0.08378817160505653, 0.17623496565440724, 0.1584480041732375, 0.1845342841733538, 0.097203638152263, 0.06525995914295157, 0.0627413356230133, 0.1812997069726394, 0.09004829945801372, 0.17432095891431593, 0.02929821594723838, 0.05393939738475673, 0.05491963991397026, 0.3291497361242135, 0.09754641037446095, 0.0445750750162047, 0.044354691444072045, 0.04042747358622436, 0.02895189979654041, 0.04028987852182042, 0.018865850926953257, 0.04034795347253142, 0.04352271216121085, 0.04120759609476338, 0.006492474163195517, 0.14193094787758792, 0.11845326071201305, 0.1246291875105688, 0.20140814281842565, 0.16381583861462928, 0.17802703846806536, 0.12310116722479651, 0.19514277245795417, 0.19441040009878552, 0.08735048327395309, 0.07556968873038575, 0.08866509847356556, 0.09622248640403182, 0.14141714705833144, 0.0939585653407962, 0.1243594817137352, 0.1243594817137352, 0.09119598859412077, 0.07290513821491496, 0.16839576455761007, 0.05882045274914068, 0.04570840722133085, 0.14332975868345557, 0.10914095205821595, 0.1756061418804486, 0.029491270780948424, 0.09050667689704403, 0.16664564044370536, 0.10372647071539148, 0.06800389269558936, 0.0768851542465603, 0.0863060160869403, 0.06710440707619793, 0.07239607048694473, 0.08495571102327884, 0.08831772038131, 0.09346632257034024, 0.09820752337052752, 0.11385967817994104, 0.12531625434515295, 0.1313284959640555, 0.13760434403281163, 0.04907487380747323, 0.017699938750731233, 0.04907487380747387, 0.05615462167405971, 0.10942322767526871, 0.21437399985722896, 0.2045806034483494, 0.23977205619924072, 0.20458060344834927, 0.21437399985723002, 0.12392316757640295, 0.10529597255264128, 0.09180461649397625, 0.056581686099714715, 0.064512706210003, 0.07281224116043755, 0.07641441099310158, 0.0805991780899394, 0.07827555520391988, 0.09097356176006108, 0.10044777416322416, 0.10557948985881908, 0.11069971711155219, 0.0527593272654466, 0.06328355366480592, 0.1123608376024737, 0.05480498462838225, 0.08307894818889112, 0.13110771981145988, 0.06548731169417836, 0.20082594945173926, 0.08185130300391183, 0.15824972250010377, 0.08661839467934986, 0.14409198380638716, 0.18075141250472462, 0.15096501716154057, 0.14515971901721758, 0.16824363252043592, 0.1160727632930687, 0.16359205394786677, 0.13312215386870382, 0.11962806437184752, 0.1567963556458878, 0.144866712729086, 0.09894589029644016, 0.07043282626180195, 0.10501152478503639, 0.23474143168013117, 0.055403021893151855, 0.11006597637701196, 0.06963645277759505, 0.19067237946904944, 0.07111923712009893, 0.26024604914806637, 0.06900131618314355, 0.0646240215077717, 0.07971197769792225, 0.10423110872763644, 0.19439305502668966, 0.19439305502668966, 0.2100285880587725, 0.22520827999883833, 0.21112012839791633, 0.20172851617826745, 0.2165291537844531, 0.22964118661949243, 0.10555579990040094, 0.12956986989882444, 0.05026627069965594, 0.046104077682407804, 0.1913155849367451, 0.07439348167141556, 0.06141186989271125, 0.06296567112095411, 0.116652365718349, 0.06487175188605207, 0.13887610067809195, 0.15545379241618484, 0.17158507821172223, 0.1487744586086896, 0.2317167047399492, 0.23079737956444102, 0.15075462258789768, 0.23670023796654172, 0.05300629288535935, 0.05499739853894876, 0.09073529312267879, 0.11309792865599126, 0.11523470174624816, 0.11584455108900946, 0.11529380891154895, 0.16481544740728124, 0.1586567057198062, 0.06910711911251582, 0.09500591105868257, 0.14694241818968698, 0.07580247908341303, 0.18650269085982152, 0.10578710149011047, 0.11370876624288505, 0.24388899539038666, 0.24768521495457427, 0.25306536267997976, 0.254778450873346, 0.2596879558135243, 0.23575619595977165, 0.2749888182068938, 0.25968795581352383, 0.28967796314029975, 0.2670765715859432, 0.27720412381444826, 0.25808901048388505, 0.10185224680341157, 0.16571950807493613, 0.2642675864019979, 0.19831495219265174, 0.18211502313089534, 0.20984689392786007, 0.18002195652470507, 0.20077623968513986, 0.1103320211726382, 0.07461514638089535, 0.22011232134810263, 0.055788532973775784, 0.039188473645827775, 0.03933249824639149, 0.23290027030719573, 0.10577578058464804, 0.10669062180485865, 0.10499752207108143, 0.057640687516074714, 0.06860660866692403, 0.2029561951051723, 0.07948370648525147, 0.22341740887255154, 0.2154621526396294, 0.12158128701883643, 0.21164262864718594, 0.03933249824639149, 0.039188473645827775, 0.20230607663998787, 0.24573200428140565, 0.05296750984722744, 0.04824576108023562, 0.0492401223700339, 0.2003598751595404, 0.21334016079003332, 0.22565667083278357, 0.13408404960191822, 0.10803665981809867, 0.09119181697002174, 0.09142083489925311, 0.17469281200231757, 0.1794985952090399, 0.24325685930348928, 0.17390534280631514, 0.1057869717592143, 0.18974666118927014, 0.19956631355286766, 0.20547336790404302, 0.23964234049027647, 0.23910424644757086, 0.24852766083222355, 0.22138264436854208, 0.20313500907163362, 0.23511846265540304, 0.14330524457393606, 0.14812651739085655, 0.18000004728128738, 0.18596243889404515, 0.18717851090222426, 0.16319058645560416, 0.14839911985063922, 0.21624199851175077, 0.047461393961878186, 0.048760068930898626, 0.04747588218460243, 0.06764174148743878, 0.03236988759257157, 0.03992118361221479, 0.026864319785560038, 0.12299632717891248, 0.1438272303827664, 0.14885176621392104, 0.034502668454502734, 0.03311543182182061, 0.06037861788244359, 0.1288683937833876, 0.1440769622233494, 0.12123831346379549, 0.11922670023359512, 0.059727195540388044, 0.04612925550539432, 0.012738315125823466, 0.006797911607190964, 0.012305999016041855, 0.00887806996808947, 0.010394131886128396, 0.01137121004765279, 0.009371747365651873, 0.013169718046872591, 0.013746580126065425, 0.00925254994378611, 0.007563672407809252, 0.009954126429464813, 0.014276394491191792, 0.012548727355819337, 0.04191356781016823, 0.012738315125823466, 0.006797911607190964, 0.012305999016041855, 0.00887806996808947, 0.010394131886128396, 0.01137121004765279, 0.009371747365651873, 0.013169718046872591, 0.013746580126065425, 0.00925254994378611, 0.007563672407809252, 0.009954126429464813, 0.014276394491191792, 0.012548727355819337, 0.04191356781016823, 0.08491674734067277, 0.125779047301105, 0.11878427950619658, 0.06864671069576342, 0.09612001292688271, 0.056100692181367796, 0.03568204759335855, 0.0616550021378432, 0.08758771118688315, 0.04672133875119854];
 
   // entry.mjs
   var CAT = null;
@@ -8282,7 +8795,19 @@ var PlannerCore = (() => {
     return JSON.stringify(S);
   }
   var form2 = (settingsJson) => JSON.stringify(form(adoptSettings(parse(settingsJson), cat()), cat().tiers));
-  var blocks = (settingsJson) => JSON.stringify(blocksForm(adoptSettings(parse(settingsJson), cat()), cat()));
+  var busy = (r) => r && r.tile >= 0 ? contrast_default[r.tile] || 0 : 0;
+  var shown2 = (r) => {
+    const i = r && blockInfo(cat(), r);
+    return i ? { id: i.id, meta: i.meta | 0, glow: !!i.glow, label: i.label, color: i.color } : null;
+  };
+  function blocks(settingsJson) {
+    const S = adoptSettings(parse(settingsJson), cat()), f = blocksForm(S, cat());
+    for (const g of f.groups) for (const p of g.parts) p.gradients = gradientsOf(S, p.key).map((gp) => {
+      const line = gradientLine(S, gp), gr = S.gradients[gp.key];
+      return { key: gp.key, ...line, steps: gr ? gr.steps.map(shown2) : [] };
+    });
+    return JSON.stringify(f);
+  }
   function useTheme2(settingsJson, name) {
     const S = adoptSettings(parse(settingsJson), cat());
     return useTheme(S, name, cat()) ? JSON.stringify(S) : null;
@@ -8299,6 +8824,133 @@ var PlannerCore = (() => {
     const S = adoptSettings(parse(settingsJson), cat());
     const { note } = adaptTheme(S, cat());
     return { settings: JSON.stringify(S), note };
+  }
+  function room(settingsJson, opJson) {
+    const S = adoptSettings(parse(settingsJson), cat()), op = parse(opJson);
+    if (op.do === "rename") renameRoom(S, op.f | 0, op.name, op.orig, op.value);
+    else if (op.do === "block" && (op.which === "accent" || op.which === "bar") && op.ref?.id) setRoomBlock(S, op.f | 0, op.name, op.which, op.ref);
+    else if (op.do === "floor") setRoomFloor(S, op.f | 0, op.name, op.value || "");
+    else if (op.do === "recolor") recolorRooms(S, 1 + Math.abs(op.rot | 0) % recolorTurns);
+    else if (op.do === "reset") resetRooms(S);
+    else return null;
+    return JSON.stringify(S);
+  }
+  var filtersFor = (S, extra = []) => [...FILTERS, ...extra].filter((f) => f.key !== "tier" || progressIndex(S, cat()) >= 0).map((f) => ({ key: f.key, label: f.label, hint: f.hint }));
+  function gradient2(settingsJson, gdJson, opJson) {
+    const S = adoptSettings(parse(settingsJson), cat()), op = parse(opJson);
+    setProgress(progressIndex(S, cat()));
+    let gd;
+    if (op.open) {
+      const part2 = GRADIENT_PARTS.find((p) => p.key === op.open);
+      if (!part2) return null;
+      gd = openGradient(S, cat(), part2);
+    } else {
+      const g = parse(gdJson);
+      gd = { ...g, part: GRADIENT_PARTS.find((p) => p.key === g.part) };
+      if (!gd.part) return null;
+      resolveGradient(cat(), gd, busy);
+      if (op.n != null) setGradientSteps(gd, op.n);
+      else if (op.stop != null && op.ref?.id) setGradientStop(gd, op.stop | 0, op.ref);
+      else if (op.remove != null) removeGradientStop(gd, op.remove | 0);
+      else if (op.middle) addGradientMiddle(gd);
+      else if (op.pin != null && op.ref?.id) pinGradientStep(gd, op.pin | 0, op.ref);
+      else if (op.filter) setGradientFilter(gd, op.filter, op.on);
+      else if (op.dir && gd.part.dirs.includes(op.dir)) gd.dir = op.dir;
+      else if (op.blend && BLENDS[op.blend]) gd.blend = op.blend;
+    }
+    resolveGradient(cat(), gd, busy);
+    const { part, steps, ...keep } = gd;
+    const last = gd.stops.length - 1;
+    return JSON.stringify({
+      gd: { ...keep, part: part.key },
+      view: {
+        title: `Gradient for: ${part.label}`,
+        hint: part.hint + ".",
+        had: gd.had,
+        n: gd.n,
+        dir: gd.dir,
+        blend: gd.blend,
+        flat: !!part.flat,
+        dirs: part.dirs.map((d) => [d, GRADIENT_DIRS[d]]),
+        blends: Object.entries(BLENDS),
+        stops: gd.stops.map((r, i) => ({ block: shown2(r), role: i === 0 ? "Start" : i === last ? "End" : "Middle" })),
+        canAdd: gd.stops.length < 4,
+        steps: steps.map((r, k) => ({ ...shown2(r), pinned: !!gd.pins[k] })),
+        filters: filtersFor(S, [FAMILY]),
+        on: gd.on,
+        preview: gradientPreview(gd, S.seed)
+      }
+    });
+  }
+  function applyGradient2(settingsJson, gdJson) {
+    const S = adoptSettings(parse(settingsJson), cat()), g = parse(gdJson);
+    const gd = { ...g, part: GRADIENT_PARTS.find((p) => p.key === g.part) };
+    if (!gd.part) return null;
+    resolveGradient(cat(), gd, busy);
+    applyGradient(S, gd);
+    return JSON.stringify(S);
+  }
+  function removeGradient2(settingsJson, key) {
+    const S = adoptSettings(parse(settingsJson), cat());
+    removeGradient(S, key);
+    return JSON.stringify(S);
+  }
+  var pgIn = (S, j) => {
+    const p = parse(j);
+    return {
+      ...p,
+      skip: new Set(p.skip || []),
+      grads: new Set(p.grads || []),
+      pins: Object.fromEntries(Object.entries(p.pins || {}).map(([k, r]) => [k, blockInfo(cat(), r)]).filter(([, r]) => r))
+    };
+  };
+  var pgOut = (pg) => ({
+    hex: pg.hex,
+    scheme: pg.scheme,
+    contrast: pg.contrast,
+    on: pg.on,
+    seed: pg.seed,
+    skip: [...pg.skip],
+    grads: [...pg.grads],
+    pins: Object.fromEntries(Object.entries(pg.pins).map(([k, r]) => [k, { id: r.id, meta: r.meta | 0 }]))
+  });
+  function palette(settingsJson, pgJson, opJson) {
+    const S = adoptSettings(parse(settingsJson), cat()), op = parse(opJson);
+    setProgress(progressIndex(S, cat()));
+    const pg = op.open ? openPalette(S, cat()) : pgIn(S, pgJson);
+    if (op.hex != null) setPaletteHex(pg, op.hex);
+    else if (op.scheme) setPaletteScheme(pg, op.scheme);
+    else if (op.contrast && ["soft", "medium", "strong"].includes(op.contrast)) setPaletteContrast(pg, op.contrast);
+    else if (op.shuffle) shufflePalette(pg);
+    else if (op.from?.id) paletteFromBlock(cat(), pg, op.from);
+    else if (op.pin && op.ref?.id) pinPalettePart(cat(), pg, op.pin, op.ref);
+    else if (op.part) togglePalettePart(pg, op.part);
+    else if (op.gradient) togglePaletteGradient(pg, op.gradient);
+    else if (op.filter) setPaletteFilter(pg, op.filter, op.on);
+    resolvePalette(cat(), pg, busy);
+    const rows = paletteRows(S, cat(), pg), pv = palettePreview(S, cat(), pg);
+    return JSON.stringify({
+      pg: pgOut(pg),
+      view: {
+        hex: pg.hex,
+        scheme: pg.scheme,
+        contrast: pg.contrast,
+        on: pg.on,
+        apply: paletteApplyLabel(S),
+        schemes: Object.entries(SCHEMES).map(([k, o]) => ({ key: k, label: o.label, hint: o.hint })),
+        filters: filtersFor(S),
+        parts: rows.parts.map((r) => ({ ...r, block: shown2(r.block) })),
+        grads: rows.grads.map((g) => ({ ...g, steps: g.steps.map(shown2) })),
+        preview: { cells: pv.cells.map((row) => row.map((b) => b ? b.color : null)), door: pv.door }
+      }
+    });
+  }
+  function applyPalette2(settingsJson, pgJson) {
+    const S = adoptSettings(parse(settingsJson), cat()), pg = pgIn(S, pgJson);
+    setProgress(progressIndex(S, cat()));
+    resolvePalette(cat(), pg, busy);
+    applyPalette(S, pg);
+    return JSON.stringify(S);
   }
   function randomize(settingsJson, seed) {
     const g = randomBase(adoptSettings(parse(settingsJson), cat()), cat(), lcg(seed));
@@ -8318,6 +8970,9 @@ var PlannerCore = (() => {
       facing: S.facing & 3,
       warnings: [...r.model.warnings || []],
       materials: JSON.stringify(materialRows(r.model, S, cat())),
+      notes: resultNotes(S, cat(), r),
+      rooms: JSON.stringify(roomsForm(S, cat(), r.plan)),
+      light: JSON.stringify(lightLevels(r.stats)),
       problems: problems(r.plan.lays, r.model, r.stats, S.origin, { symmetric: S.symmetric, mirror: S.mirror, noLights: S.noLights })
     };
   }

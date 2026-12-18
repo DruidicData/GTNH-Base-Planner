@@ -30,6 +30,11 @@ final class BlocksPanel {
 
         /** Opens a window of the form (the themes). */
         void open(String window);
+
+        /** Opens the gradient maker for a gradient part (walls, tower walls, floors...). */
+        void openGradient(String part);
+
+        void openPalette();
     }
 
     private BlocksPanel() {}
@@ -57,6 +62,23 @@ final class BlocksPanel {
         Draw.button(bx, yy, bw, 14, ch, false, over, true);
         col.area("blocks:themes", bx, yy, bw, 14, () -> act.open("themeWin"), null);
         bx += bw + 3;
+        String pl = I18n.format("baseplanner.blocks.palette");
+        int pw = f.getStringWidth(pl) + 10;
+        if (bx + pw > X + cw) {
+            bx = X;
+            yy += 17;
+        }
+        boolean op = mx >= bx && my >= yy && mx < bx + pw && my < yy + 14 && col.inside(mx, my);
+        Draw.button(bx, yy, pw, 14, pl, false, op, true);
+        col.area(
+            "blocks:palette",
+            bx,
+            yy,
+            pw,
+            14,
+            act::openPalette,
+            Draw.wrap(I18n.format("baseplanner.blocks.paletteTip"), 220));
+        bx += pw + 3;
         JsonElement ad = blocks.get("adapt");
         if (ad != null && ad.isJsonObject()) {
             int n = SettingsColumn.num(ad.getAsJsonObject(), "blocks");
@@ -156,10 +178,40 @@ final class BlocksPanel {
                 tip.add("\u00a77" + I18n.format("baseplanner.blocks.change"));
                 col.area("part:" + str(p, "key"), X, yy, cw, h, () -> act.pickPart(p), tip);
                 yy += h + 1;
+                for (JsonElement ge2 : SettingsColumn.arr(p, "gradients"))
+                    yy = gradient(col, ge2.getAsJsonObject(), act, X, yy, cw, mx, my);
             }
             yy += 3;
         }
         return yy;
+    }
+
+    // a part's gradient line: its steps and what it does, or Add gradient…; click to open the gradient maker
+    private static int gradient(SettingsColumn col, JsonObject g, Actions act, int X, int yy, int cw, int mx, int my) {
+        FontRenderer f = Draw.font();
+        boolean on = SettingsColumn.bool(g, "on");
+        int x = X + 21, w = cw - 21, h = on ? 20 : 12;
+        boolean over = mx >= x && my >= yy && mx < x + w && my < yy + h && col.inside(mx, my);
+        if (over) Draw.rect(x, yy, w, h, Theme.argb("btn-face"));
+        if (on) {
+            JsonArray steps = SettingsColumn.arr(g, "steps");
+            int cell = Math.max(1, Math.min(6, 36 / Math.max(1, steps.size())));
+            for (int i = 0; i < steps.size(); i++) {
+                JsonElement e = steps.get(i);
+                int c = e != null && e.isJsonObject() ? BlockIcon.hex(str(e.getAsJsonObject(), "color")) : 0x555555;
+                Draw.rect(x + 1 + i * cell, yy + 2, cell, 16, 0xFF000000 | c);
+            }
+            int tx = x + 4 + Math.max(16, steps.size() * cell);
+            f.drawString(Draw.fit(str(g, "title"), w - (tx - x)), tx, yy + 1, Theme.GLOW);
+            Draw.small(Draw.fit(str(g, "sub"), (w - (tx - x)) * (Draw.halfText() ? 2 : 1)), tx, yy + 11, Theme.MUTE);
+        } else Draw.small(
+            Draw.fit(str(g, "title"), (w - 4) * (Draw.halfText() ? 2 : 1)),
+            x + 2,
+            yy + 2 + (Draw.halfText() ? 1 : 0),
+            Theme.GLOW);
+        String key = str(g, "key");
+        col.area("gradient:" + key, x, yy, w, h, () -> act.openGradient(key), Draw.wrap(str(g, "sub"), 220));
+        return yy + h + 1;
     }
 
     /** The blocks to gather for the base: a line of totals, then each block with its count, stacks and stage. */

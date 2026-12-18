@@ -278,6 +278,7 @@ final class AutoTest {
         if (step != stallStep) {
             stallStep = step;
             stall = 0;
+            steadyN = 0;
         } else if (++stall > 1200) { // a minute on one step: say where it stopped, rather than wait for ever
             BlockPicker p = screen.picker();
             throw new IllegalStateException(
@@ -285,7 +286,11 @@ final class AutoTest {
                     + ": busy="
                     + screen.isBusy()
                     + " picker="
-                    + (p == null ? "none" : "asked " + p.asked() + " upToDate " + p.upToDate()));
+                    + (p == null ? "none" : "asked " + p.asked() + " upToDate " + p.upToDate())
+                    + " overlay="
+                    + (screen.overlay() == null ? "none"
+                        : "ready " + screen.overlay()
+                            .ready()));
         }
         if (--wait > 0 || screen.isBusy()) return;
         SettingsColumn col = screen.column();
@@ -532,6 +537,276 @@ final class AutoTest {
             }
             case 60: {
                 BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui blocks OK: themes, parts, picker and materials all work");
+                step = 70;
+                wait = 2;
+                break;
+            }
+            case 70: { // the light levels of the built base
+                screen.showSection("light");
+                step = 71;
+                wait = 10;
+                break;
+            }
+            case 71: {
+                Built b = current();
+                if (b == null) break;
+                com.google.gson.JsonObject l = PlannerScreen.parse(b.light);
+                if (l.getAsJsonArray("bars")
+                    .size() == 0) throw new IllegalStateException("no light levels");
+                for (int n = 0; n < 30; n++) col.wheel(col.x + 10, col.y + 10, -120); // down to the light levels
+                BasePlanner.LOG.info(
+                    "BASEPLANNER AUTOTEST ui light: {} heights; {}",
+                    l.getAsJsonArray("bars")
+                        .size(),
+                    SettingsColumn.str(l, "note"));
+                step = 72;
+                wait = 60;
+                break;
+            }
+            case 72: { // the Rooms section: rename the first room
+                screen.showSection("rooms");
+                scrolls = 0;
+                step = 73;
+                wait = 10;
+                break;
+            }
+            case 73: {
+                int[] r = col.where("text:room:0");
+                if (r == null) {
+                    if (++scrolls > 40) throw new IllegalStateException("no room to rename");
+                    break;
+                }
+                click(r);
+                for (int n = 0; n < 40; n++) screen.keyTyped('\b', org.lwjgl.input.Keyboard.KEY_BACK);
+                for (char c : "Smeltery".toCharArray()) screen.keyTyped(c, 0);
+                screen.keyTyped('\r', org.lwjgl.input.Keyboard.KEY_RETURN);
+                step = 74;
+                break;
+            }
+            case 74: { // ...then choose its accent block
+                if (!settled()) break;
+                if (!String.valueOf(s.get("roomNames"))
+                    .contains("Smeltery"))
+                    throw new IllegalStateException("the room was not renamed: " + s.get("roomNames"));
+                click(col.where("room:0:accent"));
+                if (screen.picker() == null) throw new IllegalStateException("the accent's picker did not open");
+                for (char c : "black concrete".toCharArray()) screen.keyTyped(c, 0);
+                step = 75;
+                break;
+            }
+            case 75: {
+                BlockPicker p = screen.picker();
+                if (p.list() == null || !p.upToDate()) break;
+                picked = SettingsColumn.str(
+                    p.list()
+                        .getAsJsonArray("rows")
+                        .get(0)
+                        .getAsJsonObject(),
+                    "id");
+                step = 76;
+                wait = 20;
+                break;
+            }
+            case 76: {
+                click(
+                    screen.picker()
+                        .where("row:0"));
+                step = 77;
+                break;
+            }
+            case 77: { // ...and its own floor design
+                if (!settled()) break;
+                if (!String.valueOf(s.get("roomOverrides"))
+                    .contains(picked))
+                    throw new IllegalStateException("the accent is not " + picked + ": " + s.get("roomOverrides"));
+                click(col.where("select:roomFloor:0"));
+                if (col.dropdown() == null) throw new IllegalStateException("the floor design dropdown did not open");
+                step = 78;
+                break;
+            }
+            case 78: {
+                int[] d = col.dropdown();
+                screen.mouseClicked(d[0] + 10, d[1] + 2 * 11 + 5, 0);
+                step = 79;
+                break;
+            }
+            case 79: {
+                if (!settled()) break;
+                if (!String.valueOf(s.get("roomOverrides"))
+                    .contains("\"floor\""))
+                    throw new IllegalStateException("no floor design: " + s.get("roomOverrides"));
+                BasePlanner.LOG
+                    .info("BASEPLANNER AUTOTEST ui rooms: {} {}", s.get("roomNames"), s.get("roomOverrides"));
+                step = 80;
+                wait = 60;
+                break;
+            }
+            case 80: { // the gradient maker, from the walls' gradient line
+                screen.showSection("blocks");
+                scrolls = 0;
+                step = 81;
+                wait = 10;
+                break;
+            }
+            case 81: {
+                int[] r = col.where("gradient:wall");
+                if (r == null || r[1] + r[3] > col.y + col.h) {
+                    col.wheel(col.x + 10, col.y + 10, -120);
+                    if (++scrolls > 40) throw new IllegalStateException("no gradient line for the walls");
+                    break;
+                }
+                click(r);
+                if (!(screen.overlay() instanceof GradientWindow))
+                    throw new IllegalStateException("the gradient maker did not open");
+                step = 82;
+                break;
+            }
+            case 82: { // one more step
+                Overlay o = screen.overlay();
+                if (!o.ready()) break;
+                expectSteps(o, 6);
+                if (!press(o, "n:+")) break;
+                step = 83;
+                break;
+            }
+            case 83: { // a middle block
+                Overlay o = screen.overlay();
+                if (!o.ready()) break;
+                expectSteps(o, 7);
+                if (!press(o, "middle")) break;
+                step = 84;
+                break;
+            }
+            case 84: { // dithered
+                Overlay o = screen.overlay();
+                if (!o.ready()) break;
+                if (o.view.getAsJsonArray("stops")
+                    .size() != 3) throw new IllegalStateException("no middle block");
+                if (!press(o, "blend:dither")) break;
+                step = 85;
+                break;
+            }
+            case 85: { // pick the third step's block by hand
+                Overlay o = screen.overlay();
+                if (!o.ready()) break;
+                expect("blend", "dither", o.view);
+                if (!press(o, "step:2")) break;
+                if (screen.picker() == null) throw new IllegalStateException("the step's picker did not open");
+                step = 86;
+                break;
+            }
+            case 86: {
+                BlockPicker p = screen.picker();
+                if (p.list() == null || !p.upToDate()) break;
+                com.google.gson.JsonObject row = p.list()
+                    .getAsJsonArray("rows")
+                    .get(3)
+                    .getAsJsonObject();
+                picked = SettingsColumn.str(row, "id") + ":" + SettingsColumn.num(row, "meta");
+                step = 87;
+                wait = 20;
+                break;
+            }
+            case 87: {
+                click(
+                    screen.picker()
+                        .where("row:3"));
+                step = 88;
+                break;
+            }
+            case 88: {
+                Overlay o = screen.overlay();
+                if (screen.picker() != null || !o.ready()) break;
+                com.google.gson.JsonObject st = o.view.getAsJsonArray("steps")
+                    .get(2)
+                    .getAsJsonObject();
+                String got = SettingsColumn.str(st, "id") + ":" + SettingsColumn.num(st, "meta");
+                if (!got.equals(picked) || !SettingsColumn.bool(st, "pinned"))
+                    throw new IllegalStateException("step 3 is " + got + ", not " + picked);
+                BasePlanner.LOG.info(
+                    "BASEPLANNER AUTOTEST ui gradient: {} steps, step 3 {}",
+                    o.view.getAsJsonArray("steps")
+                        .size(),
+                    got);
+                step = 89;
+                wait = 60;
+                break;
+            }
+            case 89: {
+                click(
+                    screen.overlay()
+                        .where("foot:apply"));
+                col.toTop();
+                step = 90;
+                break;
+            }
+            case 90: { // the walls have the gradient; now the palette generator
+                if (screen.overlay() != null) throw new IllegalStateException("the gradient maker did not close");
+                com.google.gson.JsonObject g = s.getAsJsonObject("gradients")
+                    .getAsJsonObject("wall");
+                if (g == null || g.getAsJsonArray("steps")
+                    .size() != 7)
+                    throw new IllegalStateException("the walls have no 7-step gradient: " + s.get("gradients"));
+                int[] r = col.where("blocks:palette");
+                if (r == null) break;
+                click(r);
+                if (!(screen.overlay() instanceof PaletteWindow))
+                    throw new IllegalStateException("the palette generator did not open");
+                step = 91;
+                break;
+            }
+            case 91: { // a colour typed
+                Overlay o = screen.overlay();
+                if (!o.ready()) break;
+                if (!press(o, "hex")) break;
+                for (char c : "30c060".toCharArray()) screen.keyTyped(c, 0);
+                step = 92;
+                break;
+            }
+            case 92: { // another scheme
+                Overlay o = screen.overlay();
+                if (!o.ready() || !"30c060".equals(SettingsColumn.str(o.view, "hex"))) break;
+                theme = SettingsColumn.str(
+                    o.view.getAsJsonArray("schemes")
+                        .get(1)
+                        .getAsJsonObject(),
+                    "key");
+                if (!press(o, "scheme:" + theme)) break;
+                step = 93;
+                break;
+            }
+            case 93: {
+                Overlay o = screen.overlay();
+                if (!o.ready()) break;
+                expect("scheme", theme, o.view);
+                picked = null;
+                for (com.google.gson.JsonElement e : o.view.getAsJsonArray("parts")) {
+                    com.google.gson.JsonObject p = e.getAsJsonObject();
+                    if ("wall".equals(SettingsColumn.str(p, "key")) && p.get("block")
+                        .isJsonObject())
+                        picked = SettingsColumn.str(p.getAsJsonObject("block"), "id") + ":"
+                            + SettingsColumn.num(p.getAsJsonObject("block"), "meta");
+                }
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui palette: {} from #30c060, walls {}", theme, picked);
+                step = 94;
+                wait = 60;
+                break;
+            }
+            case 94: {
+                click(
+                    screen.overlay()
+                        .where("foot:apply"));
+                step = 95;
+                break;
+            }
+            case 95: {
+                if (screen.overlay() != null || !settled()) break;
+                com.google.gson.JsonObject w = s.getAsJsonObject("palette")
+                    .getAsJsonObject("wall");
+                String got = SettingsColumn.str(w, "id") + ":" + SettingsColumn.num(w, "meta");
+                if (!got.equals(picked)) throw new IllegalStateException("the walls are " + got + ", not " + picked);
+                BasePlanner.LOG.info(
+                    "BASEPLANNER AUTOTEST ui colours OK: light levels, rooms, gradient maker and palette generator all work");
                 step = 49;
                 wait = 2;
                 break;
@@ -546,6 +821,45 @@ final class AutoTest {
     private static int scrolls, stallStep, stall;
     private static boolean flank;
     private static String theme, picked;
+
+    private static int steadyN;
+
+    // the base is built for the settings now, and has been drawn since (so the controls show it)
+    private static boolean settled() {
+        if (current() == null) {
+            steadyN = 0;
+            return false;
+        }
+        return ++steadyN >= 4;
+    }
+
+    // a control of the gradient maker or palette generator: scrolls its body until it is in view, then presses it
+    private static boolean press(Overlay o, String name) {
+        int[] r = o.where(name);
+        if (r == null) {
+            if (++scrolls > 60) throw new IllegalStateException("no " + name + " in the window");
+            o.wheel(scrolls > 30 ? 120 : -120);
+            return false;
+        }
+        scrolls = 0;
+        click(r);
+        return true;
+    }
+
+    // the base built for the settings now, or null while it builds
+    private static Built current() {
+        Built b = ClientProxy.session()
+            .built();
+        return b != null && b.settings.equals(
+            ClientProxy.session()
+                .settings()) ? b : null;
+    }
+
+    private static void expectSteps(Overlay o, int n) {
+        int got = o.view.getAsJsonArray("steps")
+            .size();
+        if (got != n) throw new IllegalStateException("the gradient has " + got + " steps, not " + n);
+    }
 
     private static void click(int[] r) {
         if (r == null) throw new IllegalStateException("a control the autotest needs was not drawn");
@@ -612,7 +926,7 @@ final class AutoTest {
                         formCheck();
                         step = 40;
                         wait = 5;
-                    } else if (step >= 40 && step < 70) {
+                    } else if (step >= 40 && step < 100) {
                         ui();
                     } else if (step == 4 && --wait <= 0) {
                         world(mc);

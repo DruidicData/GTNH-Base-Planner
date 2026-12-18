@@ -121,6 +121,43 @@ public final class Engine implements AutoCloseable {
         return run(() -> core.invokeString("pick", settingsJson, optsJson));
     }
 
+    /**
+     * A change in the Rooms section (rooms.js): opJson is {do: "rename"|"block"|"floor"|"recolor"|"reset", f, name,
+     * orig, value, which: "accent"|"bar", ref, rot}. Null if refused.
+     */
+    public Future<String> room(String settingsJson, String opJson) {
+        return run(() -> orNull(core.invoke("room", settingsJson, opJson)));
+    }
+
+    /**
+     * The gradient maker (gradients.js): {open: part} starts one; after that each change ({n}, {stop, ref}, {remove},
+     * {middle}, {pin, ref}, {filter, on}, {dir}, {blend}) sends back the gd of the last answer. Gives {gd, view} as
+     * JSON, or null for a part the core doesn't have.
+     */
+    public Future<String> gradient(String settingsJson, String gdJson, String opJson) {
+        return run(() -> orNull(core.invoke("gradient", settingsJson, gdJson, opJson)));
+    }
+
+    public Future<String> applyGradient(String settingsJson, String gdJson) {
+        return run(() -> orNull(core.invoke("applyGradient", settingsJson, gdJson)));
+    }
+
+    public Future<String> removeGradient(String settingsJson, String key) {
+        return run(() -> core.invokeString("removeGradient", settingsJson, key));
+    }
+
+    /**
+     * The palette generator, the same way: {open: true}, then {hex}, {scheme}, {contrast}, {shuffle}, {from: ref},
+     * {pin: part, ref}, {part}, {gradient}, {filter, on}. Gives {pg, view} as JSON.
+     */
+    public Future<String> palette(String settingsJson, String pgJson, String opJson) {
+        return run(() -> core.invokeString("palette", settingsJson, pgJson, opJson));
+    }
+
+    public Future<String> applyPalette(String settingsJson, String pgJson) {
+        return run(() -> core.invokeString("applyPalette", settingsJson, pgJson));
+    }
+
     private static String orNull(V8Value v) throws Exception {
         try (V8Value x = v) {
             return x.isNullOrUndefined() ? null : x.toString();
@@ -156,6 +193,9 @@ public final class Engine implements AutoCloseable {
                     strings(r, "warnings"),
                     strings(r, "problems"),
                     r.getString("materials"),
+                    strings(r, "notes"),
+                    r.getString("rooms"),
+                    r.getString("light"),
                     (System.nanoTime() - t0) / 1_000_000);
             }
         });

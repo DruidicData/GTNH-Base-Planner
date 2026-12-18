@@ -34,6 +34,7 @@ final class BlockPicker {
     }
 
     private final Actions act;
+    private final java.util.function.Consumer<JsonObject> chosen;
     final String part, title;
     private final JsonObject current;
     private String mode = "name", q = "", hex;
@@ -49,7 +50,19 @@ final class BlockPicker {
     private List<String> tip = new ArrayList<>();
 
     BlockPicker(Actions act, String part, String title, JsonObject current) {
+        this(act, part, title, current, null, null, null);
+    }
+
+    /**
+     * A picker for something other than a part (a room's colour, a gradient's block): it opens in colour mode with
+     * these filters when on is given (as the page's gradient maker opens it), and the block chosen goes to chosen.
+     */
+    BlockPicker(Actions act, String part, String title, JsonObject current, String mode, JsonObject on,
+        java.util.function.Consumer<JsonObject> chosen) {
         this.act = act;
+        this.chosen = chosen;
+        if (mode != null) this.mode = mode;
+        if (on != null) this.on = on;
         this.part = part;
         this.title = title;
         this.current = current;
@@ -286,7 +299,8 @@ final class BlockPicker {
             ref.addProperty("id", SettingsColumn.str(r, "id"));
             ref.addProperty("meta", SettingsColumn.num(r, "meta"));
             ref.add("glow", new JsonPrimitive(glow && canGlow));
-            act.choose(part, ref);
+            if (chosen != null) chosen.accept(ref);
+            else act.choose(part, ref);
         }, tip);
     }
 

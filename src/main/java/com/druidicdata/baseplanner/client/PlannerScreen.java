@@ -43,7 +43,8 @@ import com.google.gson.JsonPrimitive;
  * the settings change. Every change goes through the planner's own code, so it does what the website's control
  * does; builds run on the engine's thread and this screen only polls them, so the game never freezes.
  */
-public class PlannerScreen extends GuiScreen implements SettingsColumn.Actions, BlocksPanel.Actions {
+public class PlannerScreen extends GuiScreen
+    implements SettingsColumn.Actions, BlocksPanel.Actions, RoomsPanel.Actions, Overlay.Actions {
 
     private static final String[] SECTIONS = { "plan", "floors", "blocks", "details", "light", "rooms", "materials",
         "about", "export" };
@@ -60,9 +61,10 @@ public class PlannerScreen extends GuiScreen implements SettingsColumn.Actions, 
     private final List<Task> tasks = new ArrayList<>();
     private final ArrayDeque<Runnable> changes = new ArrayDeque<>();
     private boolean changing;
-    private JsonObject form, blocks, mats;
+    private JsonObject form, blocks, mats, rooms, light;
     private int formAsked, formShown, blocksShown;
-    private Built matsOf;
+    private Built matsOf, roomsOf;
+    private Overlay overlay; // the gradient maker or the palette generator, while open
     private String adaptNote;
     private BlockPicker picker;
     private Built shown, layerOf; // the last base built, kept on screen while the next one builds
@@ -216,6 +218,12 @@ public class PlannerScreen extends GuiScreen implements SettingsColumn.Actions, 
                 return BlocksPanel.parts(col, blocks, this, X, yy, cw, mx, my);
             case "materials":
                 return BlocksPanel.materials(col, materials(), X, yy, cw, mx, my);
+            case "roomList":
+                results();
+                return RoomsPanel.rooms(col, rooms, this, X, yy, cw, mx, my);
+            case "lightLevels":
+                results();
+                return RoomsPanel.light(col, light, X, yy, cw);
             default:
                 return -1;
         }
@@ -228,6 +236,125 @@ public class PlannerScreen extends GuiScreen implements SettingsColumn.Actions, 
             mats = shown == null ? null : parse(shown.materials);
         }
         return mats;
+    }
+
+    // the rooms and light levels of the base on screen (parsed once per build)
+    private void results() {
+        if (shown != roomsOf) {
+            roomsOf = shown;
+            rooms = shown == null ? null : parse(shown.rooms);
+            light = shown == null ? null : parse(shown.light);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------- Rooms
+
+    @Override
+    public void room(JsonObject op) {
+        change(
+            before -> session.formEngine()
+                .room(before, op.toString()));
+    }
+
+    @Override
+    public void pickRoomBlock(String title, JsonObject current, JsonObject op) {
+        picker = new BlockPicker(pickerActions(), "room", title, current, null, null, ref -> {
+            picker = null;
+            op.add("ref", ref);
+            room(op);
+        });
+    }
+
+    // ------------------------------------------------------------------------------------------------- gradients and
+    // palettes
+
+    @Override
+    public void openGradient(String part) {
+        GradientWindow g = new GradientWindow(this, part);
+        overlay = g;
+        JsonObject op = new JsonObject();
+        op.addProperty("open", part);
+        change(g, op);
+    }
+
+    @Override
+    public void openPalette() {
+        JsonObject wall = null;
+        if (blocks != null) for (JsonElement ge : SettingsColumn.arr(blocks, "groups"))
+            for (JsonElement pe : SettingsColumn.arr(ge, "parts")) {
+                JsonObject p = pe.getAsJsonObject();
+                if ("wall".equals(SettingsColumn.str(p, "key")) && p.get("block") != null
+                    && p.get("block")
+                        .isJsonObject())
+                    wall = p.getAsJsonObject("block");
+            }
+        PaletteWindow w = new PaletteWindow(this, wall);
+        overlay = w;
+        JsonObject op = new JsonObject();
+        op.addProperty("open", true);
+        change(w, op);
+    }
+
+    /** The gradient maker or palette generator, while open (for the autotest). */
+    Overlay overlay() {
+        return overlay;
+    }
+
+    @Override
+    public void change(Overlay win, JsonObject op) {
+        String s = session.settings();
+        if (s == null) return;
+        boolean grad = win instanceof GradientWindow;
+        String st = win.state == null ? null : win.state.toString();
+        int n = win.ask();
+        run(
+            grad ? session.formEngine()
+                .gradient(s, st, op.toString())
+                : session.formEngine()
+                    .palette(s, st, op.toString()),
+            o -> {
+                if (o == null) {
+                    if (overlay == win && win.view == null) overlay = null; // a part the core doesn't have
+                    return;
+                }
+                win.show(parse((String) o), grad ? "gd" : "pg", n);
+            },
+            null);
+    }
+
+    @Override
+    public void pick(Overlay win, String title, JsonObject current, JsonObject op, JsonObject on) {
+        picker = new BlockPicker(pickerActions(), "colour", title, current, on != null ? "colour" : null, on, ref -> {
+            picker = null;
+            JsonElement as = op.remove("as");
+            op.add(as != null ? as.getAsString() : "ref", ref);
+            if (overlay == win) change(win, op);
+        });
+    }
+
+    @Override
+    public void apply(Overlay win) {
+        if (win.state == null) return;
+        String st = win.state.toString();
+        overlay = null;
+        change(
+            before -> win instanceof GradientWindow ? session.formEngine()
+                .applyGradient(before, st)
+                : session.formEngine()
+                    .applyPalette(before, st));
+    }
+
+    @Override
+    public void remove(Overlay win) {
+        overlay = null;
+        if (win instanceof GradientWindow) change(
+            before -> session.formEngine()
+                .removeGradient(before, ((GradientWindow) win).part));
+    }
+
+    @Override
+    public void close() {
+        overlay = null;
     }
 
     @Override
@@ -516,6 +643,16 @@ public class PlannerScreen extends GuiScreen implements SettingsColumn.Actions, 
         if (side) drawSide(mx, my);
         else drawFull(mx, my);
         if (window != null) drawWindow(mx, my);
+        if (overlay != null) {
+            GL11.glPushMatrix();
+            GL11.glTranslatef(0, 0, 250);
+            overlay.draw(width, height, mx, my);
+            GL11.glPopMatrix();
+            if (picker == null) {
+                Draw.tooltip(overlay.tooltip(), mx, my, width, height);
+                return;
+            }
+        }
         if (picker != null) {
             GL11.glPushMatrix();
             GL11.glTranslatef(0, 0, 300);
@@ -787,24 +924,32 @@ public class PlannerScreen extends GuiScreen implements SettingsColumn.Actions, 
                 I18n.format("baseplanner.stat.chunks", (shown.width + 15) / 16, (shown.length + 15) / 16) },
             { String.valueOf(shown.height), I18n.format("baseplanner.stat.tall") },
             { String.format(Locale.ROOT, "%,d", map.blocks()), I18n.format("baseplanner.stat.blocks") },
-            { String.valueOf(shown.problems.size()), I18n.format("baseplanner.stat.problems") } };
+            { String.valueOf(shown.problems.size()), I18n.format("baseplanner.stat.problems") },
+            { String.valueOf(shown.notes.size()), I18n.format("baseplanner.stat.notes") } };
         int cw = w / items.length;
         for (int i = 0; i < items.length; i++) {
             int sx = x + i * cw + 5;
             if (i > 0) Draw.rect(x + i * cw, y + 2, 1, 18, Theme.RULE);
-            boolean bad = i == 3 && !shown.problems.isEmpty();
+            boolean bad = i == 3 && !shown.problems.isEmpty() || i == 4 && !shown.notes.isEmpty();
             f.drawStringWithShadow(Draw.fit(items[i][0], cw - 8), sx, y + 3, bad ? Theme.WARN : Theme.OK);
             Draw.small(Draw.fit(items[i][1], (cw - 8) * (Draw.halfText() ? 2 : 1)), sx, y + 13, Theme.MUTE);
         }
-        if (!shown.problems.isEmpty()) {
-            List<String> lines = new ArrayList<>();
-            for (String p : shown.problems) lines.addAll(Draw.wrap(p, 240));
-            if (Mouse.isCreated()) {
-                int mx = Mouse.getX() * width / mc.displayWidth,
-                    my = height - Mouse.getY() * height / mc.displayHeight - 1;
-                if (mx >= x + 3 * cw && my >= y && mx < x + w && my < y + STATS) tip = lines;
-            }
+        // the problems and the notes (the page's list under the figures) show under the mouse
+        for (int k = 3; k <= 4; k++) {
+            List<String> of = k == 3 ? shown.problems : shown.notes;
+            if (of.isEmpty() || !Mouse.isCreated()) continue;
+            int mx = Mouse.getX() * width / mc.displayWidth, my = height - Mouse.getY() * height / mc.displayHeight - 1;
+            if (mx >= x + k * cw && my >= y && mx < x + (k + 1) * cw && my < y + STATS) tip = notesTip(of);
         }
+    }
+
+    private static List<String> notesTip(List<String> of) {
+        List<String> lines = new ArrayList<>();
+        for (String p : of) {
+            if (!lines.isEmpty()) lines.add("");
+            lines.addAll(Draw.wrap(p, 240));
+        }
+        return lines;
     }
 
     // the side panel over the world: the settings on the left, the game beside it
@@ -860,6 +1005,11 @@ public class PlannerScreen extends GuiScreen implements SettingsColumn.Actions, 
                 w / 2,
                 fy + 4,
                 shown.problems.isEmpty() ? Theme.OK : Theme.WARN);
+            if (mx >= 0 && mx < w && my >= fy && my < fy + 16) {
+                List<String> all = new ArrayList<>(shown.problems);
+                all.addAll(shown.notes);
+                if (!all.isEmpty()) tip = notesTip(all);
+            }
         }
         int bx = 4;
         String[][] acts = { { "baseplanner.randomize", "pri" }, { "baseplanner.place", "" },
@@ -990,7 +1140,7 @@ public class PlannerScreen extends GuiScreen implements SettingsColumn.Actions, 
                     : !WorldEditLink.usable() ? I18n.format("baseplanner.we.server")
                         : Placement.inWorldEdit() ? I18n.format("baseplanner.we.ready")
                             : I18n.format("baseplanner.we.lockFirst"));
-        if (shown != null) for (String wn : shown.warnings) out.add(wn);
+        if (shown != null) for (String wn : shown.notes) out.add(wn);
         return out;
     }
 
@@ -1074,6 +1224,10 @@ public class PlannerScreen extends GuiScreen implements SettingsColumn.Actions, 
             if (button == 0) picker.click(mx, my);
             return;
         }
+        if (overlay != null) {
+            if (button == 0) overlay.click(mx, my);
+            return;
+        }
         if (window != null) {
             for (int i = buttons.size() - 1; i >= 0; i--) {
                 Button b = buttons.get(i);
@@ -1125,6 +1279,10 @@ public class PlannerScreen extends GuiScreen implements SettingsColumn.Actions, 
             picker.wheel(d);
             return;
         }
+        if (overlay != null) {
+            overlay.wheel(d);
+            return;
+        }
         int mx = Mouse.getEventX() * width / mc.displayWidth,
             my = height - Mouse.getEventY() * height / mc.displayHeight - 1;
         if (window != null) winColumn.wheel(mx, my, d);
@@ -1136,6 +1294,10 @@ public class PlannerScreen extends GuiScreen implements SettingsColumn.Actions, 
     protected void keyTyped(char c, int code) {
         if (picker != null) {
             picker.key(c, code);
+            return;
+        }
+        if (overlay != null) {
+            overlay.key(c, code);
             return;
         }
         if (window != null) {
