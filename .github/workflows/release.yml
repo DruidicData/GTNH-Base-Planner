@@ -1,11 +1,9 @@
-# Publishes the mod jar for a release. Either create a release on GitHub (Releases, "Draft a new release", a new tag
-# vX.Y.Z on main, Publish) and this builds the jar and attaches it, or push a tag vX.Y.Z and this creates the release.
+# Publishes the mod jar for a release: create a release on GitHub (Releases, "Draft a new release", a new tag vX.Y.Z
+# on main, Publish), and this builds the jar at that version and attaches it.
 name: Release
 on:
   release:
     types: [published]
-  push:
-    tags: ['v*']
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -13,7 +11,7 @@ jobs:
     permissions:
       contents: write
     env:
-      TAG: ${{ github.event.release.tag_name || github.ref_name }}
+      TAG: ${{ github.event.release.tag_name }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,8 +33,4 @@ jobs:
         run: |
           jar="build/libs/baseplanner-${TAG#v}.jar"
           ls -la "$jar"
-          if [ "${{ github.event_name }}" = release ]; then
-            gh release upload "$TAG" "$jar" --clobber
-          else
-            gh release create "$TAG" "$jar" --title "GTNH Base Planner ${TAG#v}" --notes "For GT New Horizons 2.9 (Minecraft 1.7.10), Java 8 and 17+. Put the jar in your instance's mods folder."
-          fi
+          gh release upload "$TAG" "$jar" --clobber
