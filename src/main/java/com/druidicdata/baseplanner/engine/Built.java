@@ -12,10 +12,12 @@ public final class Built {
     /** The layer of the main floor (layers below it are the basement), and the quarter turns clockwise applied. */
     public final int floorY, facing;
     public final List<String> warnings, problems;
+    /** The materials list as JSON: {total, stacks, rows: [{label, id, meta, item, count, stacks, tierName, above}]}. */
+    public final String materials;
     public final long millis;
 
     Built(String settings, byte[] nbt, int width, int height, int length, int floorY, int facing, List<String> warnings,
-        List<String> problems, long millis) {
+        List<String> problems, String materials, long millis) {
         this.settings = settings;
         this.nbt = nbt;
         this.width = width;
@@ -25,6 +27,7 @@ public final class Built {
         this.facing = facing;
         this.warnings = Collections.unmodifiableList(warnings);
         this.problems = Collections.unmodifiableList(problems);
+        this.materials = materials;
         this.millis = millis;
     }
 }

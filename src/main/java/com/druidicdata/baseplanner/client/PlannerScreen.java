@@ -43,7 +43,7 @@ import com.google.gson.JsonPrimitive;
  * the settings change. Every change goes through the planner's own code, so it does what the website's control
  * does; builds run on the engine's thread and this screen only polls them, so the game never freezes.
  */
-public class PlannerScreen extends GuiScreen implements SettingsColumn.Actions {
+public class PlannerScreen extends GuiScreen implements SettingsColumn.Actions, BlocksPanel.Actions {
 
     private static final String[] SECTIONS = { "plan", "floors", "blocks", "details", "light", "rooms", "materials",
         "about", "export" };
@@ -60,8 +60,11 @@ public class PlannerScreen extends GuiScreen implements SettingsColumn.Actions {
     private final List<Task> tasks = new ArrayList<>();
     private final ArrayDeque<Runnable> changes = new ArrayDeque<>();
     private boolean changing;
-    private JsonObject form;
-    private int formAsked, formShown;
+    private JsonObject form, blocks, mats;
+    private int formAsked, formShown, blocksShown;
+    private Built matsOf;
+    private String adaptNote;
+    private BlockPicker picker;
     private Built shown, layerOf; // the last base built, kept on screen while the next one builds
     private int buildIn = -1, layer = -1, layerDrag = -1;
     private String window, status, find = "";
@@ -200,6 +203,128 @@ public class PlannerScreen extends GuiScreen implements SettingsColumn.Actions {
         set("seed", new JsonPrimitive(1 + random.nextInt(99999)));
     }
 
+    // ------------------------------------------------------------------------------------------------- Blocks
+
+    @Override
+    public int custom(SettingsColumn col, String key, JsonObject item, int X, int yy, int cw, int mx, int my) {
+        switch (key) {
+            case "theme":
+                return BlocksPanel.theme(col, item, blocks, adaptNote, this, X, yy, cw, mx, my);
+            case "themeList":
+                return BlocksPanel.themes(col, blocks, this, X, yy, cw, mx, my);
+            case "parts":
+                return BlocksPanel.parts(col, blocks, this, X, yy, cw, mx, my);
+            case "materials":
+                return BlocksPanel.materials(col, materials(), X, yy, cw, mx, my);
+            default:
+                return -1;
+        }
+    }
+
+    // the materials of the base on screen (parsed once per build)
+    private JsonObject materials() {
+        if (shown != matsOf) {
+            matsOf = shown;
+            mats = shown == null ? null : parse(shown.materials);
+        }
+        return mats;
+    }
+
+    @Override
+    public void useTheme(String name) {
+        change(
+            before -> session.formEngine()
+                .useTheme(before, name));
+    }
+
+    @Override
+    public void adapt() {
+        queue(() -> {
+            String before = session.settings();
+            run(
+                session.formEngine()
+                    .adapt(before),
+                o -> {
+                    changing = false;
+                    String[] r = (String[]) o;
+                    session.pushUndo(before);
+                    session.setSettings(r[0]);
+                    adaptNote = r[1];
+                    askForm();
+                    buildIn = 6;
+                },
+                null);
+        });
+    }
+
+    @Override
+    public void pickPart(JsonObject part) {
+        JsonElement b = part.get("block");
+        picker = new BlockPicker(
+            pickerActions(),
+            SettingsColumn.str(part, "key"),
+            I18n.format("baseplanner.pick.title", SettingsColumn.str(part, "label")),
+            b != null && b.isJsonObject() ? b.getAsJsonObject() : null);
+    }
+
+    /** The block picker, while it is open (for the autotest). */
+    BlockPicker picker() {
+        return picker;
+    }
+
+    JsonObject blocks() {
+        return blocks;
+    }
+
+    private BlockPicker.Actions pickerActions() {
+        return new BlockPicker.Actions() {
+
+            @Override
+            public void ask(JsonObject opts, int n) {
+                String s = session.settings();
+                if (s == null) return;
+                run(
+                    session.formEngine()
+                        .pick(s, opts.toString()),
+                    o -> { if (picker != null) picker.show(parse((String) o), n); },
+                    null);
+            }
+
+            @Override
+            public void choose(String part, JsonObject ref) {
+                picker = null;
+                change(
+                    before -> session.formEngine()
+                        .setPart(before, part, ref.toString()));
+            }
+
+            @Override
+            public void close() {
+                picker = null;
+            }
+        };
+    }
+
+    // a change made by the core from the settings (a theme, a part's block): applied, then the form and the base
+    private void change(java.util.function.Function<String, Future<String>> how) {
+        queue(() -> {
+            String before = session.settings();
+            if (before == null) {
+                changing = false;
+                return;
+            }
+            run(how.apply(before), s -> {
+                changing = false;
+                if (s != null) {
+                    session.setSettings((String) s);
+                    adaptNote = null;
+                    buildIn = 6;
+                }
+                askForm();
+            }, null);
+        });
+    }
+
     /** Randomize with a given seed (the autotest uses a fixed one). */
     void randomize(int seed) {
         String before = session.settings();
@@ -322,6 +447,15 @@ public class PlannerScreen extends GuiScreen implements SettingsColumn.Actions {
                 form = parse((String) o);
             },
             null);
+        run(
+            session.formEngine()
+                .blocks(s),
+            o -> {
+                if (n < blocksShown) return;
+                blocksShown = n;
+                blocks = parse((String) o);
+            },
+            null);
     }
 
     private void keepBuilt(Runnable r) {
@@ -382,6 +516,14 @@ public class PlannerScreen extends GuiScreen implements SettingsColumn.Actions {
         if (side) drawSide(mx, my);
         else drawFull(mx, my);
         if (window != null) drawWindow(mx, my);
+        if (picker != null) {
+            GL11.glPushMatrix();
+            GL11.glTranslatef(0, 0, 300);
+            picker.draw(width, height, mx, my);
+            GL11.glPopMatrix();
+            Draw.tooltip(picker.tooltip(), mx, my, width, height);
+            return;
+        }
         for (Button b : buttons) {
             if (b.label.isEmpty()) continue; // a click area only (the rail, tabs, padlocks, the find box)
             Draw.button(b.x, b.y, b.w, b.h, b.label, b.primary, b.over(mx, my), b.enabled);
@@ -441,6 +583,11 @@ public class PlannerScreen extends GuiScreen implements SettingsColumn.Actions {
             buttons.add(new Button(0, y - 2, w, step, "", false, true, () -> pick(k), null));
         }
         return w;
+    }
+
+    /** Shows a section, as its rail icon does (the autotest uses it). */
+    void showSection(String k) {
+        pick(k);
     }
 
     private void pick(String k) {
@@ -762,7 +909,15 @@ public class PlannerScreen extends GuiScreen implements SettingsColumn.Actions {
         JsonArray groups = new JsonArray();
         JsonObject g = new JsonObject();
         g.addProperty("label", SettingsColumn.str(win, "label"));
-        g.add("items", win.get("items"));
+        JsonArray items = new JsonArray();
+        for (JsonElement i : SettingsColumn.arr(win, "items")) items.add(i);
+        if ("themeWin".equals(window)) {
+            JsonObject list = new JsonObject();
+            list.addProperty("type", "custom");
+            list.addProperty("key", "themeList");
+            items.add(list);
+        }
+        g.add("items", items);
         groups.add(g);
         winColumn.place(x, y + 19, w, h - 19);
         winColumn.draw(groups, parse(session.settings()), mx, my);
@@ -915,6 +1070,10 @@ public class PlannerScreen extends GuiScreen implements SettingsColumn.Actions {
 
     @Override
     protected void mouseClicked(int mx, int my, int button) {
+        if (picker != null) {
+            if (button == 0) picker.click(mx, my);
+            return;
+        }
         if (window != null) {
             for (int i = buttons.size() - 1; i >= 0; i--) {
                 Button b = buttons.get(i);
@@ -962,6 +1121,10 @@ public class PlannerScreen extends GuiScreen implements SettingsColumn.Actions {
         super.handleMouseInput();
         int d = Mouse.getEventDWheel();
         if (d == 0) return;
+        if (picker != null) {
+            picker.wheel(d);
+            return;
+        }
         int mx = Mouse.getEventX() * width / mc.displayWidth,
             my = height - Mouse.getEventY() * height / mc.displayHeight - 1;
         if (window != null) winColumn.wheel(mx, my, d);
@@ -971,6 +1134,10 @@ public class PlannerScreen extends GuiScreen implements SettingsColumn.Actions {
 
     @Override
     protected void keyTyped(char c, int code) {
+        if (picker != null) {
+            picker.key(c, code);
+            return;
+        }
         if (window != null) {
             if (winColumn.key(c, code)) return;
             if (code == Keyboard.KEY_ESCAPE) {

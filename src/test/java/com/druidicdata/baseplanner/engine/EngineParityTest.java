@@ -203,4 +203,68 @@ class EngineParityTest {
                 .toString()
                 .contains("width"));
     }
+
+    @Test
+    void givesTheBlocksSectionAndChangesItAsThePage() throws Exception {
+        String plan = engine.adopt("{}")
+            .get(1, TimeUnit.MINUTES);
+        JsonObject blocks = new JsonParser().parse(
+            engine.blocks(plan)
+                .get(1, TimeUnit.MINUTES))
+            .getAsJsonObject();
+        assertEquals(
+            8,
+            blocks.getAsJsonArray("strip")
+                .size(),
+            "a theme's strip of eight parts");
+        String theme = blocks.getAsJsonArray("themes")
+            .get(1)
+            .getAsJsonObject()
+            .get("name")
+            .getAsString();
+        String themed = engine.useTheme(plan, theme)
+            .get(1, TimeUnit.MINUTES);
+        assertEquals(
+            theme,
+            new JsonParser().parse(themed)
+                .getAsJsonObject()
+                .get("preset")
+                .getAsString());
+        assertEquals(
+            null,
+            engine.useTheme(plan, "no such theme")
+                .get(1, TimeUnit.MINUTES));
+        String parted = engine.setPart(themed, "wall", "{\"id\":\"minecraft:stone\",\"meta\":0,\"glow\":false}")
+            .get(1, TimeUnit.MINUTES);
+        JsonObject p = new JsonParser().parse(parted)
+            .getAsJsonObject();
+        assertEquals(
+            "minecraft:stone",
+            p.getAsJsonObject("palette")
+                .getAsJsonObject("wall")
+                .get("id")
+                .getAsString());
+        assertTrue(
+            p.get("preset")
+                .isJsonNull(),
+            "a part changed by hand leaves the theme");
+        JsonObject picked = new JsonParser().parse(
+            engine.pick(plan, "{\"q\":\"black concrete\",\"limit\":5}")
+                .get(1, TimeUnit.MINUTES))
+            .getAsJsonObject();
+        assertTrue(
+            picked.getAsJsonArray("rows")
+                .size() > 0);
+        String[] adapted = engine.adapt(plan.replace("\"progress\":null", "\"progress\":\"Steam\""))
+            .get(1, TimeUnit.MINUTES);
+        assertTrue(adapted[1].endsWith("Undo goes back."), adapted[1]);
+        Built b = engine.generate(plan)
+            .get(1, TimeUnit.MINUTES);
+        assertTrue(
+            new JsonParser().parse(b.materials)
+                .getAsJsonObject()
+                .get("total")
+                .getAsInt() > 0,
+            "the materials list");
+    }
 }

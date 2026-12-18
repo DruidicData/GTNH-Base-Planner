@@ -27,20 +27,26 @@ time.
    whole section) when you Randomize. **Undo** goes back before the last Randomize.
 4. **Randomize** picks a random base that passes the planner's checks (every room reachable and usable, stairs
    between floors, no dark spots), exactly as the website's Randomize button does.
-5. **In the world** (beside Map) turns the planner into a panel on the left with the game beside it. Once the base
+5. **Blocks** shows your theme and its blocks as the game's own items. **Change theme...** lists every theme with
+   the stage its blocks need (marked when it's past your **My progress**). Click a part (Walls, Floors, Lights...)
+   to choose its block from the pack's blocks: search by name, mod or id, or pick a colour and get the nearest
+   blocks first, with the website's filters; tick **Glowing** to make a full block a light with the Architect's
+   Glowbrush. **Adapt to my tier** swaps blocks you can't make yet for the nearest you can. **Materials** lists
+   every block to gather, with counts, stacks and the stage each needs.
+6. **In the world** (beside Map) turns the planner into a panel on the left with the game beside it. Once the base
    is placed, it changes in the world (in Schematica, and in WorldEdit's clipboard) as you change the settings.
-6. **Place here** closes the screen. The base now follows where you look, with its front towards you: its
+7. **Place here** closes the screen. The base now follows where you look, with its front towards you: its
    front-centre stands on the block you look at, its main floor level with that block (a basement goes below), and
    it stretches away from you. A yellow box shows its size, a green line the main floor, grey lines the chunk
    borders. The base is turned by the planner itself, so slopes, stairs and ladders face the right way (Schematica's
    own rotate is never used: it breaks ArchitectureCraft slopes).
-7. Press **Enter** to lock it. Then the arrow keys move it (as you look), **Page Up** and **Page Down** raise and
+8. Press **Enter** to lock it. Then the arrow keys move it (as you look), **Page Up** and **Page Down** raise and
    lower it, **R** turns it, **Enter** unlocks it, and **Backspace** stops placing. All of these keys can be
    rebound under Controls, "Base Planner".
-8. With **Schematica**, the base is already loaded and in place: its hologram shows where every block goes, and you
+9. With **Schematica**, the base is already loaded and in place: its hologram shows where every block goes, and you
    can print it or build by hand. Without it, or if your Schematica differs, the file is in `schematics/` and a chat
    line tells you its name.
-9. With **WorldEdit** in single player (or on a LAN you host), the locked base is also in your WorldEdit clipboard,
+10. With **WorldEdit** in single player (or on a LAN you host), the locked base is also in your WorldEdit clipboard,
    with its origin at the placement: press **Paste (WorldEdit)** in the planner, or type `//paste -o`. `//undo`
    takes it back. WorldEdit isn't part of GTNH; add [WorldEdit for GTNH](https://github.com/GTNewHorizons/worldedit-gtnh/releases)
    if you want it. On a dedicated server, WorldEdit needs this mod on the server too, which comes later; use
@@ -78,7 +84,8 @@ The version comes from the latest git tag. Without one, set it: `VERSION=0.2.0-d
   fixed seed, saves the base and loads it back with Schematica's reader; changes settings through the screen
   (the floors, the style, a padlock, a value it must refuse) and checks the controls and the rebuilt base; then uses
   the screen with the mouse and keys (a dropdown, a number box, a slider, the Castle options window, Find a
-  setting) and checks each change; then it makes a flat creative world, places
+  setting) and checks each change; then the Blocks section (a theme from Change theme..., the Walls from the block
+  picker by name, the Floors by colour and glowing, the materials list); then it makes a flat creative world, places
   the base in each of the four facings, checks Schematica shows it at the right corner, pastes it with WorldEdit and
   compares every block with the schematic, and opens the side panel over the world. It logs `BASEPLANNER AUTOTEST` lines and quits.
 

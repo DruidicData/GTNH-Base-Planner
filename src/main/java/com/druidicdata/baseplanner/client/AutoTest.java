@@ -275,6 +275,18 @@ final class AutoTest {
 
     // the screen used as a player uses it: mouse presses and keys at the places the controls were drawn
     private static void ui() {
+        if (step != stallStep) {
+            stallStep = step;
+            stall = 0;
+        } else if (++stall > 1200) { // a minute on one step: say where it stopped, rather than wait for ever
+            BlockPicker p = screen.picker();
+            throw new IllegalStateException(
+                "stuck at step " + step
+                    + ": busy="
+                    + screen.isBusy()
+                    + " picker="
+                    + (p == null ? "none" : "asked " + p.asked() + " upToDate " + p.upToDate()));
+        }
         if (--wait > 0 || screen.isBusy()) return;
         SettingsColumn col = screen.column();
         com.google.gson.JsonObject s = PlannerScreen.parse(
@@ -356,8 +368,172 @@ final class AutoTest {
                     throw new IllegalStateException("finding moat shows no Moat switch");
                 BasePlanner.LOG
                     .info("BASEPLANNER AUTOTEST ui find OK: dropdown, number box, slider, window and find all work");
-                step = 49;
+                step = 50;
                 wait = 60;
+                break;
+            }
+            case 50: { // the Blocks section: open the themes
+                screen.showSection("blocks");
+                scrolls = 0;
+                step = 51;
+                wait = 10;
+                break;
+            }
+            case 51: {
+                if (screen.blocks() == null) break;
+                click(col.where("blocks:themes"));
+                if (!"themeWin".equals(screen.window())) throw new IllegalStateException("the themes did not open");
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui themes open");
+                step = 52;
+                wait = 60;
+                break;
+            }
+            case 52: { // ...choose a theme other than the one in use
+                for (com.google.gson.JsonElement e : screen.blocks()
+                    .getAsJsonArray("themes")) {
+                    com.google.gson.JsonObject t = e.getAsJsonObject();
+                    if (SettingsColumn.bool(t, "chosen")) continue;
+                    theme = SettingsColumn.str(t, "name");
+                    break;
+                }
+                int[] r = screen.windowColumn()
+                    .where("theme:" + theme);
+                if (r == null || r[1] + r[3] > screen.windowColumn().y + screen.windowColumn().h) {
+                    screen.windowColumn()
+                        .wheel(screen.windowColumn().x + 10, screen.windowColumn().y + 10, -120);
+                    if (++scrolls > 80) throw new IllegalStateException("no " + theme + " theme");
+                    break;
+                }
+                click(r);
+                scrolls = 0;
+                step = 53;
+                break;
+            }
+            case 53: { // the theme is in use; close the window and open the picker for the walls
+                expect("preset", theme, s);
+                if (screen.window() != null) screen.keyTyped((char) 27, org.lwjgl.input.Keyboard.KEY_ESCAPE);
+                int[] r = col.where("part:wall");
+                if (r == null || r[1] + r[3] > col.y + col.h) {
+                    col.wheel(col.x + 10, col.y + 10, -120);
+                    if (++scrolls > 40) throw new IllegalStateException("no Walls part");
+                    break;
+                }
+                click(r);
+                if (screen.picker() == null) throw new IllegalStateException("the block picker did not open");
+                for (char c : "black concrete".toCharArray()) screen.keyTyped(c, 0);
+                step = 54;
+                break;
+            }
+            case 54: { // the picker lists what was looked for
+                BlockPicker p = screen.picker();
+                com.google.gson.JsonObject l = p.list();
+                if (l == null || !p.upToDate()) break;
+                com.google.gson.JsonArray rows = l.getAsJsonArray("rows");
+                if (rows.size() == 0) throw new IllegalStateException("the picker found no black concrete");
+                for (com.google.gson.JsonElement e : rows) {
+                    String q = (SettingsColumn.str(e.getAsJsonObject(), "label") + " "
+                        + SettingsColumn.str(e.getAsJsonObject(), "id")).toLowerCase(java.util.Locale.ROOT);
+                    if (!q.contains("black") || !q.contains("concrete"))
+                        throw new IllegalStateException("the picker lists " + q);
+                }
+                picked = SettingsColumn.str(
+                    rows.get(0)
+                        .getAsJsonObject(),
+                    "id");
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui picker: {} ({})", SettingsColumn.str(l, "count"), picked);
+                step = 55;
+                wait = 60;
+                break;
+            }
+            case 55: { // ...choose the first
+                click(
+                    screen.picker()
+                        .where("row:0"));
+                step = 56;
+                break;
+            }
+            case 56: { // the walls changed and the plan no longer follows the theme; now find a block by colour
+                String wall = s.getAsJsonObject("palette")
+                    .getAsJsonObject("wall")
+                    .get("id")
+                    .getAsString();
+                if (!picked.equals(wall) || !s.get("preset")
+                    .isJsonNull()) throw new IllegalStateException("the walls are " + wall + ", not " + picked);
+                int[] r = col.where("part:floor");
+                if (r == null || r[1] + r[3] > col.y + col.h) {
+                    col.wheel(col.x + 10, col.y + 10, -120);
+                    if (++scrolls > 40) throw new IllegalStateException("no Floors part");
+                    break;
+                }
+                click(r);
+                step = 61;
+                break;
+            }
+            case 61: { // the picker is drawn: search by colour, and tick Glowing
+                click(
+                    screen.picker()
+                        .where("mode:colour"));
+                for (char c : "c03030".toCharArray()) screen.keyTyped(c, 0);
+                step = 62;
+                break;
+            }
+            case 62: {
+                click(
+                    screen.picker()
+                        .where("glow"));
+                step = 57;
+                break;
+            }
+            case 57: {
+                BlockPicker p = screen.picker();
+                com.google.gson.JsonObject l = p.list();
+                if (l == null || !p.upToDate()
+                    || !SettingsColumn.str(l, "count")
+                        .equals("nearest to #c03030"))
+                    break;
+                com.google.gson.JsonObject first = l.getAsJsonArray("rows")
+                    .get(0)
+                    .getAsJsonObject();
+                picked = SettingsColumn.str(first, "id") + ":" + SettingsColumn.num(first, "meta");
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui colour: nearest {}", picked);
+                step = 58;
+                wait = 60;
+                break;
+            }
+            case 58: {
+                click(
+                    screen.picker()
+                        .where("row:0"));
+                step = 59;
+                break;
+            }
+            case 59: { // the floor is that block, glowing; then the materials list of the rebuilt base
+                com.google.gson.JsonObject fl = s.getAsJsonObject("palette")
+                    .getAsJsonObject("floor");
+                String got = SettingsColumn.str(fl, "id") + ":" + SettingsColumn.num(fl, "meta");
+                if (!picked.equals(got)) throw new IllegalStateException("the floor is " + got + ", not " + picked);
+                Built b = ClientProxy.session()
+                    .built();
+                if (b == null || !b.settings.equals(
+                    ClientProxy.session()
+                        .settings()))
+                    break;
+                screen.showSection("materials");
+                com.google.gson.JsonObject m = PlannerScreen.parse(b.materials);
+                BasePlanner.LOG.info(
+                    "BASEPLANNER AUTOTEST ui materials: {} blocks of {} kinds, floor glowing={}",
+                    SettingsColumn.num(m, "total"),
+                    m.getAsJsonArray("rows")
+                        .size(),
+                    SettingsColumn.bool(fl, "glow"));
+                step = 60;
+                wait = 80;
+                break;
+            }
+            case 60: {
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui blocks OK: themes, parts, picker and materials all work");
+                step = 49;
+                wait = 2;
                 break;
             }
             default: {
@@ -367,8 +543,9 @@ final class AutoTest {
         }
     }
 
-    private static int scrolls;
+    private static int scrolls, stallStep, stall;
     private static boolean flank;
+    private static String theme, picked;
 
     private static void click(int[] r) {
         if (r == null) throw new IllegalStateException("a control the autotest needs was not drawn");
@@ -435,7 +612,7 @@ final class AutoTest {
                         formCheck();
                         step = 40;
                         wait = 5;
-                    } else if (step >= 40 && step < 60) {
+                    } else if (step >= 40 && step < 70) {
                         ui();
                     } else if (step == 4 && --wait <= 0) {
                         world(mc);

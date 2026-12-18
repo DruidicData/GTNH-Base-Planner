@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.14.1 core (3454c801ab6a). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.14.1 core (54644e627e95). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -21,15 +21,20 @@ var PlannerCore = (() => {
   // entry.mjs
   var entry_exports = {};
   __export(entry_exports, {
+    adapt: () => adapt,
     adopt: () => adopt,
+    blocks: () => blocks,
     defaults: () => defaults,
     form: () => form2,
     generate: () => generate2,
     init: () => init,
     lock: () => lock,
+    pick: () => pick2,
     randomize: () => randomize,
     set: () => set,
+    setPart: () => setPart2,
     themes: () => themes2,
+    useTheme: () => useTheme2,
     version: () => version
   });
 
@@ -1119,9 +1124,9 @@ var PlannerCore = (() => {
     const xr = [[0, RD - 1], ...xs.map(([, b]) => [b + 1, b + RD])], zr = [[0, RD - 1], ...zs.map(([, b]) => [b + 1, b + RD])];
     for (const [a, b] of xr) road(p, R(a, 0, Math.min(W2 - 1, b), L - 1), "z");
     for (const [a, b] of zr) road(p, R(0, a, W2 - 1, Math.min(L - 1, b)), "x");
-    const blocks = [];
-    for (const [z0, z1] of zs) for (const [x0, x1] of xs) blocks.push({ x0, z0, x1, z1 });
-    const order = blocks.map((b, i) => ({ b, d: Math.hypot((b.x0 + b.x1) / 2 - W2 / 2, (b.z0 + b.z1) / 2 - L / 2) + rand() * 4 })).sort((a, b) => a.d - b.d);
+    const blocks2 = [];
+    for (const [z0, z1] of zs) for (const [x0, x1] of xs) blocks2.push({ x0, z0, x1, z1 });
+    const order = blocks2.map((b, i) => ({ b, d: Math.hypot((b.x0 + b.x1) / 2 - W2 / 2, (b.z0 + b.z1) / 2 - L / 2) + rand() * 4 })).sort((a, b) => a.d - b.d);
     let built = 0, blocksBuilt = 0;
     order.forEach(({ b }, k) => {
       const want = n - built, roll = rand();
@@ -2870,7 +2875,7 @@ var PlannerCore = (() => {
       }
     }
     while (chosen.length && chosen.length < want) {
-      let pick2 = null, far = -1;
+      let pick3 = null, far = -1;
       for (const c of best) {
         if (chosen.some((d) => overlap(c, d))) continue;
         const gp = group(c);
@@ -2878,11 +2883,11 @@ var PlannerCore = (() => {
         const dist2 = Math.min(...chosen.map((d) => Math.hypot(cx(c) - cx(d), cz(c) - cz(d))));
         if (dist2 > far + 1e-9) {
           far = dist2;
-          pick2 = gp;
+          pick3 = gp;
         }
       }
-      if (!pick2 || far < 12) break;
-      chosen.push(...pick2);
+      if (!pick3 || far < 12) break;
+      chosen.push(...pick3);
     }
     const done = /* @__PURE__ */ new Set();
     chosen.forEach((c, i) => {
@@ -4028,12 +4033,12 @@ var PlannerCore = (() => {
     return model;
     function outdoors() {
       const g = lay.ground, P0 = plans[0];
-      const ROLE = [null, "road", "roadLine", "sidewalk", "yard", "green", "path", "plaza"];
+      const ROLE2 = [null, "road", "roadLine", "sidewalk", "yard", "green", "path", "plaza"];
       const paved = new Uint8Array(W2 * L);
       for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
         const i = at(x, z);
         if (!g[i] || g[i] === GROUND.MOAT || P0.T(x, z) !== OUT || vox[idx(x, F2, z)] || vox[idx(x, F2 + 1, z)]) continue;
-        setAbs(x, F2, z, role(ROLE[g[i]]));
+        setAbs(x, F2, z, role(ROLE2[g[i]]));
         paved[i] = 1;
       }
       const G3 = GROUND, post = role("lampPost"), lamp = role("streetLight");
@@ -4052,12 +4057,12 @@ var PlannerCore = (() => {
       const lamps = cfg.streetLamps !== false, hiddenAt = [];
       const canGlow = (r) => !!r && !r.glow && !r.light && !(r.flags & 1) && (!(r.flags & 4) || r.id === "minecraft:grass");
       const groundGlow = (x, z) => {
-        let r = roleBlock(ROLE[g[at(x, z)]]);
+        let r = roleBlock(ROLE2[g[at(x, z)]]);
         if (!canGlow(r)) {
           for (const [, dx, dz] of D4) {
             const j = at(x + dx, z + dz);
-            if (inb(x + dx, z + dz) && paved[j] && canGlow(roleBlock(ROLE[g[j]]))) {
-              r = roleBlock(ROLE[g[j]]);
+            if (inb(x + dx, z + dz) && paved[j] && canGlow(roleBlock(ROLE2[g[j]]))) {
+              r = roleBlock(ROLE2[g[j]]);
               break;
             }
           }
@@ -5930,7 +5935,7 @@ var PlannerCore = (() => {
     const Hl = H + LIGHT_HEADROOM, N = W2 * L * Hl, NV = vox.length;
     const light = new Uint8Array(N);
     const emit = pal.map((p) => p ? p.glow ? 15 : p.light | 0 : 0);
-    const passes = pal.map((p) => !p || (p.flags & 1) === 1);
+    const passes2 = pal.map((p) => !p || (p.flags & 1) === 1);
     const buckets = Array.from({ length: 16 }, () => []);
     for (let i = 0; i < NV; i++) {
       const e = emit[vox[i]];
@@ -5954,7 +5959,7 @@ var PlannerCore = (() => {
         if (y > 0) nb.push(i - WL);
         if (y < Hl - 1) nb.push(i + WL);
         for (const j of nb) {
-          if (j < NV && !passes[vox[j]]) continue;
+          if (j < NV && !passes2[vox[j]]) continue;
           if (light[j] < lv - 1) {
             light[j] = lv - 1;
             buckets[lv - 1].push(j);
@@ -5968,7 +5973,7 @@ var PlannerCore = (() => {
   function spread(model, start, lv) {
     const { W: W2, L, vox, pal, light } = model;
     const WL = W2 * L, Hl = light.length / WL, NV = vox.length;
-    const passes = pal.map((p) => !p || (p.flags & 1) === 1);
+    const passes2 = pal.map((p) => !p || (p.flags & 1) === 1);
     light[start] = Math.max(light[start], lv);
     let front = [start];
     while (front.length) {
@@ -5984,7 +5989,7 @@ var PlannerCore = (() => {
         if (z < L - 1) nb.push(i + W2);
         if (y > 0) nb.push(i - WL);
         if (y < Hl - 1) nb.push(i + WL);
-        for (const j of nb) if ((j >= NV || passes[vox[j]]) && light[j] < v) {
+        for (const j of nb) if ((j >= NV || passes2[vox[j]]) && light[j] < v) {
           light[j] = v;
           next.push(j);
         }
@@ -6294,8 +6299,23 @@ var PlannerCore = (() => {
     OTHER = i;
   };
   var NOVELTY = /\bore\b|_ore|ore[A-Z]|blockores|rainbow|futura|valentine|hazard|warning|sign|creative|infinity|chaos|lava|portal/i;
+  var defaultFilters = () => Object.fromEntries(FILTERS.map((f) => [f.key, f.on]));
+  function passes(r, on) {
+    for (const f of FILTERS) if (on[f.key] && !f.ok(r)) return false;
+    return true;
+  }
   var labOf = (r) => r._lab || (r._lab = hexLab(r.color));
   var sameBlock = (a, b) => !!a && !!b && a.id === b.id && (a.meta | 0) === (b.meta | 0);
+  function nearest(colour, rows, k = 60, on = defaultFilters()) {
+    const lab = typeof colour === "string" ? hexLab(colour) : colour;
+    const out = [];
+    for (const r of rows) {
+      if (!passes(r, on)) continue;
+      out.push({ row: r, d: dist(lab, labOf(r)) });
+    }
+    out.sort((a, b) => a.d - b.d || a.row.label.localeCompare(b.row.label));
+    return out.slice(0, k);
+  }
   var GREY_POP_H = Math.atan2(hexLab("1b6c8e")[2], hexLab("1b6c8e")[1]);
   function blockKind(r) {
     const m = String(r.label).match(/\b(stairs|slab|fence|pane|wall|bars|carpet|door|trapdoor|button)\b/i);
@@ -6357,12 +6377,12 @@ var PlannerCore = (() => {
   // ../../docs/js/randomize.js
   var LOCK_WITH = { floors: ["floorPlans"], perRoom: ["accentShift", "roomOverrides", "roomNames"], preset: ["palette"] };
   function randomSettings(rand, presets2, fixed = {}, opts = {}) {
-    const pick2 = (a) => a[Math.floor(rand() * a.length)];
+    const pick3 = (a) => a[Math.floor(rand() * a.length)];
     const int = (a, b) => a + Math.floor(rand() * (Math.max(a, b) - a + 1));
     const chance = (p) => rand() < p;
     const has = (k) => fixed[k] !== void 0;
     const v = (k, gen) => has(k) ? fixed[k] : gen();
-    const style = v("style", () => pick2(Object.keys(STYLES).filter((k) => !STYLES[k].castle && (!(opts.symmetric || opts.mirror) || STYLES[k].sym))));
+    const style = v("style", () => pick3(Object.keys(STYLES).filter((k) => !STYLES[k].castle && (!(opts.symmetric || opts.mirror) || STYLES[k].sym))));
     const district2 = !!(STYLES[style] && STYLES[style].district);
     const tower = style === "tower";
     const width = v("width", () => tower ? int(5, 10) * 8 : int(district2 ? 9 : 6, 18) * 8);
@@ -6372,15 +6392,15 @@ var PlannerCore = (() => {
     const minDoor = has("door") ? Math.min(fixed.door, 9) : 0;
     const corridor = v("corridor", () => int(Math.max(3, minDoor), Math.max(6, minDoor)));
     const door = v("door", () => int(2, Math.min(corridor, 5)));
-    const floors = v("floors", () => Math.max(tower ? int(3, 6) : pick2([1, 1, 2, 2, 2, 3, 3, 4]), has("atrium") ? fixed.atrium | 0 : 1));
+    const floors = v("floors", () => Math.max(tower ? int(3, 6) : pick3([1, 1, 2, 2, 2, 3, 3, 4]), has("atrium") ? fixed.atrium | 0 : 1));
     const lockedHub = has("hubH") ? fixed.hubH : null;
     const roomH = v("roomH", () => int(6, lockedHub ? Math.min(14, lockedHub) : 14));
     const corrH = v("corrH", () => int(5, roomH));
     const centers = style === "ring" ? ["hub", "courtyard"] : style === "spine" ? ["hub", "none"] : ["hub"];
     const dirs = ["N", "S", "E", "W"].filter(() => chance(0.7));
     const SHAPES = ["rect", "rect", "rect", "round", "mixed", "mixed", "hub"];
-    const roomShape = v("roomShape", () => pick2(SHAPES));
-    const floorPlans = Array.from({ length: floors - 1 }, () => !has("roomShape") && chance(0.5) ? { roomShape: pick2(SHAPES) } : {});
+    const roomShape = v("roomShape", () => pick3(SHAPES));
+    const floorPlans = Array.from({ length: floors - 1 }, () => !has("roomShape") && chance(0.5) ? { roomShape: pick3(SHAPES) } : {});
     const out = {
       style,
       width,
@@ -6389,11 +6409,11 @@ var PlannerCore = (() => {
       corridor,
       door,
       roomShape,
-      roundRoof: tower ? chance(0.85) ? "spire" : "dome" : pick2(["dome", "dome", "dome", "spire", "flat", "flat"]),
+      roundRoof: tower ? chance(0.85) ? "spire" : "dome" : pick3(["dome", "dome", "dome", "spire", "flat", "flat"]),
       hall: int(4, 14),
       skybridge: chance(0.85),
       floatBridges: style === "pavilion" && floors > 1 && chance(0.4),
-      center: pick2(centers),
+      center: pick3(centers),
       entrances: dirs.length >= 2 ? dirs : ["N", "S"],
       seed: int(1, 99999),
       floors,
@@ -6410,11 +6430,11 @@ var PlannerCore = (() => {
       doorH: int(3, Math.min(6, corrH - 1)),
       basement: chance(0.3),
       basementH: int(3, 6),
-      floorStyle: pick2([...DESIGN_KEYS.filter((k) => k !== "plain" && k !== "pads"), "mixed", "mixed", "mixed"]),
-      corridorEdges: pick2(["light", "accent", "none"]),
-      windows: pick2(["slots", "tall", "none"]),
+      floorStyle: pick3([...DESIGN_KEYS.filter((k) => k !== "plain" && k !== "pads"), "mixed", "mixed", "mixed"]),
+      corridorEdges: pick3(["light", "accent", "none"]),
+      windows: pick3(["slots", "tall", "none"]),
       courtyard: chance(0.75) ? "glass" : "open",
-      lightSpacing: opts.symmetric || opts.mirror ? pick2([5, 7]) : int(4, 7),
+      lightSpacing: opts.symmetric || opts.mirror ? pick3([5, 7]) : int(4, 7),
       autoLight: true,
       // always: no spot may be left dark
       floorLights: chance(0.7),
@@ -6432,7 +6452,7 @@ var PlannerCore = (() => {
       trim: chance(0.8),
       bevel: chance(0.6),
       roofSlope: chance(0.8),
-      preset: pick2(presets2),
+      preset: pick3(presets2),
       perRoom: chance(0.8),
       accentShift: int(0, 14),
       roomOverrides: {},
@@ -7666,12 +7686,12 @@ var PlannerCore = (() => {
     const blockOf = pal.map((p) => p ? local.get(blockName(p)) : 0);
     const dataOf = pal.map((p) => p ? isAC(p) ? 0 : p.meta & 15 : 0);
     const N = W2 * L * H;
-    const blocks = new Uint8Array(N), data = new Uint8Array(N);
+    const blocks2 = new Uint8Array(N), data = new Uint8Array(N);
     const tes = [];
     for (let i = 0; i < N; i++) {
       const v = vox[i];
       if (!v) continue;
-      blocks[i] = blockOf[v];
+      blocks2[i] = blockOf[v];
       data[i] = dataOf[v];
       const p = pal[v];
       if (isAC(p)) {
@@ -7686,7 +7706,7 @@ var PlannerCore = (() => {
       Height: ["short", H],
       Length: ["short", L],
       Materials: ["string", "Alpha"],
-      Blocks: ["bytes", blocks],
+      Blocks: ["bytes", blocks2],
       Data: ["bytes", data],
       Entities: ["list", ["compound", []]],
       TileEntities: ["list", ["compound", tes]],
@@ -8012,6 +8032,227 @@ var PlannerCore = (() => {
     return !keys.length ? "none" : n === keys.length ? "all" : n ? "some" : "off";
   };
 
+  // ../../docs/js/parts.js
+  var THEME_STRIP = ["wall", "base", "pillar", "accent", "floor", "aisle", "ceiling", "light"];
+  var PART_GROUPS = [
+    ["Walls", ["wall", "base", "pillar", "skirting", "accent", "frame"]],
+    ["Floors and ceilings", ["floor", "aisle", "ceiling", "spire"]],
+    ["Lights and glass", ["light", "bar", "trim", "window", "glass"]],
+    ["Stairs and basement", ["stairs", "rail", "subFloor", "subWall"]],
+    ["Slopes and supports", ["slope", "support", "supportCap"]],
+    ["Outdoors", ["road", "roadLine", "sidewalk", "yard", "green", "path", "plaza", "lampPost", "streetLight"]],
+    ["Castle", ["portcullis", "bridgeDeck", "bridgeFrame", "chain"]]
+  ];
+  var ROLE = Object.fromEntries(ROLES.map((r) => [r.key, r]));
+  function roleShown(S, r) {
+    if (r.sub && !S.basement) return false;
+    if (r.stairs && !S.basement && S.floors < 2) return false;
+    if (r.shapes && !S.shapes) return false;
+    if (r.overhang && (S.floors < 2 || !S.overhang)) return false;
+    if (r.ground && !STYLES[S.style]?.district && !(S.perimeterWall && !STYLES[S.style]?.castle && ["yard", "sidewalk"].includes(r.key))) return false;
+    if (r.spire && S.roundRoof !== "spire" && !S.bartizans && !(S.style === "castle" && S.towerRoof === "spire")) return false;
+    if (r.castle && !(S.style === "castle" && S[r.castle] && (r.castle !== "drawbridge" || S.moat))) return false;
+    return true;
+  }
+  function partGroups(S) {
+    const grouped = new Set(PART_GROUPS.flatMap(([, ks]) => ks));
+    const groups = [...PART_GROUPS, ["Other", ROLES.map((x) => x.key).filter((k) => !grouped.has(k))]];
+    return groups.map(([name, keys]) => [name, keys.map((k) => ROLE[k]).filter((x) => x && roleShown(S, x))]).filter(([, rs]) => rs.length);
+  }
+  function useTheme(S, name, cat2) {
+    const p = presets(cat2)[name];
+    if (!p) return false;
+    S.preset = name;
+    S.paletteFrom = null;
+    S.palette = p;
+    return true;
+  }
+  function setPart(S, key, ref) {
+    if (!ROLE[key] || !ref || !ref.id) return false;
+    S.palette[key] = ref;
+    S.preset = null;
+    return true;
+  }
+  var acId = (p) => p.glow ? "ArchitectureCraft:shapeSE" : p.shape != null ? "ArchitectureCraft:shape" : p.id;
+  var howTo = (p) => p.shape != null ? `${p.label.replace(/^.*\((.*)\)$/, "$1")} shapes cut from ${p.id}:${p.meta} on the Architect's Sawbench${p.glow ? ", then glowbrushed" : ""}` : p.glow ? `Square (Glow) shapes cut from ${p.id}:${p.meta} on the Architect's Sawbench, then glowbrushed` : "";
+  var sawTier = (cat2) => cat2.byKey.get(blockKey("ArchitectureCraft:sawbench", 0))?.tier ?? 2;
+  var needTier = (cat2, p) => Math.max(p.tier ?? 0, p.shape != null || p.glow ? sawTier(cat2) : 0);
+  function gradientShown(S, p) {
+    const round = anyRoundRooms(S);
+    if (p.key === "towerWall") return round;
+    if (p.key === "dome") return round && S.roundRoof === "dome";
+    if (p.key === "spire") return round && S.roundRoof === "spire";
+    return true;
+  }
+  function aboveTier(S, cat2) {
+    const p = progressIndex(S, cat2);
+    if (p < 0) return [];
+    const info = (r) => blockInfo(cat2, r), out = [];
+    for (const r of ROLES) {
+      if (!roleShown(S, r)) continue;
+      const i = info(S.palette[r.key]);
+      if (i && i.tier > p) out.push({ where: r.label, row: i });
+    }
+    for (const g of GRADIENT_PARTS) {
+      const gr = S.gradients[g.key];
+      if (!gr || !gradientShown(S, g)) continue;
+      for (const st of gr.steps || []) {
+        const i = info(st);
+        if (i && i.tier > p) out.push({ where: `${g.label} gradient`, row: i });
+      }
+    }
+    for (const [room, ov] of Object.entries(S.roomOverrides || {}))
+      for (const k of ["accent", "bar"]) {
+        const i = ov[k] && info(ov[k]);
+        if (i && i.tier > p) out.push({ where: room, row: i });
+      }
+    return out;
+  }
+  function adaptTheme(S, cat2) {
+    setProgress(progressIndex(S, cat2));
+    const swaps = adaptToTier(S, cat2);
+    if (S.preset) {
+      S.paletteFrom = `${S.preset} for ${S.progress}`;
+      S.preset = null;
+    }
+    return { swaps, note: adaptNote(swaps, cat2) };
+  }
+  function adaptNote(swaps, cat2) {
+    const tn = (i) => cat2.tiers[i] || "?";
+    const done = swaps.filter((w) => w.to), none = swaps.filter((w) => !w.to);
+    return (done.length ? `Swapped ${done.map((w) => `${w.from.label} (${tn(w.from.tier)}) for ${w.to.label} (${tn(w.to.tier)})`).join("; ")}.` : "") + (none.length ? ` Nothing you can make yet stands in for ${none.map((w) => w.from.label).join(", ")}.` : "") + " Undo goes back.";
+  }
+  function materials(m) {
+    const rows = /* @__PURE__ */ new Map();
+    m.pal.forEach((p, i) => {
+      if (!p || !m.counts[i]) return;
+      const k = `${p.id}|${p.meta}|${p.glow}|${p.shape ?? ""}`;
+      if (rows.has(k)) rows.get(k)[1] += m.counts[i];
+      else rows.set(k, [p, m.counts[i]]);
+    });
+    return [...rows.values()].sort((a, b) => b[1] - a[1]);
+  }
+  function materialRows(m, S, cat2) {
+    const prog = progressIndex(S, cat2), rows = materials(m);
+    return {
+      total: rows.reduce((a, [, n]) => a + n, 0),
+      stacks: Math.ceil(rows.reduce((a, [, n]) => a + n / 64, 0)),
+      rows: rows.map(([p, n]) => {
+        const t = needTier(cat2, p);
+        return {
+          label: p.label,
+          id: p.id,
+          meta: p.meta | 0,
+          glow: !!p.glow,
+          shape: p.shape ?? null,
+          item: acId(p),
+          color: p.color,
+          count: n,
+          stacks: +(n / 64).toFixed(1),
+          tier: t,
+          tierName: cat2.tiers[t] || "?",
+          above: prog >= 0 && t > prog,
+          note: howTo(p)
+        };
+      })
+    };
+  }
+  function shown(cat2, ref, prog) {
+    const i = blockInfo(cat2, ref);
+    if (!i) return null;
+    return {
+      id: i.id,
+      meta: i.meta | 0,
+      glow: !!i.glow,
+      label: i.label,
+      color: i.color,
+      tier: i.tier | 0,
+      tierName: cat2.tiers[i.tier | 0] || "?",
+      above: prog >= 0 && (i.tier | 0) > prog
+    };
+  }
+  function blocksForm(S, cat2) {
+    const prog = progressIndex(S, cat2), all = presets(cat2);
+    const tierOf = (name) => presetTier(cat2, name);
+    return {
+      theme: S.preset || (S.paletteFrom ? `${S.paletteFrom}, new palette` : "Custom blocks"),
+      preset: S.preset || null,
+      tier: S.preset ? cat2.tiers[tierOf(S.preset)] || "?" : "",
+      strip: THEME_STRIP.map((k) => shown(cat2, S.palette[k], prog)),
+      themes: Object.keys(all).map((name) => ({
+        name,
+        tier: tierOf(name),
+        tierName: cat2.tiers[tierOf(name)] || "?",
+        above: prog >= 0 && tierOf(name) > prog,
+        chosen: name === S.preset,
+        strip: THEME_STRIP.map((k) => shown(cat2, all[name][k], prog))
+      })),
+      adapt: ((above) => above.length ? {
+        blocks: new Set(above.map((a) => `${a.row.id}:${a.row.meta}`)).size,
+        labels: [...new Set(above.map((a) => `${a.row.label} (${cat2.tiers[a.row.tier] || "?"})`))]
+      } : null)(aboveTier(S, cat2)),
+      groups: partGroups(S).map(([label, rs]) => ({ label, parts: rs.map((r) => ({
+        key: r.key,
+        label: r.label,
+        hint: r.hint,
+        block: shown(cat2, S.palette[r.key], prog),
+        none: r.spire ? "Each room's accent colour" : "\u2014"
+      })) }))
+    };
+  }
+  var finderFilters = () => ({ ...Object.fromEntries(FILTERS.map((f) => [f.key, false])), known: true, tier: true });
+  var closeness = (d) => d < 0.02 ? "same colour" : d < 0.045 ? "very close" : d < 0.08 ? "close" : d < 0.14 ? "near" : "far";
+  function blockTags(cat2, r, d) {
+    const tn = (i) => cat2.tiers[i] || "?", out = [];
+    if (d != null) out.push([closeness(d), "m"]);
+    out.push(canMake(r) ? [tn(r.tier), "t"] : [`needs ${tn(r.tier)}`, "t above"]);
+    if (r.light) out.push([`light ${r.light}`, "l"]);
+    if (r.flags & 1) out.push(["glass", ""]);
+    if (r.flags & 8) out.push(["looks lit, no light", ""]);
+    if (r.flags & 4) out.push(["not a full block", ""]);
+    if (r.flags & 2) out.push(["colour approx.", ""]);
+    if (r.flags & 16) out.push(["tile entity", ""]);
+    if (r.flags & 32) out.push(["sides differ", ""]);
+    return out;
+  }
+  function pickList(S, cat2, { mode = "name", q = "", group = -1, hex = "15808f", on = finderFilters(), limit = 200 } = {}) {
+    setProgress(progressIndex(S, cat2));
+    let res, count;
+    if (mode === "colour") {
+      const rows = group < 0 ? cat2.rows : cat2.rows.filter((r) => r.group === group);
+      res = nearest(hex, rows, limit + 1, on);
+      count = `nearest to #${hex}`;
+    } else {
+      const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      res = cat2.rows.filter((r) => (group < 0 || r.group === group) && words.every((w) => r.q.includes(w))).map((row) => ({ row }));
+      count = `${res.length.toLocaleString()} blocks`;
+    }
+    return { shown: res.slice(0, limit), total: res.length, count };
+  }
+  function pickForm(S, cat2, opts = {}) {
+    const { shown: shown2, total, count } = pickList(S, cat2, opts), tn = (i) => cat2.tiers[i] || "?";
+    return {
+      count,
+      total,
+      more: Math.max(0, total - (opts.limit ?? 200)),
+      groups: cat2.groups,
+      on: opts.on || finderFilters(),
+      filters: FILTERS.filter((f) => f.key !== "tier" || progressIndex(S, cat2) >= 0).map((f) => ({ key: f.key, label: f.label, hint: f.hint })),
+      rows: shown2.map(({ row: r, d }) => ({
+        id: r.id,
+        meta: r.meta,
+        label: r.label,
+        color: r.color,
+        light: r.light | 0,
+        glass: !!(r.flags & 1),
+        tier: r.tier,
+        can: canMake(r),
+        title: `${tn(r.tier)}${r.via ? `: ${r.via}` : ""}${canMake(r) ? "" : ` (past your progress, ${S.progress})`}`,
+        tags: blockTags(cat2, r, d)
+      }))
+    };
+  }
+
   // entry.mjs
   var CAT = null;
   var cat = () => {
@@ -8041,6 +8282,24 @@ var PlannerCore = (() => {
     return JSON.stringify(S);
   }
   var form2 = (settingsJson) => JSON.stringify(form(adoptSettings(parse(settingsJson), cat()), cat().tiers));
+  var blocks = (settingsJson) => JSON.stringify(blocksForm(adoptSettings(parse(settingsJson), cat()), cat()));
+  function useTheme2(settingsJson, name) {
+    const S = adoptSettings(parse(settingsJson), cat());
+    return useTheme(S, name, cat()) ? JSON.stringify(S) : null;
+  }
+  function setPart2(settingsJson, key, refJson) {
+    const S = adoptSettings(parse(settingsJson), cat());
+    return setPart(S, key, JSON.parse(refJson)) ? JSON.stringify(S) : null;
+  }
+  function pick2(settingsJson, optsJson) {
+    const S = adoptSettings(parse(settingsJson), cat());
+    return JSON.stringify(pickForm(S, cat(), parse(optsJson)));
+  }
+  function adapt(settingsJson) {
+    const S = adoptSettings(parse(settingsJson), cat());
+    const { note } = adaptTheme(S, cat());
+    return { settings: JSON.stringify(S), note };
+  }
   function randomize(settingsJson, seed) {
     const g = randomBase(adoptSettings(parse(settingsJson), cat()), cat(), lcg(seed));
     return { settings: g.S ? JSON.stringify(g.S) : null, tried: g.tried, problems: g.S ? [] : g.last };
@@ -8058,6 +8317,7 @@ var PlannerCore = (() => {
       floorY: model.floorY | 0,
       facing: S.facing & 3,
       warnings: [...r.model.warnings || []],
+      materials: JSON.stringify(materialRows(r.model, S, cat())),
       problems: problems(r.plan.lays, r.model, r.stats, S.origin, { symmetric: S.symmetric, mirror: S.mirror, noLights: S.noLights })
     };
   }

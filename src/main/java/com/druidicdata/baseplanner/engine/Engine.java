@@ -85,6 +85,48 @@ public final class Engine implements AutoCloseable {
         return run(() -> core.invokeString("lock", settingsJson, keysJson));
     }
 
+    /**
+     * The Blocks section for this plan, ready to draw (the planner's parts.js blocksForm()): the theme in use and its
+     * strip of blocks, every theme with the stage its blocks need, Adapt to my tier when it applies, and the parts
+     * that matter for the plan in groups with their blocks; as JSON.
+     */
+    public Future<String> blocks(String settingsJson) {
+        return run(() -> core.invokeString("blocks", settingsJson));
+    }
+
+    /** A theme chosen: every part gets its block. Null for a theme the core doesn't have. */
+    public Future<String> useTheme(String settingsJson, String name) {
+        return run(() -> orNull(core.invoke("useTheme", settingsJson, name)));
+    }
+
+    /** One part's block chosen ({id, meta, glow} as JSON); the plan no longer follows a theme. Null if refused. */
+    public Future<String> setPart(String settingsJson, String key, String refJson) {
+        return run(() -> orNull(core.invoke("setPart", settingsJson, key, refJson)));
+    }
+
+    /** Adapt to my tier: {settings, the note the page shows}. */
+    public Future<String[]> adapt(String settingsJson) {
+        return run(() -> {
+            try (V8ValueObject r = core.invoke("adapt", settingsJson)) {
+                return new String[] { r.getString("settings"), r.getString("note") };
+            }
+        });
+    }
+
+    /**
+     * The block picker's list (parts.js pickForm()): optsJson is {mode: "name"|"colour", q, group, hex, on, limit};
+     * gives the rows with their stage and tags, the count line, the groups and the filters, as JSON.
+     */
+    public Future<String> pick(String settingsJson, String optsJson) {
+        return run(() -> core.invokeString("pick", settingsJson, optsJson));
+    }
+
+    private static String orNull(V8Value v) throws Exception {
+        try (V8Value x = v) {
+            return x.isNullOrUndefined() ? null : x.toString();
+        }
+    }
+
     /** What the page's Randomize button does from these settings, with this seed for its random numbers. */
     public Future<Randomized> randomize(String settingsJson, int seed) {
         return run(() -> {
@@ -113,6 +155,7 @@ public final class Engine implements AutoCloseable {
                     r.getInteger("facing"),
                     strings(r, "warnings"),
                     strings(r, "problems"),
+                    r.getString("materials"),
                     (System.nanoTime() - t0) / 1_000_000);
             }
         });

@@ -38,6 +38,15 @@ final class SettingsColumn {
 
         /** The seed's Shuffle button. */
         void shuffle();
+
+        /**
+         * Draws a control the page draws itself (the theme card, the parts list, the materials list...) at X, yy,
+         * cw wide, adding its click areas with {@link SettingsColumn#area}; gives the y under it, or -1 when the
+         * screen doesn't draw that one (the column then shows a "later" note).
+         */
+        default int custom(SettingsColumn col, String key, JsonObject item, int X, int yy, int cw, int mx, int my) {
+            return -1;
+        }
     }
 
     private static final int SCROLLBAR = 4;
@@ -274,15 +283,17 @@ final class SettingsColumn {
                 return yy + 27;
             }
             case "custom":
-                return custom(i, s, help, X, yy, cw);
+                return custom(i, s, help, X, yy, cw, mx, my);
             default:
                 return yy;
         }
     }
 
-    private int custom(JsonObject i, JsonObject s, List<String> help, int X, int yy, int cw) {
+    private int custom(JsonObject i, JsonObject s, List<String> help, int X, int yy, int cw, int mx, int my) {
         FontRenderer f = Draw.font();
         String key = str(i, "key");
+        int drawn = act.custom(this, key, i, X, yy, cw, mx, my);
+        if (drawn >= 0) return drawn;
         switch (key) {
             case "entrances": {
                 yy = label(i, I18n.format("baseplanner.form.entrances"), help, X, yy, cw);
@@ -313,19 +324,6 @@ final class SettingsColumn {
                 Draw.button(X + 48, yy - 2, bw, 14, sh, false, false, true);
                 hit(X + 48, yy - 2, bw, 14, act::shuffle, null);
                 return yy + 16;
-            }
-            case "theme": {
-                yy = label(i, I18n.format("baseplanner.form.theme"), help, X, yy, cw);
-                String name = str(s, "preset");
-                if (name.isEmpty()) name = str(s, "paletteFrom");
-                Draw.sunk(X, yy, cw, 13);
-                f.drawStringWithShadow(
-                    Draw.fit(name.isEmpty() ? I18n.format("baseplanner.form.custom") : name, cw - 8),
-                    X + 4,
-                    yy + 3,
-                    Theme.INK);
-                yy += 16;
-                return note(I18n.format("baseplanner.form.later.theme"), X, yy, cw);
             }
             default:
                 return note(I18n.format("baseplanner.form.later." + key), X, yy, cw);
@@ -544,6 +542,17 @@ final class SettingsColumn {
 
     boolean inside(int mx, int my) {
         return mx >= x && my >= y && mx < x + w && my < y + h;
+    }
+
+    /** A click area (and tooltip) for a control the screen draws; name is for the autotest's {@link #where}. */
+    void area(String name, int hx, int hy, int hw, int hh, Runnable click, List<String> tipLines) {
+        naming = name;
+        hit(hx, hy, hw, hh, click, tipLines);
+    }
+
+    /** A setting's label, with its "i" and padlock, as the column draws them; gives the y under it. */
+    int labelFor(JsonObject i, String text, int X, int yy, int cw) {
+        return label(i, text, help(i, null), X, yy, cw);
     }
 
     private void hit(int hx, int hy, int hw, int hh, Runnable click, List<String> tipLines) {
