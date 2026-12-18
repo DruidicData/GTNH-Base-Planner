@@ -1,0 +1,26 @@
+package com.druidicdata.baseplanner.engine;
+
+import java.util.Collections;
+import java.util.List;
+
+/** A base the core built: the schematic's NBT (before gzip), its size, and the planner's warnings and problems. */
+public final class Built {
+
+    public final String settings;
+    public final byte[] nbt;
+    public final int width, height, length;
+    public final List<String> warnings, problems;
+    public final long millis;
+
+    Built(String settings, byte[] nbt, int width, int height, int length, List<String> warnings, List<String> problems,
+        long millis) {
+        this.settings = settings;
+        this.nbt = nbt;
+        this.width = width;
+        this.height = height;
+        this.length = length;
+        this.warnings = Collections.unmodifiableList(warnings);
+        this.problems = Collections.unmodifiableList(problems);
+        this.millis = millis;
+    }
+}

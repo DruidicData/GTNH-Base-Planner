@@ -1,0 +1,18 @@
+// The mod's dependencies. Javet (the V8 JavaScript engine that runs the planner core) is shaded into the jar with
+// all five of its native libraries, as they are and not relocated: its native code names its Java classes, so
+// they must keep their package. See README.md for why the jar is about 78 MB.
+def javet = '6.0.5'
+
+dependencies {
+    shadowImplementation("com.caoccao.javet:javet:${javet}")
+    for (platform in ['linux-x86_64', 'linux-arm64', 'windows-x86_64', 'macos-x86_64', 'macos-arm64']) {
+        shadowImplementation("com.caoccao.javet:javet-v8-${platform}:${javet}")
+    }
+
+    // dev runs only: the pack's own Schematica, so the autotest can load a saved base with it (not shipped, and
+    // not needed by players who don't use it)
+    runtimeOnlyNonPublishable("com.github.GTNewHorizons:Schematica:1.13.4-GTNH:dev")
+
+    testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.10.2")
+}

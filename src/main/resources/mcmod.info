@@ -1,0 +1,23 @@
+{
+  "modListVersion": 2,
+  "modList": [
+    {
+      "modid": "${modId}",
+      "name": "${modName}",
+      "description": "The GTNH base planner, inside the game: design a base, then hand it to Schematica. Press B (or /baseplanner) to open it.",
+      "version": "${modVersion}",
+      "mcversion": "${minecraftVersion}",
+      "url": "https://github.com/DruidicData/gtnh-base-planner",
+      "updateUrl": "",
+      "authorList": ["DruidicData"],
+      "credits": "Runs the planner from https://github.com/DruidicData/base-generator in V8 through Javet.",
+      "logoFile": "",
+      "screenshots": [],
+      "parent": "",
+      "requiredMods": [],
+      "dependencies": [],
+      "dependants": [],
+      "useDependencyInformation": false
+    }
+  ]
+}

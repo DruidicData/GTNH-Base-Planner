@@ -1,0 +1,29 @@
+
+plugins {
+    id("com.gtnewhorizons.gtnhconvention")
+}
+
+tasks.test {
+    useJUnitPlatform()
+    testLogging { events("passed", "failed"); showStandardStreams = false; exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+}
+
+// the engine tests again on each other Java the mod supports (test itself runs on the build's Java 17):
+// ./gradlew testJava8 testJava21 testJava25
+for (v in listOf(8, 21, 25)) {
+    tasks.register<Test>("testJava$v") {
+        description = "Runs the engine tests on Java $v."
+        group = "verification"
+        testClassesDirs = sourceSets["test"].output.classesDirs
+        classpath = sourceSets["test"].runtimeClasspath
+        useJUnitPlatform()
+        javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(v)) })
+        testLogging { events("passed", "failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+    }
+}
+
+// ./gradlew runClient -Pautotest: the dev client opens the planner at the main menu, randomizes, saves a schematic
+// and quits (see AutoTest.java)
+if (project.hasProperty("autotest")) {
+    tasks.withType<JavaExec>().configureEach { systemProperty("baseplanner.autotest", "true") }
+}

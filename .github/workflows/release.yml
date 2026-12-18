@@ -1,0 +1,27 @@
+# A tag vX.Y.Z builds the mod at that version and publishes its jar as a GitHub release.
+name: Release
+on:
+  push:
+    tags: ['v*']
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            8
+            17
+            25
+      - run: ./gradlew --no-daemon build testJava8 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_17_X64,JAVA_HOME_25_X64
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          jar=$(ls build/libs/*.jar | grep -v -- '-dev\|-sources\|preshadow')
+          gh release create "$GITHUB_REF_NAME" "$jar" --title "GTNH Base Planner ${GITHUB_REF_NAME#v}" --notes "For GT New Horizons 2.9 (Minecraft 1.7.10), Java 8 and 17+. Put the jar in your instance's mods folder."

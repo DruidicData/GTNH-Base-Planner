@@ -1,0 +1,8 @@
+{
+  "plannerVersion": "1.9.0",
+  "commit": "5a69a0453f680df35fc7ac34e62c77697d06cc2b",
+  "files": {
+    "planner-core.js": "c7c8831e19523fcf3fdf210eda01bf1aaa494a6b6b607a8f05a6d2f155b15d6e",
+    "blocks.json": "bcd8970334f856414f79f4661d1c2596ec30df4d8104ae3b5b4e64a1f9360ece"
+  }
+}

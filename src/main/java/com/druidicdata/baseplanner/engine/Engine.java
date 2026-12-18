@@ -1,0 +1,177 @@
+package com.druidicdata.baseplanner.engine;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import com.caoccao.javet.interop.V8Host;
+import com.caoccao.javet.interop.V8Runtime;
+import com.caoccao.javet.values.V8Value;
+import com.caoccao.javet.values.reference.V8ValueArray;
+import com.caoccao.javet.values.reference.V8ValueObject;
+import com.caoccao.javet.values.reference.V8ValueTypedArray;
+
+/**
+ * The planner core (the website's own generator, bundled as planner-core.js) running in V8 through Javet, on one
+ * worker thread of its own, so the game never waits on a build. Every call returns a Future; poll it from the
+ * game's thread. Nothing here touches Minecraft, so tests run it on its own.
+ */
+public final class Engine implements AutoCloseable {
+
+    private static final String CORE = "/assets/baseplanner/core/";
+
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "BasePlanner engine");
+        t.setDaemon(true);
+        return t;
+    });
+    private V8Runtime runtime;
+    private V8ValueObject core;
+    private String version;
+
+    /** The planner version of the bundled core, as core.json gives it (readable without starting the engine). */
+    public static String coreVersion() {
+        try {
+            return field(text("core.json"), "plannerVersion");
+        } catch (IOException e) {
+            return "?";
+        }
+    }
+
+    /** Starts the engine and loads the core and the block catalogue; the other calls do this first anyway. */
+    public Future<String> start() {
+        return run(() -> version);
+    }
+
+    /** The settings a new plan starts from, as JSON. */
+    public Future<String> defaults() {
+        return run(() -> core.invokeString("defaults"));
+    }
+
+    /** A plan (share code JSON, saved plan, or partial settings) completed as the page completes it. */
+    public Future<String> adopt(String settingsJson) {
+        return run(() -> core.invokeString("adopt", settingsJson));
+    }
+
+    /** What the page's Randomize button does from these settings, with this seed for its random numbers. */
+    public Future<Randomized> randomize(String settingsJson, int seed) {
+        return run(() -> {
+            try (V8ValueObject r = core.invoke("randomize", settingsJson, seed)) {
+                return new Randomized(r.getString("settings"), r.getInteger("tried"), strings(r, "problems"));
+            }
+        });
+    }
+
+    /** The base for these settings, turned to their facing, as the page's .schematic download builds it. */
+    public Future<Built> generate(String settingsJson) {
+        return run(() -> {
+            long t0 = System.nanoTime();
+            try (V8ValueObject r = core.invoke("generate", settingsJson)) {
+                byte[] nbt;
+                try (V8ValueTypedArray a = r.get("nbt")) {
+                    nbt = a.toBytes();
+                }
+                return new Built(
+                    settingsJson,
+                    nbt,
+                    r.getInteger("width"),
+                    r.getInteger("height"),
+                    r.getInteger("length"),
+                    strings(r, "warnings"),
+                    strings(r, "problems"),
+                    (System.nanoTime() - t0) / 1_000_000);
+            }
+        });
+    }
+
+    @Override
+    public void close() {
+        worker.submit(() -> {
+            try {
+                if (core != null) core.close();
+                if (runtime != null) runtime.close();
+            } catch (Exception e) {
+                // closing anyway
+            }
+            core = null;
+            runtime = null;
+        });
+        worker.shutdown();
+    }
+
+    // every call runs on the worker, after the core is loaded there
+    private <T> Future<T> run(Callable<T> task) {
+        return worker.submit(() -> {
+            if (runtime == null) load();
+            return task.call();
+        });
+    }
+
+    private void load() throws Exception {
+        String manifest = text("core.json");
+        String src = checked("planner-core.js", manifest), blocks = checked("blocks.json", manifest);
+        runtime = V8Host.getV8Instance()
+            .createV8Runtime();
+        runtime.getExecutor(src)
+            .setResourceName("planner-core.js")
+            .executeVoid();
+        core = runtime.getGlobalObject()
+            .get("PlannerCore");
+        core.invokeInteger("init", blocks);
+        version = core.getString("version");
+    }
+
+    private static List<String> strings(V8ValueObject o, String key) throws Exception {
+        List<String> out = new ArrayList<>();
+        try (V8Value v = o.get(key)) {
+            if (v instanceof V8ValueArray) {
+                V8ValueArray a = (V8ValueArray) v;
+                for (int i = 0; i < a.getLength(); i++) out.add(a.getString(i));
+            }
+        }
+        return out;
+    }
+
+    // a core file, checked against its SHA-256 in core.json, so a damaged jar fails here and not in a build
+    private static String checked(String name, String manifest) throws Exception {
+        byte[] bytes = bytes(name);
+        StringBuilder hex = new StringBuilder();
+        for (byte b : MessageDigest.getInstance("SHA-256")
+            .digest(bytes)) hex.append(String.format("%02x", b));
+        Matcher m = Pattern.compile("\"" + Pattern.quote(name) + "\"\\s*:\\s*\"([0-9a-f]{64})\"")
+            .matcher(manifest);
+        if (!m.find() || !m.group(1)
+            .equals(hex.toString())) throw new IOException(name + " does not match core.json");
+        return new String(bytes, StandardCharsets.UTF_8);
+    }
+
+    private static String field(String json, String key) {
+        Matcher m = Pattern.compile("\"" + Pattern.quote(key) + "\"\\s*:\\s*\"([^\"]*)\"")
+            .matcher(json);
+        return m.find() ? m.group(1) : "?";
+    }
+
+    private static String text(String name) throws IOException {
+        return new String(bytes(name), StandardCharsets.UTF_8);
+    }
+
+    private static byte[] bytes(String name) throws IOException {
+        try (InputStream in = Engine.class.getResourceAsStream(CORE + name)) {
+            if (in == null) throw new IOException("The mod jar has no " + CORE + name);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[1 << 16];
+            for (int n; (n = in.read(buf)) > 0;) out.write(buf, 0, n);
+            return out.toByteArray();
+        }
+    }
+}

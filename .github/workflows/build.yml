@@ -1,0 +1,76 @@
+# Builds the mod, runs the engine tests on every Java the mod supports, and starts the dev client on Java 8 and 17+
+# with the autotest (open the planner, randomize, save, load it back with Schematica, quit).
+name: Build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+env:
+  # no git tag yet on most commits: give the build a version
+  VERSION: 0.0.0-ci
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            8
+            17
+            21
+            25
+      - name: Build, with the engine tests on Java 17
+        run: ./gradlew --no-daemon build -Porg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64
+      - name: The engine tests on Java 8, 21 and 25
+        run: ./gradlew --no-daemon testJava8 testJava21 testJava25 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: baseplanner-jar
+          path: |
+            build/libs/*.jar
+            !build/libs/*-dev.jar
+            !build/libs/*-preshadow.jar
+            !build/libs/*-sources.jar
+          if-no-files-found: error
+  client:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [runClient, runClient17, runClient25]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            8
+            17
+            25
+      - name: A virtual display and OpenGL
+        run: sudo apt-get update && sudo apt-get install -y xvfb x11-xserver-utils libegl1 libegl-mesa0 libgl1-mesa-dri imagemagick
+      - name: The dev client with the autotest
+        run: |
+          export XDG_RUNTIME_DIR=$(mktemp -d)
+          Xvfb :99 -screen 0 1280x800x24 +extension RANDR & sleep 2
+          export DISPLAY=:99
+          ./gradlew --no-daemon -Pautotest ${{ matrix.task }} -Porg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_17_X64,JAVA_HOME_25_X64 2>&1 | tee client.log &
+          for i in $(seq 1 600); do grep -q "BASEPLANNER AUTOTEST saved" client.log && { sleep 2; import -display :99 -window root screen.png; break; }; sleep 1; done
+          wait
+          grep "BASEPLANNER AUTOTEST" client.log
+          grep -q "BASEPLANNER AUTOTEST schematica=read" client.log
+          grep -q "BASEPLANNER AUTOTEST DONE" client.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: client-${{ matrix.task }}
+          path: |
+            screen.png
+            client.log
+            run/client/schematics/

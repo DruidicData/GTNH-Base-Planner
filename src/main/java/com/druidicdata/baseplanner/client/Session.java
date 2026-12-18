@@ -1,0 +1,86 @@
+package com.druidicdata.baseplanner.client;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+
+import com.druidicdata.baseplanner.BasePlanner;
+import com.druidicdata.baseplanner.engine.Built;
+import com.druidicdata.baseplanner.engine.Engine;
+import com.druidicdata.baseplanner.engine.Natives;
+
+/**
+ * The player's planner: the engine (started on first use), the current plan's settings, kept in
+ * {@code baseplanner/plan.json} in the game folder so it survives a restart, and the last base built from them.
+ */
+public final class Session {
+
+    public final File root;
+    private Engine engine;
+    private String settings;
+    private Built built;
+    private String engineProblem;
+
+    Session(File gameDir) {
+        root = new File(gameDir, "baseplanner");
+        engineProblem = Natives.unsupported();
+        if (engineProblem == null) {
+            try {
+                Natives.useFolder(root);
+            } catch (RuntimeException e) {
+                engineProblem = "Cannot set up the planner's engine: " + e.getMessage();
+            }
+        }
+        File f = planFile();
+        if (f.isFile()) {
+            try {
+                settings = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                BasePlanner.LOG.warn("Could not read {}", f, e);
+            }
+        }
+    }
+
+    /** Why the engine can't run on this computer, or null. */
+    public String engineProblem() {
+        return engineProblem;
+    }
+
+    public synchronized Engine engine() {
+        if (engine == null) engine = new Engine();
+        return engine;
+    }
+
+    public String settings() {
+        return settings;
+    }
+
+    public Built built() {
+        return built;
+    }
+
+    void setBuilt(Built b) {
+        built = b;
+    }
+
+    void setSettings(String json) {
+        settings = json;
+        built = null;
+        try {
+            if (!root.isDirectory()) root.mkdirs();
+            Files.write(planFile().toPath(), json.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            BasePlanner.LOG.warn("Could not save the plan", e);
+        }
+    }
+
+    /** Where saved schematics go: the schematics folder Schematica reads from. */
+    public File schematicsDir() {
+        return new File(root.getParentFile(), "schematics");
+    }
+
+    private File planFile() {
+        return new File(root, "plan.json");
+    }
+}

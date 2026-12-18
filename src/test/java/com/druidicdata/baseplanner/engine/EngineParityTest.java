@@ -1,0 +1,161 @@
+package com.druidicdata.baseplanner.engine;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.zip.GZIPInputStream;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+/**
+ * The engine in the JVM builds exactly what the planner website builds: for each plan in parity.jsonl (made by the
+ * planner's tools/parity from its page-schematics.jsonl), the same .schematic NBT, byte for byte, as the page's
+ * download; and Randomize from a seed gives the same base as the planner's shared code in Node.
+ */
+class EngineParityTest {
+
+    static Engine engine;
+    static File natives;
+
+    @BeforeAll
+    static void start() throws Exception {
+        System.out.println("engine test on Java " + System.getProperty("java.version"));
+        natives = Files.createTempDirectory("baseplanner-test")
+            .toFile();
+        Natives.useFolder(natives);
+        engine = new Engine();
+        assertEquals(
+            Engine.coreVersion(),
+            engine.start()
+                .get(2, TimeUnit.MINUTES));
+    }
+
+    @AfterAll
+    static void stop() {
+        engine.close();
+    }
+
+    static List<JsonObject> cases() throws Exception {
+        List<JsonObject> out = new ArrayList<>();
+        try (BufferedReader r = new BufferedReader(
+            new InputStreamReader(
+                EngineParityTest.class.getResourceAsStream("/parity.jsonl"),
+                StandardCharsets.UTF_8))) {
+            for (String l; (l = r.readLine()) != null;) if (!l.trim()
+                .isEmpty())
+                out.add(
+                    new JsonParser().parse(l)
+                        .getAsJsonObject());
+        }
+        return out;
+    }
+
+    static String sha(byte[] b) throws Exception {
+        StringBuilder hex = new StringBuilder();
+        for (byte x : MessageDigest.getInstance("SHA-256")
+            .digest(b)) hex.append(String.format("%02x", x));
+        return hex.toString();
+    }
+
+    @Test
+    void generatesTheSameSchematicsAsThePage() throws Exception {
+        List<String> differ = new ArrayList<>();
+        int n = 0;
+        for (JsonObject c : cases()) {
+            if (!"generate".equals(
+                c.get("kind")
+                    .getAsString()))
+                continue;
+            Built b = engine.generate(
+                c.get("settings")
+                    .getAsString())
+                .get(5, TimeUnit.MINUTES);
+            if (!sha(b.nbt).equals(
+                c.get("sha256")
+                    .getAsString()))
+                differ.add(String.valueOf(n));
+            n++;
+        }
+        assertTrue(n >= 40, "parity plans: " + n);
+        assertEquals(new ArrayList<String>(), differ, "plans that build differently from the page");
+    }
+
+    @Test
+    void randomizesAsThePlanner() throws Exception {
+        for (JsonObject c : cases()) {
+            if (!"randomize".equals(
+                c.get("kind")
+                    .getAsString()))
+                continue;
+            Randomized r = engine.randomize(
+                c.get("settings")
+                    .getAsString(),
+                c.get("seed")
+                    .getAsInt())
+                .get(5, TimeUnit.MINUTES);
+            assertNotNull(r.settings, "a usable base from seed " + c.get("seed"));
+            assertEquals(
+                c.get("tried")
+                    .getAsInt(),
+                r.tried);
+            assertEquals(
+                c.get("sha256")
+                    .getAsString(),
+                sha(
+                    engine.generate(r.settings)
+                        .get(5, TimeUnit.MINUTES).nbt));
+        }
+    }
+
+    @Test
+    void savesAGzippedSchematicNextToOthers() throws Exception {
+        Built b = engine.generate(
+            engine.defaults()
+                .get(1, TimeUnit.MINUTES))
+            .get(2, TimeUnit.MINUTES);
+        File dir = Files.createTempDirectory("baseplanner-schematics")
+            .toFile();
+        File one = SchematicFile.save(dir, "base cross 7", b.nbt), two = SchematicFile.save(dir, "base cross 7", b.nbt);
+        assertEquals("base-cross-7.schematic", one.getName());
+        assertEquals("base-cross-7-2.schematic", two.getName());
+        byte[] back;
+        try (GZIPInputStream in = new GZIPInputStream(Files.newInputStream(one.toPath()))) {
+            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[1 << 16];
+            for (int k; (k = in.read(buf)) > 0;) o.write(buf, 0, k);
+            back = o.toByteArray();
+        }
+        assertEquals(sha(b.nbt), sha(back));
+        assertEquals(10, back[0], "an NBT compound");
+    }
+
+    @Test
+    void adoptsAPartialPlan() throws Exception {
+        JsonObject s = new JsonParser().parse(
+            engine.adopt("{\"style\":\"castle\"}")
+                .get(1, TimeUnit.MINUTES))
+            .getAsJsonObject();
+        assertEquals(
+            "castle",
+            s.get("style")
+                .getAsString());
+        assertTrue(
+            s.getAsJsonObject("palette")
+                .has("wall"));
+    }
+}
