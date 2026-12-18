@@ -59,7 +59,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y xvfb x11-xserver-utils libegl1 libegl-mesa0 libgl1-mesa-dri imagemagick
       - name: The dev client with the autotest
         run: |
-          export XDG_RUNTIME_DIR=$(mktemp -d)
+          export XDG_RUNTIME_DIR=$(mktemp -d) XDG_DATA_HOME=$HOME/.local/share
+          mkdir -p "$XDG_DATA_HOME"   # lwjgl3ify (Java 17+) writes a desktop entry there
           Xvfb :99 -screen 0 1280x800x24 +extension RANDR & xvfb=$!
           sleep 2
           export DISPLAY=:99
