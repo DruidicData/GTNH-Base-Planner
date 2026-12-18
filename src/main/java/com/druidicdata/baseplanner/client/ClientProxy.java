@@ -58,7 +58,13 @@ public class ClientProxy extends CommonProxy {
     }
 
     @Override
+    public void fromServer(byte kind, byte[] data) {
+        ServerLink.receive(kind, data);
+    }
+
+    @Override
     public void init(FMLInitializationEvent e) {
+        super.init(e);
         for (KeyBinding k : new KeyBinding[] { open, lock, cancel, turn, ahead, back, left, right, up, down })
             ClientRegistry.registerKeyBinding(k);
         openBinding = open;
@@ -207,6 +213,7 @@ public class ClientProxy extends CommonProxy {
             openNextTick = false;
             show();
         }
+        ServerLink.tick();
         Placement.tick();
         AutoTest.tick();
     }

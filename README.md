@@ -8,11 +8,11 @@ This is an **optional add-on** for GT New Horizons 2.9 (Minecraft 1.7.10). It is
 blocks, items or recipes and changes no pack settings, so you can add it to an existing world, or take it out, at any
 time.
 
-> **Early development.** This is phase 4 of the planner's
-> [mod plan](https://github.com/DruidicData/base-generator/blob/main/MOD-PLAN.md): the planner's settings in game,
-> Randomize, placing in the world, and the hand-off to Schematica and (in single player) WorldEdit. Choosing
-> blocks and themes, room names and colours, and the materials list come in the next phase. The screens are drawn
-> in the website's colours.
+> **Early development.** This is phase 6 of the planner's
+> [mod plan](https://github.com/DruidicData/base-generator/blob/main/MOD-PLAN.md): the whole planner in game
+> (settings, blocks and themes, rooms, gradients, palettes, light levels, the materials list, NEI), placing in the
+> world, the hand-off to Schematica and WorldEdit, and the optional server half (WorldEdit on a dedicated server,
+> and Build now). Saving and sharing plans come in the next phase. The screens are drawn in the website's colours.
 
 ## Using it
 
@@ -55,17 +55,35 @@ time.
 9. With **Schematica**, the base is already loaded and in place: its hologram shows where every block goes, and you
    can print it or build by hand. Without it, or if your Schematica differs, the file is in `schematics/` and a chat
    line tells you its name.
-10. With **WorldEdit** in single player (or on a LAN you host), the locked base is also in your WorldEdit clipboard,
-   with its origin at the placement: press **Paste (WorldEdit)** in the planner, or type `//paste -o`. `//undo`
-   takes it back. WorldEdit isn't part of GTNH; add [WorldEdit for GTNH](https://github.com/GTNewHorizons/worldedit-gtnh/releases)
-   if you want it. On a dedicated server, WorldEdit needs this mod on the server too, which comes later; use
-   Schematica there.
+10. With **WorldEdit**, the locked base is also in your WorldEdit clipboard, with its origin at the placement: press
+   **Paste (WorldEdit)** in the planner, or type `//paste -o`. `//undo` takes it back. This works in single player,
+   on a LAN you host, and on a dedicated server that has this mod and WorldEdit (the base is sent to the server).
+   WorldEdit isn't part of GTNH; add [WorldEdit for GTNH](https://github.com/GTNewHorizons/worldedit-gtnh/releases)
+   if you want it.
+11. **Build now** (in Export) builds the locked base straight into the world, as `//paste` would: air included, so
+   the ground inside the base is cleared. It is for operators (in single player: with cheats on) and, where the
+   server allows it, players in creative mode. Spawn protection and claim mods are respected (a refused block is
+   left as it is), and replaced chests and machines drop nothing. **Undo last build** puts back what was there.
 
 **Export**, then **Save .schematic**, writes a copy to `schematics/` for loading by hand.
 
 Your current plan is kept in `baseplanner/plan.json` in the instance folder.
 
 The client works on any server, with or without this mod on it.
+
+## On a server
+
+The mod is optional on a server: put the same jar in the server's `mods` folder to offer WorldEdit's clipboard and
+Build now to players who have the mod. Players without it can still join. `config/baseplanner.cfg` sets:
+
+- `worldEditUpload` (true): send a placed base to the player's WorldEdit clipboard. WorldEdit's own permission to
+  load schematics decides who may.
+- `buildNow` (`creative`): who may use Build now: `off`, `ops` (operators only) or `creative` (operators and players
+  in creative mode).
+- `blocksPerTick` (2000): how many blocks Build now and its undo change per tick.
+- `maxUploadKB` (4096) and `maxBlocks`: the largest base a player may send.
+
+Only each player's last build can be undone, and only until the server restarts.
 
 ## Why the jar is about 80 MB
 
@@ -97,9 +115,15 @@ The version comes from the latest git tag. Without one, set it: `VERSION=0.2.0-d
   picker by name, the Floors by colour and glowing, the materials list); then the light levels, a room renamed
   with its own accent and floor design, a gradient on the walls (a step more, a middle block, dithered, a step
   picked by hand) and a palette from a typed colour and another scheme; then it makes a flat creative world, places
-  the base in each of the four facings, checks Schematica shows it at the right corner, pastes it with WorldEdit and
-  compares every block with the schematic, opens the side panel over the world, and right-clicks Stone Bricks in
+  the base in each of the four facings, checks Schematica shows it at the right corner, pastes it with WorldEdit
+  (two facings sent through the server half, as on a dedicated server) and compares every block with the
+  schematic, builds a base with Build now and compares it, undoes it and checks the ground is as it was, opens the side panel over the world, and right-clicks Stone Bricks in
   the block picker to open NEI's recipe for them and comes back with Esc. It logs `BASEPLANNER AUTOTEST` lines and quits.
+- To run the same test on a dedicated server: start `./gradlew runServer` with `run/server/server.properties` set to
+  `online-mode=false`, `level-type=FLAT`, `generator-settings=2;7,59x1,3x3,2;1;` and `view-distance=15`, and the dev
+  player (`Developer`, UUID `a01a21f5-c117-3c1f-b5d0-e055b927f733`) in `ops.json`; then run a client with
+  `-Pautotest -PautotestServer=localhost:25565`. It joins the server in place of making a world, and every base
+  goes to WorldEdit through the server half.
 
 ### The planner core
 

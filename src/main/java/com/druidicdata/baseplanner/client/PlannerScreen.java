@@ -122,6 +122,7 @@ public class PlannerScreen extends GuiScreen
     @Override
     public void initGui() {
         Keyboard.enableRepeatEvents(true);
+        ServerLink.query(); // what the server half offers now (permissions and game mode can change)
         if (session.engineProblem() != null) fail(session.engineProblem());
         else if (session.settings() == null) run(
             session.engine()
@@ -825,7 +826,8 @@ public class PlannerScreen extends GuiScreen
             yy += 10;
         }
         yy += 6;
-        String[][] acts = { { "baseplanner.save", "pri" }, { "baseplanner.place", "" }, { "baseplanner.paste", "" } };
+        String[][] acts = { { "baseplanner.save", "pri" }, { "baseplanner.place", "" }, { "baseplanner.paste", "" },
+            { "baseplanner.buildNow", "" }, { "baseplanner.buildUndo", "" } };
         for (String[] a : acts) {
             addAction(a[0], x + 5, yy, Math.min(w - 10, 140), 16, I18n.format(a[0]), !a[1].isEmpty());
             yy += 20;
@@ -1098,11 +1100,22 @@ public class PlannerScreen extends GuiScreen
                 break;
             case "baseplanner.paste":
                 enabled = Placement.inWorldEdit();
-                why = !WorldEditLink.installed() ? I18n.format("baseplanner.we.absent")
-                    : mc == null || mc.theWorld == null ? I18n.format("baseplanner.we.noWorld")
-                        : !WorldEditLink.usable() ? I18n.format("baseplanner.we.server")
-                            : I18n.format("baseplanner.we.lockFirst");
+                why = weLine();
                 click = this::paste;
+                break;
+            case "baseplanner.buildNow":
+                enabled = mc != null && mc.theWorld != null
+                    && ServerLink.canBuild()
+                    && !ServerLink.busy()
+                    && Placement.buildable();
+                why = buildWhy();
+                click = () -> { if (Placement.build()) mc.displayGuiScreen(null); };
+                break;
+            case "baseplanner.buildUndo":
+                enabled = mc != null && mc.theWorld != null && ServerLink.canBuild() && ServerLink.canUndo();
+                why = ServerLink.busy() ? I18n.format("baseplanner.build.busy")
+                    : I18n.format("baseplanner.build.nothing");
+                click = ServerLink::undo;
                 break;
             case "baseplanner.export":
                 enabled = true;
@@ -1114,6 +1127,23 @@ public class PlannerScreen extends GuiScreen
                 click = this::save;
         }
         buttons.add(new Button(x, y, w, h, label, primary, enabled, click, why));
+    }
+
+    // where WorldEdit stands: in this game, on the server through the server half, or out of reach
+    private String weLine() {
+        if (mc == null || mc.theWorld == null) return I18n.format("baseplanner.we.noWorld");
+        if (Placement.worldEditReachable())
+            return I18n.format(Placement.inWorldEdit() ? "baseplanner.we.ready" : "baseplanner.we.lockFirst");
+        if (mc.isSingleplayer()) return I18n.format("baseplanner.we.absent");
+        return I18n.format(ServerLink.known() ? "baseplanner.we.notOnServer" : "baseplanner.we.server");
+    }
+
+    private String buildWhy() {
+        if (mc == null || mc.theWorld == null) return I18n.format("baseplanner.place.needWorld");
+        if (!ServerLink.known()) return I18n.format("baseplanner.build.noServer");
+        if (!ServerLink.canBuild()) return I18n.format("baseplanner.build.notAllowed");
+        if (ServerLink.busy()) return I18n.format("baseplanner.build.busy");
+        return I18n.format("baseplanner.build.lockFirst");
     }
 
     private List<String> placeLines() {
@@ -1135,12 +1165,8 @@ public class PlannerScreen extends GuiScreen
             else if (Placement.fileName() != null)
                 out.add(I18n.format("baseplanner.place.saved", Placement.fileName()));
         }
-        out.add(
-            !WorldEditLink.installed() ? I18n.format("baseplanner.we.absent")
-                : mc.theWorld == null ? I18n.format("baseplanner.we.noWorld")
-                    : !WorldEditLink.usable() ? I18n.format("baseplanner.we.server")
-                        : Placement.inWorldEdit() ? I18n.format("baseplanner.we.ready")
-                            : I18n.format("baseplanner.we.lockFirst"));
+        out.add(weLine());
+        if (mc.theWorld != null && ServerLink.status != null) out.add(ServerLink.status);
         if (shown != null) for (String wn : shown.notes) out.add(wn);
         return out;
     }

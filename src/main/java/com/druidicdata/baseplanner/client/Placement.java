@@ -251,19 +251,58 @@ final class Placement {
                     : I18n.format("baseplanner.place.saved", file == null ? name : file.getName()));
             if (y0 < 1 || y0 + b.height - 1 > 255) say(I18n.format("baseplanner.place.height", y0, y0 + b.height - 1));
         }
-        if (WorldEditLink.usable()) weDue = first ? 1 : 10; // after a nudge, wait for the keys to settle
+        if (toFile() || ServerLink.worldEdit()) weDue = first ? 1 : 10; // after a nudge, wait for the keys to settle
+    }
+
+    // WorldEdit in this game (single player, or a LAN this game hosts): through its schematics folder
+    private static boolean toFile() {
+        return WorldEditLink.usable() && !ServerLink.forceUpload;
+    }
+
+    /** WorldEdit can get the base: in this game, or from a server with the server half and WorldEdit. */
+    static boolean worldEditReachable() {
+        return toFile() || ServerLink.worldEdit();
     }
 
     private static void toWorldEdit(Built b) {
         String key = shownKey;
         if (key == null || key.equals(weKey)) return;
         try {
+            if (!toFile()) {
+                if (ServerLink.busy()) {
+                    weDue = 20; // after the upload or build under way
+                    return;
+                }
+                byte[] nbt = WorldEditLink.withOrigin(b.nbt, x0, y0, z0);
+                ServerLink.send(
+                    com.druidicdata.baseplanner.net.Net.CLIPBOARD,
+                    name,
+                    nbt,
+                    x0,
+                    y0,
+                    z0,
+                    ok -> { if (ok && key.equals(shownKey)) weKey = key; });
+                return;
+            }
             WorldEditLink.load(name, b.nbt, x0, y0, z0);
             weKey = key;
         } catch (Exception e) {
             BasePlanner.LOG.error("Could not hand the base to WorldEdit", e);
             say(I18n.format("baseplanner.place.worldeditFailed", e.getMessage()));
         }
+    }
+
+    /** Build now: the server builds the locked base where it is placed. False if it can't now. */
+    static boolean build() {
+        Built b = current();
+        if (mode != Mode.LOCKED || b == null || shownKey == null || !ServerLink.canBuild() || ServerLink.busy())
+            return false;
+        return ServerLink.send(com.druidicdata.baseplanner.net.Net.BUILD, name, b.nbt, x0, y0, z0, ok -> {});
+    }
+
+    /** A base is locked in place and built for its facing, so Build now has something to build. */
+    static boolean buildable() {
+        return mode == Mode.LOCKED && current() != null && shownKey != null;
     }
 
     /** WorldEdit holds the base at the current placement. */

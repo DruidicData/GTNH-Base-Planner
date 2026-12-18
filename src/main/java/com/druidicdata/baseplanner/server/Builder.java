@@ -1,0 +1,273 @@
+package com.druidicdata.baseplanner.server;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import net.minecraft.block.Block;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.init.Blocks;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.world.WorldServer;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.util.BlockSnapshot;
+import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.event.ForgeEventFactory;
+import net.minecraftforge.event.world.BlockEvent;
+
+import com.druidicdata.baseplanner.BasePlanner;
+import com.druidicdata.baseplanner.net.Net;
+
+/**
+ * Build now: a placed base, built in the world a few thousand blocks a tick, as WorldEdit's {@code //paste} would (air
+ * included, so the ground inside the base is cleared). Each change is the player's own: spawn protection and other
+ * mods' protections (claims) are asked through Forge's place and break events, and a refused block is left as it is.
+ * What each changed block was is kept, so the player's last build can be undone. Chests and machines that are
+ * replaced keep their contents in the undo and drop nothing.
+ */
+final class Builder {
+
+    private static final Map<UUID, Builder> running = new HashMap<>();
+    private static final Map<UUID, Builder> last = new HashMap<>();
+
+    private final UUID who;
+    private final int id, dim, ox, oy, oz, w, h, l;
+    private final byte[] blocks, data;
+    private final Block[] local;
+    private final Map<Integer, NBTTagCompound> tiles = new HashMap<>();
+    // what each changed cell was, in the order they were changed
+    private final List<Old> old = new ArrayList<>();
+    private int at, placed, refused, unknown;
+    private boolean undoing;
+    private int undoAt;
+
+    private static final class Old {
+
+        final int x, y, z, meta;
+        final Block block;
+        final NBTTagCompound tile;
+
+        Old(int x, int y, int z, Block block, int meta, NBTTagCompound tile) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.block = block;
+            this.meta = meta;
+            this.tile = tile;
+        }
+    }
+
+    private Builder(EntityPlayerMP p, int id, NBTTagCompound nbt, int x, int y, int z) {
+        who = p.getUniqueID();
+        this.id = id;
+        dim = p.dimension;
+        ox = x;
+        oy = y;
+        oz = z;
+        w = nbt.getShort("Width");
+        h = nbt.getShort("Height");
+        l = nbt.getShort("Length");
+        blocks = nbt.getByteArray("Blocks");
+        data = nbt.getByteArray("Data");
+        // the schematic's own block numbers, by name (as Schematica reads them); a name this game lacks is skipped
+        local = new Block[256];
+        NBTTagCompound map = nbt.getCompoundTag("SchematicaMapping");
+        for (Object k : map.func_150296_c()) {
+            String name = (String) k;
+            int n = map.getShort(name) & 0xFFFF;
+            if (n > 0 && n < 256 && Block.blockRegistry.containsKey(name))
+                local[n] = (Block) Block.blockRegistry.getObject(name);
+        }
+        local[0] = Blocks.air;
+        NBTTagList tes = nbt.getTagList("TileEntities", 10);
+        for (int i = 0; i < tes.tagCount(); i++) {
+            NBTTagCompound t = tes.getCompoundTagAt(i);
+            int tx = t.getInteger("x"), ty = t.getInteger("y"), tz = t.getInteger("z");
+            if (tx >= 0 && tx < w && ty >= 0 && ty < h && tz >= 0 && tz < l) tiles.put(tx + w * (tz + l * ty), t);
+        }
+    }
+
+    /** Starts building; null, or why not (a lang key). */
+    static String start(EntityPlayerMP p, int id, NBTTagCompound nbt, int x, int y, int z) {
+        Builder b = new Builder(p, id, nbt, x, y, z);
+        int n = b.w * b.h * b.l;
+        if (b.blocks.length < n || b.data.length < n) return "baseplanner.server.unreadable";
+        if (y < 0 || y + b.h > 256) return "baseplanner.server.height";
+        running.put(b.who, b);
+        last.remove(b.who); // a new build replaces the undo of the one before
+        BasePlanner.LOG.info(
+            "{} builds a base of {}x{}x{} at {} {} {} in dimension {}",
+            p.getCommandSenderName(),
+            b.w,
+            b.h,
+            b.l,
+            x,
+            y,
+            z,
+            b.dim);
+        ServerSide.progress(p, id, 0, n);
+        return null;
+    }
+
+    /** Starts undoing the player's last build; false if there is none. */
+    static boolean undo(EntityPlayerMP p) {
+        Builder b = last.remove(p.getUniqueID());
+        if (b == null) return false;
+        b.undoing = true;
+        b.undoAt = b.old.size();
+        running.put(b.who, b);
+        ServerSide.progress(p, Net.UNDO_ID, 0, b.old.size());
+        return true;
+    }
+
+    static boolean busy(EntityPlayerMP p) {
+        return running.containsKey(p.getUniqueID());
+    }
+
+    static boolean canUndo(EntityPlayerMP p) {
+        return last.containsKey(p.getUniqueID());
+    }
+
+    /** The player left: a build stops where it is, and can still be undone when they are back. */
+    static void stop(UUID who) {
+        Builder b = running.remove(who);
+        if (b != null && !b.undoing) last.put(who, b);
+    }
+
+    static void tick(MinecraftServer server) {
+        for (Iterator<Builder> it = running.values()
+            .iterator(); it.hasNext();) {
+            Builder b = it.next();
+            EntityPlayerMP p = player(server, b.who);
+            WorldServer world = server.worldServerForDimension(b.dim);
+            if (p == null) continue; // logged out: stop() takes it
+            boolean end;
+            try {
+                end = b.undoing ? b.undoStep(world) : b.buildStep(server, world, p);
+            } catch (RuntimeException e) {
+                BasePlanner.LOG.error("Build now failed", e);
+                it.remove();
+                if (!b.undoing) last.put(b.who, b);
+                ServerSide.done(p, b.undoing ? Net.UNDO_ID : b.id, false, "baseplanner.server.failed", e.toString());
+                continue;
+            }
+            if (end) {
+                it.remove();
+                if (b.undoing) ServerSide.done(p, Net.UNDO_ID, true, "baseplanner.server.undone", b.old.size());
+                else {
+                    last.put(b.who, b);
+                    BasePlanner.LOG.info(
+                        "{} built a base: {} changed, {} refused, {} unknown",
+                        p.getCommandSenderName(),
+                        b.placed,
+                        b.refused,
+                        b.unknown);
+                    ServerSide.done(p, b.id, true, "baseplanner.server.built", b.placed, b.refused, b.unknown);
+                }
+            } else if (server.getTickCounter() % 10 == 0) {
+                if (b.undoing) ServerSide.progress(p, Net.UNDO_ID, b.old.size() - b.undoAt, b.old.size());
+                else ServerSide.progress(p, b.id, b.at, b.w * b.h * b.l);
+            }
+        }
+    }
+
+    private static EntityPlayerMP player(MinecraftServer server, UUID who) {
+        for (Object o : server.getConfigurationManager().playerEntityList) {
+            EntityPlayerMP p = (EntityPlayerMP) o;
+            if (p.getUniqueID()
+                .equals(who)) return p;
+        }
+        return null;
+    }
+
+    // up to blocksPerTick changes (and sixteen times as many cells looked at); true when the whole base is done
+    private boolean buildStep(MinecraftServer server, WorldServer world, EntityPlayerMP p) {
+        int n = w * h * l, changes = 0, looked = 0, most = ServerSide.blocksPerTick;
+        while (at < n && changes < most && looked < 16 * most) {
+            int i = at++;
+            looked++;
+            int x = ox + i % w, z = oz + (i / w) % l, y = oy + i / (w * l);
+            Block want = local[blocks[i] & 0xFF];
+            int meta = want == null ? 0 : data[i] & 15;
+            NBTTagCompound tile = tiles.get(i);
+            if (want == null) { // a block this game lacks: its cell is cleared, as WorldEdit pastes it
+                unknown++;
+                want = Blocks.air;
+                tile = null;
+            }
+            Block was = world.getBlock(x, y, z);
+            int wasMeta = world.getBlockMetadata(x, y, z);
+            if (was == want && wasMeta == meta && tile == null) continue;
+            if (was == Blocks.air && want == Blocks.air) continue;
+            changes++;
+            if (server.isBlockProtected(world, x, y, z, p)) {
+                refused++;
+                continue;
+            }
+            TileEntity te = world.getTileEntity(x, y, z);
+            NBTTagCompound wasTile = null;
+            if (te != null) {
+                wasTile = new NBTTagCompound();
+                te.writeToNBT(wasTile);
+            }
+            if (want == Blocks.air) {
+                BlockEvent.BreakEvent ev = new BlockEvent.BreakEvent(x, y, z, world, was, wasMeta, p);
+                MinecraftForge.EVENT_BUS.post(ev);
+                if (ev.isCanceled()) {
+                    refused++;
+                    continue;
+                }
+            }
+            // the old tile entity goes first, so a replaced chest or machine drops nothing (the undo keeps it)
+            if (te != null) world.removeTileEntity(x, y, z);
+            world.setBlock(x, y, z, want, meta, 2);
+            if (want != Blocks.air) {
+                BlockSnapshot snap = new BlockSnapshot(world, x, y, z, was, wasMeta, wasTile);
+                if (ForgeEventFactory.onPlayerBlockPlace(p, snap, ForgeDirection.UP)
+                    .isCanceled()) {
+                    world.setBlock(x, y, z, was, wasMeta, 2);
+                    putTile(world, x, y, z, wasTile);
+                    refused++;
+                    continue;
+                }
+                if (tile != null) {
+                    NBTTagCompound t = (NBTTagCompound) tile.copy();
+                    t.setInteger("x", x);
+                    t.setInteger("y", y);
+                    t.setInteger("z", z);
+                    putTile(world, x, y, z, t);
+                }
+            }
+            old.add(new Old(x, y, z, was, wasMeta, wasTile));
+            placed++;
+        }
+        return at >= n;
+    }
+
+    // the last build's changes taken back, the last first
+    private boolean undoStep(WorldServer world) {
+        int most = ServerSide.blocksPerTick;
+        for (int k = 0; k < most && undoAt > 0; k++) {
+            Old o = old.get(--undoAt);
+            if (world.getTileEntity(o.x, o.y, o.z) != null) world.removeTileEntity(o.x, o.y, o.z);
+            world.setBlock(o.x, o.y, o.z, o.block, o.meta, 2);
+            putTile(world, o.x, o.y, o.z, o.tile);
+        }
+        return undoAt == 0;
+    }
+
+    private static void putTile(WorldServer world, int x, int y, int z, NBTTagCompound t) {
+        if (t == null) return;
+        TileEntity te = TileEntity.createAndLoadEntity(t);
+        if (te != null) {
+            world.setTileEntity(x, y, z, te);
+            world.markBlockForUpdate(x, y, z);
+        }
+    }
+}

@@ -90,11 +90,38 @@ final class AutoTest {
         mc.launchIntegratedServer(WORLD, "Base Planner autotest", ws);
     }
 
+    /** host:port of a dedicated server to test on (-PautotestServer=...), instead of a single player world. */
+    private static final String SERVER = System.getProperty("baseplanner.autotest.server");
+
+    // a dedicated server with this mod and WorldEdit, a flat world and this player an operator (see README)
+    private static void connect(Minecraft mc) {
+        mc.gameSettings.pauseOnLostFocus = false;
+        BasePlanner.LOG.info("BASEPLANNER AUTOTEST connecting to {}", SERVER);
+        // through FML, as the --server launch option does (it pings the server and readies the mods' handshake)
+        String[] hp = SERVER.split(":");
+        cpw.mods.fml.client.FMLClientHandler.instance()
+            .connectToServerAtStartup(hp[0], hp.length > 1 ? Integer.parseInt(hp[1]) : 25565);
+    }
+
+    // the world the base is checked in: the server's own in single player, else what the server sent this client
+    private static net.minecraft.world.World checked() {
+        Minecraft mc = Minecraft.getMinecraft();
+        return mc.isSingleplayer() ? net.minecraft.server.MinecraftServer.getServer().worldServers[0] : mc.theWorld;
+    }
+
     private static void inWorld(Minecraft mc) throws Exception {
         if (step == 5) {
             if (mc.theWorld == null || mc.thePlayer == null || mc.currentScreen != null) return;
             step = 6;
             wait = 60; // let the chunks load
+            if (SERVER != null) {
+                BasePlanner.LOG.info(
+                    "BASEPLANNER AUTOTEST on a dedicated server: server half {}, WorldEdit {}, Build now {}",
+                    ServerLink.known() ? "here" : "absent",
+                    ServerLink.worldEdit() ? "offered" : "not offered",
+                    ServerLink.canBuild() ? "allowed" : "not allowed");
+                mc.thePlayer.sendChatMessage("/gamemode 1");
+            }
         } else if (step == 6 && --wait <= 0) {
             // stand looking at the ground ahead in each direction in turn: "Place here" puts the front-centre on the
             // block looked at, the front towards the player; each facing goes on fresh ground, 96 blocks apart
@@ -103,13 +130,18 @@ final class AutoTest {
             tx = (int) Math.floor(mc.thePlayer.posX) + ahead[2 * look];
             tz = (int) Math.floor(mc.thePlayer.posZ) + ahead[2 * look + 1];
             mc.thePlayer.rotationYaw = look * 90f;
+            // the last two facings go to WorldEdit through the server half, as on a dedicated server
+            ServerLink.forceUpload = facing >= 2;
             Placement.placeAt(ClientProxy.session(), tx, GROUND, tz, Facing.fromLook(look));
             step = 7;
             wait = 2400;
         } else if (step == 7) {
             if (--wait <= 0) throw new IllegalStateException("placing took too long");
             Built b = Placement.current();
-            if (b == null || (WorldEditLink.usable() && !Placement.inWorldEdit())) return;
+            if (b == null || (Placement.worldEditReachable() && !Placement.inWorldEdit())) return;
+            if (facing >= 2 || SERVER != null) BasePlanner.LOG.info(
+                "BASEPLANNER AUTOTEST worldedit through the server: {}",
+                ServerLink.worldEdit() ? "OK" : "not offered");
             int[] a = Facing.anchor(b.width, b.length, Placement.q);
             int x0 = tx - a[0], y0 = GROUND - b.floorY, z0 = tz - a[1];
             String want = SchematicaLink.bare(Placement.fileName()) + "@" + x0 + "," + y0 + "," + z0,
@@ -129,7 +161,7 @@ final class AutoTest {
                 want.equals(got) ? "OK" : "WRONG, expected " + want);
             if (Placement.q != facing) throw new IllegalStateException("facing " + Placement.q + ", not " + facing);
             if (!want.equals(got)) throw new IllegalStateException("Schematica shows " + got + ", not " + want);
-            if (!WorldEditLink.usable()) {
+            if (!Placement.worldEditReachable()) {
                 BasePlanner.LOG.info("BASEPLANNER AUTOTEST worldedit=absent");
                 next();
                 return;
@@ -142,7 +174,7 @@ final class AutoTest {
             wait = 1200;
         } else if (step == 9 && --wait % 20 == 0) {
             // WorldEdit pastes over several ticks: look every second until it matches, for up to a minute
-            if (compare(Placement.current(), wait <= 0)) next();
+            if (compare(Placement.current(), wait <= 0, "worldedit=pasted")) next();
         } else if (step == 10 && --wait <= 0) {
             if (NeiLink.loaded()) {
                 // NEI: a block's recipes from the block picker (right-click a row), and Esc comes back to it
@@ -213,6 +245,61 @@ final class AutoTest {
             BasePlanner.LOG.info("BASEPLANNER AUTOTEST nei OK: recipes from the picker, and back to the planner");
             screen.keyTyped((char) 27, org.lwjgl.input.Keyboard.KEY_ESCAPE);
             step = 15;
+        } else if (step == 20 && --wait <= 0) {
+            // Build now: on fresh ground, the server builds the locked base; then its undo puts the ground back
+            ServerLink.forceUpload = false;
+            tx = (int) Math.floor(mc.thePlayer.posX);
+            tz = (int) Math.floor(mc.thePlayer.posZ) + 8;
+            mc.thePlayer.rotationYaw = 0f;
+            Placement.placeAt(ClientProxy.session(), tx, GROUND, tz, Facing.fromLook(0));
+            step = 21;
+            wait = 2400;
+        } else if (step == 21) {
+            if (--wait <= 0) throw new IllegalStateException("Build now: placing took too long");
+            if (!Placement.buildable() || !ServerLink.canBuild() || ServerLink.busy()) return;
+            Built b = Placement.current();
+            net.minecraft.world.World w = checked();
+            before = new int[b.width * b.height * b.length];
+            int i = 0;
+            for (int x = 0; x < b.width; x++) for (int y = 0; y < b.height; y++) for (int z = 0; z < b.length; z++)
+                before[i++] = cell(w, Placement.x0 + x, Placement.y0 + y, Placement.z0 + z);
+            if (!Placement.build()) throw new IllegalStateException("Build now: could not send the base");
+            step = 22;
+            wait = 2400;
+        } else if (step == 22) {
+            if (--wait <= 0) throw new IllegalStateException("Build now took too long: " + ServerLink.status);
+            if (ServerLink.busy() || wait % 20 != 0) return;
+            // the server sends the last blocks just after it says it is done: look every second for up to 30 s
+            if (!compare(Placement.current(), ++tries >= 30, "build=built")) return;
+            tries = 0;
+            BasePlanner.LOG.info("BASEPLANNER AUTOTEST build status: {}", ServerLink.status);
+            step = 23;
+            wait = 200;
+        } else if (step == 23) {
+            if (--wait <= 0) throw new IllegalStateException("Build now: no undo offered");
+            if (!ServerLink.canUndo()) return;
+            ServerLink.undo();
+            step = 24;
+            wait = 2400;
+        } else if (step == 24) {
+            if (--wait <= 0) throw new IllegalStateException("Undo took too long: " + ServerLink.status);
+            if (ServerLink.busy() || wait % 20 != 0) return;
+            Built b = Placement.current();
+            net.minecraft.world.World w = checked();
+            int i = 0, same = 0;
+            for (int x = 0; x < b.width; x++) for (int y = 0; y < b.height; y++) for (int z = 0; z < b.length; z++)
+                if (before[i++] == cell(w, Placement.x0 + x, Placement.y0 + y, Placement.z0 + z)) same++;
+            if (same != before.length && ++tries < 30) return; // look again in a second
+            BasePlanner.LOG.info(
+                "BASEPLANNER AUTOTEST undo cells={} restored={} status: {}",
+                before.length,
+                same,
+                ServerLink.status);
+            if (same != before.length)
+                throw new IllegalStateException("Undo left " + (before.length - same) + " cells changed");
+            BasePlanner.LOG.info("BASEPLANNER AUTOTEST build now OK: built as the schematic, and undone");
+            Placement.cancel();
+            sidePanel();
         } else if (step == 15) {
             BasePlanner.LOG.info("BASEPLANNER AUTOTEST DONE");
             step = 0;
@@ -237,6 +324,30 @@ final class AutoTest {
             step = 6;
             wait = 80; // let the chunks there load
         } else {
+            // then Build now, on fresh ground 96 blocks further east
+            Minecraft mc = Minecraft.getMinecraft();
+            mc.thePlayer.sendChatMessage(
+                "/tp " + mc.thePlayer.getCommandSenderName()
+                    + " "
+                    + (Math.floor(mc.thePlayer.posX) + 96.5)
+                    + " "
+                    + (GROUND + 1)
+                    + " "
+                    + (Math.floor(mc.thePlayer.posZ) + 0.5));
+            step = 20;
+            wait = 80;
+        }
+    }
+
+    private static int[] before;
+    private static int tries;
+
+    private static int cell(net.minecraft.world.World w, int x, int y, int z) {
+        return net.minecraft.block.Block.getIdFromBlock(w.getBlock(x, y, z)) << 4 | w.getBlockMetadata(x, y, z);
+    }
+
+    private static void sidePanel() {
+        {
             // the planner as a side panel over the world, beside the last base (for a screenshot)
             PlannerScreen.side = true;
             Minecraft.getMinecraft()
@@ -248,7 +359,7 @@ final class AutoTest {
     }
 
     // every block of the schematic (as Schematica reads it) against the world WorldEdit pasted into
-    private static boolean compare(Built b, boolean last) throws Exception {
+    private static boolean compare(Built b, boolean last, String what) throws Exception {
         Object s = read(
             new File(
                 ClientProxy.session()
@@ -257,9 +368,9 @@ final class AutoTest {
         Class<?> api = Class.forName("com.github.lunatrius.schematica.api.ISchematic");
         java.lang.reflect.Method block = api.getMethod("getBlock", int.class, int.class, int.class),
             meta = api.getMethod("getBlockMetadata", int.class, int.class, int.class);
-        net.minecraft.world.World w = net.minecraft.server.MinecraftServer.getServer().worldServers[0];
+        net.minecraft.world.World w = checked();
         // every cell, air too: WorldEdit pastes the air, so the flat world's ground inside the base must be gone
-        int cells = 0, same = 0, solid = 0, solidSame = 0, sameMeta = 0;
+        int cells = 0, same = 0, solid = 0, solidSame = 0, sameMeta = 0, solidMeta = 0;
         String first = null;
         for (int x = 0; x < b.width; x++) for (int y = 0; y < b.height; y++) for (int z = 0; z < b.length; z++) {
             Object want = block.invoke(s, x, y, z);
@@ -271,7 +382,10 @@ final class AutoTest {
             if (got == want) {
                 same++;
                 if (!air) solidSame++;
-                if (w.getBlockMetadata(wx, wy, wz) == (Integer) meta.invoke(s, x, y, z)) sameMeta++;
+                if (w.getBlockMetadata(wx, wy, wz) == (Integer) meta.invoke(s, x, y, z)) {
+                    sameMeta++;
+                    if (!air) solidMeta++;
+                }
             } else if (first == null) first = wx + ","
                 + wy
                 + ","
@@ -284,14 +398,18 @@ final class AutoTest {
         boolean ok = same == cells && solidSame == solid;
         if (!ok && !last) return false;
         BasePlanner.LOG.info(
-            "BASEPLANNER AUTOTEST worldedit=pasted cells={} same={} sameMeta={} solid={} solidSame={} firstDifference={}",
+            "BASEPLANNER AUTOTEST {} cells={} same={} sameMeta={} solid={} solidSame={} solidMeta={} firstDifference={}",
+            what,
             cells,
             same,
             sameMeta,
             solid,
             solidSame,
+            solidMeta,
             first);
-        if (!ok) throw new IllegalStateException("WorldEdit's paste differs from the schematic: " + same + "/" + cells);
+        if (ok && what.startsWith("build") && solidMeta != solid) ok = false; // Build now sets every block's meta
+        if (!ok)
+            throw new IllegalStateException(what + ": the world differs from the schematic: " + same + "/" + cells);
         return true;
     }
 
@@ -1005,7 +1123,8 @@ final class AutoTest {
                     } else if (step >= 40 && step < 100) {
                         ui();
                     } else if (step == 4 && --wait <= 0) {
-                        world(mc);
+                        if (SERVER != null) connect(mc);
+                        else world(mc);
                         step = 5;
                     } else if (step >= 5) inWorld(mc);
         } catch (Exception e) {

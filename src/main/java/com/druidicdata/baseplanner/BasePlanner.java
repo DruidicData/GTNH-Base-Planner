@@ -11,7 +11,8 @@ import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 
 /**
  * GTNH Base Planner: the GTNH base planner website, inside the game. The client does everything; a server needs
- * the mod only for what a client can't do alone (later phases), so the client works on any server.
+ * the mod only for what a client can't do alone (WorldEdit's clipboard on a dedicated server, and Build now), so the
+ * client works on any server.
  */
 @Mod(
     modid = BasePlanner.MODID,

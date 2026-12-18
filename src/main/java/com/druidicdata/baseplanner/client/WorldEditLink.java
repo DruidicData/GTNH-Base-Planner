@@ -18,8 +18,8 @@ import cpw.mods.fml.common.Loader;
  * integrated server runs in this game, so the mod writes the file into WorldEdit's schematics folder and has WorldEdit
  * load it into the player's clipboard. The file carries WorldEdit's origin, set to the placement, so {@code //paste -o}
  * puts the base exactly where it was placed wherever the player stands, and a plain {@code //paste} puts the main
- * floor at the player's feet. On a dedicated server WorldEdit's files are on the server: that needs the server half
- * (MOD-PLAN.md phase 6).
+ * floor at the player's feet. On a dedicated server WorldEdit's files are on the server: there the base goes through
+ * the server half instead ({@link ServerLink}, {@code server.WorldEditServer}).
  */
 final class WorldEditLink {
 
