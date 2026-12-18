@@ -90,6 +90,11 @@ final class BlockPicker {
         list = l;
     }
 
+    /** Whether typed letters go to the search box (By name), so NEI's keys must not be taken from it. */
+    boolean typesLetters() {
+        return "name".equals(mode);
+    }
+
     /** Whether the list shown answers the newest request. */
     boolean upToDate() {
         return list != null && shownN == asked;
@@ -245,6 +250,8 @@ final class BlockPicker {
             .equals(SettingsColumn.str(r, "id"))
             && SettingsColumn.num(current, "meta") == SettingsColumn.num(r, "meta");
         boolean over = over(x, y, w, 20, mx, my) && mx >= lx && my >= ly && mx < lx + lw && my < ly + lh;
+        int vy = Math.max(y, ly), vh = Math.min(y + 20, ly + lh) - vy; // the part of the row in view
+        if (vh > 0) NeiLink.offer(SettingsColumn.str(r, "id"), SettingsColumn.num(r, "meta"), x, vy, w, vh);
         if (sel) Draw.rect(x, y, w, 20, Theme.alpha(Theme.GLOW, 70));
         else if (over) Draw.rect(x, y, w, 20, Theme.argb("btn-face"));
         BlockIcon.draw(
@@ -293,6 +300,7 @@ final class BlockPicker {
         List<String> tip = new ArrayList<>(Draw.wrap("\u00a7e" + SettingsColumn.str(r, "label"), 220));
         tip.addAll(Draw.wrap(SettingsColumn.str(r, "title"), 220));
         if (!rest.isEmpty()) tip.add("\u00a77" + String.join(" · ", rest));
+        tip = NeiLink.hint(tip);
         boolean canGlow = SettingsColumn.num(r, "light") == 0 && !SettingsColumn.bool(r, "glass");
         add("row:" + i, x, Math.max(y, ly), w, Math.min(y + 20, ly + lh) - Math.max(y, ly), () -> {
             JsonObject ref = new JsonObject();

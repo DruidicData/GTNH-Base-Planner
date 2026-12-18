@@ -109,6 +109,7 @@ baseplanner.pick.all=All
 baseplanner.pick.glow=Glowing (Architect's Glowbrush): emits light 15 and keeps the block's look
 baseplanner.pick.more=Show more (%s left)
 baseplanner.pick.moreColour=Show more
+baseplanner.nei.keys=NEI: %s or right-click for its recipes, %s or shift + right-click for its uses
 baseplanner.blocks.palette=Palette generator...
 baseplanner.blocks.paletteTip=Make a palette from one colour and apply it to the selected theme
 baseplanner.rooms.recolor=Reassign colours

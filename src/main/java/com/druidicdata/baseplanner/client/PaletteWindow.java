@@ -223,6 +223,7 @@ final class PaletteWindow extends Overlay {
         boolean over = hover(bx, y, bw, 20, mx, my);
         if (over) Draw.rect(bx, y, bw, 20, Theme.argb("btn-face"));
         JsonObject b = obj(p.get("block"));
+        if (over && b != null) NeiLink.offer(SettingsColumn.str(b, "id"), SettingsColumn.num(b, "meta"), bx, y, bw, 20);
         block(b, bx + 2, y + 2);
         f.drawString(Draw.fit(label, bw - 22), bx + 20, y + 1, on ? Theme.INK : Theme.MUTE);
         String sub = SettingsColumn.str(p, "text")
@@ -232,7 +233,10 @@ final class PaletteWindow extends Overlay {
             JsonObject op = new JsonObject();
             op.addProperty("pin", k);
             act.pick(this, I18n.format("baseplanner.pal.partTitle", label), b, op, obj(view.get("on")));
-        }, Draw.wrap(I18n.format(on ? "baseplanner.blocks.change" : "baseplanner.pal.keeps"), 220));
+        },
+            b == null ? Draw.wrap(I18n.format(on ? "baseplanner.blocks.change" : "baseplanner.pal.keeps"), 220)
+                : NeiLink
+                    .hint(Draw.wrap(I18n.format(on ? "baseplanner.blocks.change" : "baseplanner.pal.keeps"), 220)));
     }
 
     @Override
@@ -281,6 +285,7 @@ final class PaletteWindow extends Overlay {
         }
     }
 
+    @Override
     boolean typing() {
         return typing != null;
     }

@@ -144,6 +144,76 @@ final class AutoTest {
             // WorldEdit pastes over several ticks: look every second until it matches, for up to a minute
             if (compare(Placement.current(), wait <= 0)) next();
         } else if (step == 10 && --wait <= 0) {
+            if (NeiLink.loaded()) {
+                // NEI: a block's recipes from the block picker (right-click a row), and Esc comes back to it
+                PlannerScreen.side = false;
+                screen = new PlannerScreen(ClientProxy.session());
+                mc.displayGuiScreen(screen);
+                com.google.gson.JsonObject part = new com.google.gson.JsonObject();
+                part.addProperty("key", "wall");
+                part.addProperty("label", "Walls");
+                screen.pickPart(part);
+                for (char c : "stone bricks".toCharArray()) screen.keyTyped(c, 0);
+                step = 11;
+                wait = 2400;
+            } else step = 15;
+        } else if (step == 11) {
+            if (--wait <= 0) throw new IllegalStateException("NEI: the picker found no stone bricks");
+            BlockPicker p = screen.picker();
+            if (p == null || p.list() == null || !p.upToDate()) return;
+            com.google.gson.JsonArray rows = p.list()
+                .getAsJsonArray("rows");
+            for (int i = 0; i < rows.size(); i++) {
+                com.google.gson.JsonObject r = rows.get(i)
+                    .getAsJsonObject();
+                if ("minecraft:stonebrick".equals(SettingsColumn.str(r, "id")) && SettingsColumn.num(r, "meta") == 0) {
+                    neiRow = "row:" + i;
+                    scrolls = 0;
+                    step = 12;
+                    wait = 20;
+                    return;
+                }
+            }
+            throw new IllegalStateException("NEI: no minecraft:stonebrick in " + rows.size() + " rows");
+        } else if (step == 12 && --wait <= 0) { // the mouse over the row, as a player's
+            int[] r = screen.picker()
+                .where(neiRow);
+            if (r == null || r[3] < 20) { // not in view yet: scroll the list down to it
+                screen.picker()
+                    .wheel(-120);
+                if (++scrolls > 200) throw new IllegalStateException("NEI: " + neiRow + " was not drawn");
+                wait = 2;
+                return;
+            }
+            neiX = r[0] + 30;
+            neiY = r[1] + r[3] / 2;
+            NeiLink.pretend(new int[] { neiX, neiY });
+            step = 13;
+            wait = 10;
+        } else if (step == 13 && --wait <= 0) {
+            if (!"minecraft:stonebrick:0".equals(NeiLink.hovered()))
+                throw new IllegalStateException("NEI: the block under the mouse is " + NeiLink.hovered());
+            screen.mouseClicked(neiX, neiY, 1);
+            String opened = mc.currentScreen == null ? "none"
+                : mc.currentScreen.getClass()
+                    .getName();
+            if (!opened.endsWith("GuiCraftingRecipe"))
+                throw new IllegalStateException("NEI: right-click opened " + opened);
+            BasePlanner.LOG.info("BASEPLANNER AUTOTEST nei recipes open for minecraft:stonebrick:0");
+            step = 14;
+            wait = 60;
+        } else if (step == 14 && --wait <= 0) { // Esc in NEI: back to the planner, the picker still open
+            java.lang.reflect.Method k = net.minecraft.client.gui.GuiScreen.class
+                .getDeclaredMethod(deobf() ? "keyTyped" : "func_73869_a", char.class, int.class);
+            k.setAccessible(true);
+            k.invoke(mc.currentScreen, (char) 27, org.lwjgl.input.Keyboard.KEY_ESCAPE);
+            if (mc.currentScreen != screen || screen.picker() == null)
+                throw new IllegalStateException("NEI: Esc went to " + mc.currentScreen);
+            NeiLink.pretend(null);
+            BasePlanner.LOG.info("BASEPLANNER AUTOTEST nei OK: recipes from the picker, and back to the planner");
+            screen.keyTyped((char) 27, org.lwjgl.input.Keyboard.KEY_ESCAPE);
+            step = 15;
+        } else if (step == 15) {
             BasePlanner.LOG.info("BASEPLANNER AUTOTEST DONE");
             step = 0;
             FMLCommonHandler.instance()
@@ -822,7 +892,13 @@ final class AutoTest {
     private static boolean flank;
     private static String theme, picked;
 
-    private static int steadyN;
+    private static int steadyN, neiX, neiY;
+    private static String neiRow;
+
+    // whether the game runs with its names deobfuscated (the dev client) or the obfuscated ones (a player's game)
+    private static boolean deobf() {
+        return (Boolean) net.minecraft.launchwrapper.Launch.blackboard.get("fml.deobfuscatedEnvironment");
+    }
 
     // the base is built for the settings now, and has been drawn since (so the controls show it)
     private static boolean settled() {

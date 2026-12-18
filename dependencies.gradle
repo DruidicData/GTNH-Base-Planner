@@ -14,6 +14,9 @@ dependencies {
     runtimeOnlyNonPublishable("com.github.GTNewHorizons:Schematica:1.13.4-GTNH:dev")
     // WorldEdit for GTNH (an add-on, not in the pack), so dev runs and the autotest can check the hand-off to it
     runtimeOnlyNonPublishable("com.github.GTNewHorizons:worldedit-gtnh:1.0.2:dev")
+    // NotEnoughItems as GTNH 2.9.0 ships it, so dev runs and the autotest can check its recipes open from the
+    // planner (reached by reflection: the mod needs nothing of it to load)
+    runtimeOnlyNonPublishable("com.github.GTNewHorizons:NotEnoughItems:2.8.171-GTNH:dev")
 
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.10.2")

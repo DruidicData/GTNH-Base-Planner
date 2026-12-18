@@ -639,6 +639,7 @@ public class PlannerScreen extends GuiScreen
     public void drawScreen(int mx, int my, float partial) {
         buttons.clear();
         tip = new ArrayList<>();
+        NeiLink.frame(mx, my);
         map.use(shown);
         if (side) drawSide(mx, my);
         else drawFull(mx, my);
@@ -1220,6 +1221,8 @@ public class PlannerScreen extends GuiScreen
 
     @Override
     protected void mouseClicked(int mx, int my, int button) {
+        // right-click a block: NEI's recipes for it (shift: its uses), as the keys do where they would type
+        if (button == 1 && NeiLink.hovered() != null && NeiLink.open(isShiftKeyDown())) return;
         if (picker != null) {
             if (button == 0) picker.click(mx, my);
             return;
@@ -1292,6 +1295,10 @@ public class PlannerScreen extends GuiScreen
 
     @Override
     protected void keyTyped(char c, int code) {
+        // NEI's Recipe and Usage keys over a block, unless the keys are typing into a box
+        boolean typing = picker != null ? picker.typesLetters()
+            : overlay != null ? overlay.typing() : column.typing() || winColumn.typing() || finding;
+        if (!typing && NeiLink.key(code)) return;
         if (picker != null) {
             picker.key(c, code);
             return;

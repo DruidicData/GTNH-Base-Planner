@@ -287,6 +287,11 @@ abstract class Overlay {
         scroll = Math.max(0, Math.min(Math.max(0, content - bodyH), scroll - Integer.signum(d) * 30));
     }
 
+    /** Whether keys go to a box being typed in (so NEI's keys must not be taken from it). */
+    boolean typing() {
+        return false;
+    }
+
     /** A key: Esc closes the window; the palette types its colour. */
     void key(char c, int code) {
         if (code == Keyboard.KEY_ESCAPE) act.close();

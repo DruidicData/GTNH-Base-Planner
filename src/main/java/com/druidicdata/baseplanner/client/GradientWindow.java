@@ -54,6 +54,8 @@ final class GradientWindow extends Overlay {
                 y += 24;
             }
             boolean over = hover(sx, y, cardW, 20, mx, my);
+            if (over && b != null)
+                NeiLink.offer(SettingsColumn.str(b, "id"), SettingsColumn.num(b, "meta"), sx, y, cardW, 20);
             Draw.plate(sx, y, cardW, 20, false, over);
             block(b, sx + 2, y + 2);
             f.drawString(
@@ -74,7 +76,7 @@ final class GradientWindow extends Overlay {
                     b,
                     op,
                     obj(view.get("on")));
-            }, Draw.wrap(I18n.format("baseplanner.grad.stopTip"), 220));
+            }, NeiLink.hint(Draw.wrap(I18n.format("baseplanner.grad.stopTip"), 220)));
             sx += cardW;
             if (stops.size() > 2) {
                 Draw.button(sx, y + 3, 11, 13, "x", false, hover(sx, y + 3, 11, 13, mx, my), true);
@@ -166,6 +168,8 @@ final class GradientWindow extends Overlay {
                 y += 30;
             }
             boolean pinned = SettingsColumn.bool(s, "pinned");
+            if (hover(px, y, 20, 20, mx, my))
+                NeiLink.offer(SettingsColumn.str(s, "id"), SettingsColumn.num(s, "meta"), px, y, 20, 20);
             Draw.rect(
                 px,
                 y,
@@ -180,6 +184,7 @@ final class GradientWindow extends Overlay {
                 Draw.wrap(
                     SettingsColumn.str(s, "label") + (pinned ? " " + I18n.format("baseplanner.grad.pinned") : ""),
                     220));
+            tip = NeiLink.hint(tip);
             add("step:" + k, px, y, 20, 20, () -> {
                 JsonObject op = new JsonObject();
                 op.addProperty("pin", kk);

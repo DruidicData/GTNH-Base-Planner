@@ -152,6 +152,7 @@ final class BlocksPanel {
                 int h = 19;
                 boolean over = mx >= X && my >= yy && mx < X + cw && my < yy + h && col.inside(mx, my);
                 if (over) Draw.rect(X, yy, cw, h, Theme.argb("btn-face"));
+                if (over && b != null) NeiLink.offer(str(b, "id"), SettingsColumn.num(b, "meta"), X, yy, cw, h);
                 if (b != null) BlockIcon.draw(
                     str(b, "id"),
                     SettingsColumn.num(b, "meta"),
@@ -176,6 +177,7 @@ final class BlocksPanel {
                 tip.addAll(Draw.wrap(str(p, "hint"), 220));
                 if (b != null) tip.addAll(Draw.wrap(str(b, "label") + " (" + str(b, "tierName") + ")", 220));
                 tip.add("\u00a77" + I18n.format("baseplanner.blocks.change"));
+                if (b != null) tip = NeiLink.hint(tip);
                 col.area("part:" + str(p, "key"), X, yy, cw, h, () -> act.pickPart(p), tip);
                 yy += h + 1;
                 for (JsonElement ge2 : SettingsColumn.arr(p, "gradients"))
@@ -257,6 +259,9 @@ final class BlocksPanel {
                     : str(r, "item") + " · " + str(r, "id") + ":" + str(r, "meta");
                 tip.add("\u00a77" + code);
                 if (!str(r, "note").isEmpty()) tip.addAll(Draw.wrap(str(r, "note"), 220));
+                tip = NeiLink.hint(tip);
+                if (mx >= X && my >= yy && mx < X + cw && my < yy + h && col.inside(mx, my))
+                    NeiLink.offer(str(r, "id"), SettingsColumn.num(r, "meta"), X, yy, cw, h);
                 col.area(null, X, yy, cw, h, null, tip);
             }
             yy += h + 1;

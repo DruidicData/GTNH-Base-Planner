@@ -109,6 +109,10 @@ final class RoomsPanel {
             List<String> tip = new ArrayList<>(Draw.wrap("\u00a7e" + title, 220));
             if (b != null) tip.addAll(Draw.wrap(str(b, "label"), 220));
             tip.add("\u00a77" + I18n.format("baseplanner.blocks.change"));
+            if (b != null) {
+                tip = NeiLink.hint(tip);
+                if (over) NeiLink.offer(str(b, "id"), SettingsColumn.num(b, "meta"), sx, yy, sw, sw);
+            }
             col.area("room:" + n + ":" + which, sx, yy, sw, sw, () -> {
                 JsonObject op = op("block", f, name);
                 op.addProperty("which", which);

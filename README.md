@@ -38,6 +38,10 @@ time.
    block to gather, with counts, stacks and the stage each needs.
    **Rooms** lists every room: click its name to rename it, its swatches for its accent and light-bar blocks, and
    choose its own floor design. **Light** shows how much of the indoor air is lit enough to stop mobs, by height.
+   With **NEI**, point at any block in the planner (a part, the picker, the materials list, a room's swatch, a
+   gradient or palette block) and press NEI's Recipe key (**R**) or Usage key (**U**) to see how to make it or
+   what it's used in, as in an inventory; right-click does the same (shift + right-click for uses), and works in
+   the picker while you type in its search box. Esc in NEI brings you back to the planner as you left it.
 6. **In the world** (beside Map) turns the planner into a panel on the left with the game beside it. Once the base
    is placed, it changes in the world (in Schematica, and in WorldEdit's clipboard) as you change the settings.
 7. **Place here** closes the screen. The base now follows where you look, with its front towards you: its
@@ -85,7 +89,7 @@ The version comes from the latest git tag. Without one, set it: `VERSION=0.2.0-d
   randomizes as the website does.
 - `./gradlew test` also checks the placing rules against the planner's turn rule (`FacingTest`).
 - `./gradlew runClient` (Java 8) and `runClient17`, `runClient21`, `runClient25` start a dev client with
-  Schematica and WorldEdit for GTNH. Add `-Pautotest` and it opens the planner at the main menu, randomizes with a
+  Schematica, WorldEdit for GTNH and NEI. Add `-Pautotest` and it opens the planner at the main menu, randomizes with a
   fixed seed, saves the base and loads it back with Schematica's reader; changes settings through the screen
   (the floors, the style, a padlock, a value it must refuse) and checks the controls and the rebuilt base; then uses
   the screen with the mouse and keys (a dropdown, a number box, a slider, the Castle options window, Find a
@@ -94,7 +98,8 @@ The version comes from the latest git tag. Without one, set it: `VERSION=0.2.0-d
   with its own accent and floor design, a gradient on the walls (a step more, a middle block, dithered, a step
   picked by hand) and a palette from a typed colour and another scheme; then it makes a flat creative world, places
   the base in each of the four facings, checks Schematica shows it at the right corner, pastes it with WorldEdit and
-  compares every block with the schematic, and opens the side panel over the world. It logs `BASEPLANNER AUTOTEST` lines and quits.
+  compares every block with the schematic, opens the side panel over the world, and right-clicks Stone Bricks in
+  the block picker to open NEI's recipe for them and comes back with Esc. It logs `BASEPLANNER AUTOTEST` lines and quits.
 
 ### The planner core
 
