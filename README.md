@@ -100,7 +100,7 @@ Gradle needs JDK 25 to run; the mod is built as Java 8 bytecode with GTNH's temp
 ./gradlew build
 ```
 
-The version comes from the latest git tag. Without one, set it: `VERSION=0.2.0-dev ./gradlew build`.
+The version comes from the latest git tag. Without one, set it: `VERSION=0.3.0-dev ./gradlew build`.
 
 - `./gradlew test` runs the engine tests on Java 17; `./gradlew testJava8 testJava21 testJava25` on the others.
   They check the engine builds the same `.schematic`, byte for byte, as the planner website for 40 plans, and
