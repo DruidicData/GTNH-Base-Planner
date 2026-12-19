@@ -44,20 +44,25 @@ import com.google.gson.JsonPrimitive;
  * does; builds run on the engine's thread and this screen only polls them, so the game never freezes.
  */
 public class PlannerScreen extends GuiScreen
-    implements SettingsColumn.Actions, BlocksPanel.Actions, RoomsPanel.Actions, Overlay.Actions {
+    implements SettingsColumn.Actions, BlocksPanel.Actions, RoomsPanel.Actions, Overlay.Actions, PlansPanel.Actions {
 
     private static final String[] SECTIONS = { "plan", "floors", "blocks", "details", "light", "rooms", "materials",
-        "about", "export" };
-    private static final String[] SIDE_SECTIONS = { "plan", "floors", "blocks", "details", "light", "rooms", "export" };
+        "plans", "about", "export" };
+    private static final String[] SIDE_SECTIONS = { "plan", "floors", "blocks", "details", "light", "rooms", "plans",
+        "export" };
     private static final int BAND = 18, STRIPE = 3, STATS = 22;
     /** Whether the screen is the side panel over the world; kept while the game runs. */
     static boolean side;
+    static boolean view3d; // the full screen's preview: the map of a layer, or the 3D view
     static String section = "plan";
 
     private final Session session;
     private final Random random = new Random();
     private final SettingsColumn column = new SettingsColumn(this), winColumn = new SettingsColumn(this);
     private final MapView map = new MapView();
+    private final PlansPanel plans = new PlansPanel(this);
+    /** Every setting a plan of this planner can hold (the core's keys()), to tell a plan from a newer planner. */
+    private static java.util.Set<String> knownKeys;
     private final List<Task> tasks = new ArrayList<>();
     private final ArrayDeque<Runnable> changes = new ArrayDeque<>();
     private boolean changing;
@@ -68,7 +73,8 @@ public class PlannerScreen extends GuiScreen
     private String adaptNote;
     private BlockPicker picker;
     private Built shown, layerOf; // the last base built, kept on screen while the next one builds
-    private int buildIn = -1, layer = -1, layerDrag = -1;
+    private int buildIn = -1, layer = -1, layerDrag = -1, pressX, pressY;
+    private final ModelView model = new ModelView();
     private String window, status, find = "";
     private boolean statusBad, finding;
     private long statusAt;
@@ -123,6 +129,16 @@ public class PlannerScreen extends GuiScreen
     public void initGui() {
         Keyboard.enableRepeatEvents(true);
         ServerLink.query(); // what the server half offers now (permissions and game mode can change)
+        if (knownKeys == null && session.engineProblem() == null) run(
+            session.formEngine()
+                .keys(),
+            d -> {
+                java.util.Set<String> k = new java.util.HashSet<>();
+                for (JsonElement e : new JsonParser().parse((String) d)
+                    .getAsJsonArray()) k.add(e.getAsString());
+                knownKeys = k;
+            },
+            null);
         if (session.engineProblem() != null) fail(session.engineProblem());
         else if (session.settings() == null) run(
             session.engine()
@@ -144,6 +160,7 @@ public class PlannerScreen extends GuiScreen
     public void onGuiClosed() {
         Keyboard.enableRepeatEvents(false);
         map.close();
+        model.close();
     }
 
     @Override
@@ -172,7 +189,9 @@ public class PlannerScreen extends GuiScreen
                     }
                     session.setSettings((String) s);
                     askForm();
-                    buildIn = 6; // build once the player stops changing things (as the page waits 30 ms)
+                    buildIn = ClientConfig.autoBuild ? ClientConfig.buildDelay : -1; // build once the player stops
+                                                                                     // changing things (as the page
+                                                                                     // waits 30 ms)
                 },
                 null);
         });
@@ -225,8 +244,11 @@ public class PlannerScreen extends GuiScreen
             case "lightLevels":
                 results();
                 return RoomsPanel.light(col, light, X, yy, cw);
+            case "aboutText":
+            case "performance":
+                return AboutPanel.custom(col, key, X, yy, cw, mx, my);
             default:
-                return -1;
+                return plans.custom(col, key, X, yy, cw, mx, my);
         }
     }
 
@@ -379,7 +401,7 @@ public class PlannerScreen extends GuiScreen
                     session.setSettings(r[0]);
                     adaptNote = r[1];
                     askForm();
-                    buildIn = 6;
+                    buildIn = ClientConfig.autoBuild ? ClientConfig.buildDelay : -1;
                 },
                 null);
         });
@@ -446,7 +468,7 @@ public class PlannerScreen extends GuiScreen
                 if (s != null) {
                     session.setSettings((String) s);
                     adaptNote = null;
-                    buildIn = 6;
+                    buildIn = ClientConfig.autoBuild ? ClientConfig.buildDelay : -1;
                 }
                 askForm();
             }, null);
@@ -472,6 +494,58 @@ public class PlannerScreen extends GuiScreen
                 build();
             },
             "baseplanner.randomizing");
+    }
+
+    // ------------------------------------------------------------------------------------------------- Plans
+
+    @Override
+    public Session session() {
+        return session;
+    }
+
+    /** The status line (the last word from a change), for the autotest. */
+    String status() {
+        return status == null ? "" : status;
+    }
+
+    /** The Plans section, for the autotest. */
+    PlansPanel plans() {
+        return plans;
+    }
+
+    @Override
+    public void openPlan(String json, String name, String said) {
+        String before = session.settings();
+        java.util.Set<String> unknown = new java.util.TreeSet<>();
+        JsonObject o = parse(json);
+        if (o == null) {
+            fail(I18n.format("baseplanner.plans.notPlan"));
+            return;
+        }
+        if (knownKeys != null) for (java.util.Map.Entry<String, JsonElement> e : o.entrySet())
+            if (!knownKeys.contains(e.getKey())) unknown.add(e.getKey());
+        run(
+            session.formEngine()
+                .adopt(json),
+            a -> {
+                if (a == null) {
+                    fail(I18n.format("baseplanner.plans.notPlan"));
+                    return;
+                }
+                session.pushUndo(before);
+                session.setSettings((String) a);
+                session.setPlanName(name);
+                askForm();
+                build();
+                if (unknown.isEmpty()) say(said);
+                else {
+                    BasePlanner.LOG.info("A plan from a newer planner: settings {} are new to this one", unknown);
+                    fail(
+                        said + " "
+                            + I18n.format("baseplanner.plans.newer", unknown.size(), String.join(", ", unknown)));
+                }
+            },
+            "baseplanner.plans.opening");
     }
 
     // undo changes the settings, not the padlocks (as the page)
@@ -519,6 +593,13 @@ public class PlannerScreen extends GuiScreen
         }
     }
 
+    /** Building waits for the Build button (a performance setting), and the settings changed since the last build. */
+    boolean stale() {
+        Built b = session.built();
+        return !ClientConfig.autoBuild && session.settings() != null
+            && (b == null || !b.settings.equals(session.settings()));
+    }
+
     boolean isBusy() {
         return !tasks.isEmpty() || changing || !changes.isEmpty() || buildIn >= 0;
     }
@@ -539,6 +620,30 @@ public class PlannerScreen extends GuiScreen
     /** Where the find box was drawn, as {x, y, w, h}. */
     int[] findBox() {
         return findBox;
+    }
+
+    /** The map of a layer, or the 3D view of the whole base (cut lower with the Layer slider). */
+    void showView(boolean three) {
+        if (three != view3d && map.layers() > 0)
+            layer = three ? map.layers() - 1 : Math.min(map.layers() - 1, shown == null ? layer : shown.floorY + 1);
+        view3d = three;
+    }
+
+    /** Presses the enabled button with this label, as last drawn (for the autotest); false if there is none. */
+    boolean pressLabel(String label) {
+        for (int i = buttons.size() - 1; i >= 0; i--) {
+            Button b = buttons.get(i);
+            if (b.enabled && b.label.equals(label)) {
+                b.click.run();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The 3D view, for the autotest. */
+    ModelView model() {
+        return model;
     }
 
     /** The controls as last drawn, for the autotest. */
@@ -623,6 +728,10 @@ public class PlannerScreen extends GuiScreen
             changing = true;
             changes.poll()
                 .run();
+        }
+        if (ClientConfig.turnedOn) { // building was off, and is on again: build what waited
+            ClientConfig.turnedOn = false;
+            if (session.settings() != null && session.built() == null && buildIn < 0) buildIn = 1;
         }
         if (buildIn > 0 && --buildIn == 0 && !changing && changes.isEmpty()) build();
         else if (buildIn == 0) buildIn = 1;
@@ -764,6 +873,9 @@ public class PlannerScreen extends GuiScreen
             case "about":
                 s = new ItemStack(Items.book);
                 break;
+            case "plans":
+                s = new ItemStack(Items.writable_book);
+                break;
             default:
                 s = new ItemStack(Items.paper);
         }
@@ -813,8 +925,13 @@ public class PlannerScreen extends GuiScreen
             column.place(x, bodyY, w, bodyH);
             column.draw(found(), parse(session.settings()), mx, my);
         } else if ("export".equals(section)) drawExport(x, bodyY, w, mx, my);
-        else if ("about".equals(section)) drawAbout(x, bodyY, w);
-        else if (panel != null) {
+        else if ("plans".equals(section)) {
+            column.place(x, bodyY, w, bodyH);
+            column.draw(PlansPanel.groups(), parse(session.settings()), mx, my);
+        } else if ("about".equals(section)) {
+            column.place(x, bodyY, w, bodyH);
+            column.draw(AboutPanel.groups(), parse(session.settings()), mx, my);
+        } else if (panel != null) {
             column.place(x, bodyY, w, bodyH);
             column.draw(SettingsColumn.arr(panel, "groups"), parse(session.settings()), mx, my);
         } else f.drawString(I18n.format("baseplanner.starting"), x + 5, bodyY + 4, Theme.MUTE);
@@ -836,18 +953,6 @@ public class PlannerScreen extends GuiScreen
         }
     }
 
-    private void drawAbout(int x, int y, int w) {
-        int yy = y + 5;
-        for (String l : I18n.format("baseplanner.about", com.druidicdata.baseplanner.Tags.VERSION, Engine.coreVersion())
-            .split("\\\\n")) {
-            for (String part : Draw.wrap(l, w - 10)) {
-                fontRendererObj.drawString(part, x + 5, yy, Theme.INK);
-                yy += 10;
-            }
-            yy += 4;
-        }
-    }
-
     // the right side: the Map / In the world tabs, the layer slider, the map, and the numbers
     private void drawPreview(int x, int y, int w, int h, int mx, int my) {
         FontRenderer f = fontRendererObj;
@@ -856,7 +961,7 @@ public class PlannerScreen extends GuiScreen
         int layers = map.layers();
         if (shown != layerOf && layers > 0) {
             layerOf = shown; // a new base: start just above its main floor, as the page's Layers view
-            layer = Math.min(layers - 1, shown.floorY + 1);
+            layer = view3d ? layers - 1 : Math.min(layers - 1, shown.floorY + 1); // the 3D view: all of it
         }
         String lt = I18n.format("baseplanner.layer");
         f.drawString(lt, tx + 6, y + 5, Theme.INK);
@@ -877,7 +982,32 @@ public class PlannerScreen extends GuiScreen
         }
         int mapY = y + 19, mapH = h - 19 - STATS - 4;
         Draw.rect(x + 4, mapY, w - 8, mapH, 0xFF16302F);
-        if (layers > 0) map.draw(layer, x + 6, mapY + 2, w - 12, mapH - 4);
+        if (layers > 0 && view3d) {
+            if (ClientConfig.maxBlocks3d > 0 && map.blocks() <= ClientConfig.maxBlocks3d) {
+                model.draw(
+                    map.cells(),
+                    map.width(),
+                    layers,
+                    map.length(),
+                    layer,
+                    x + 6,
+                    mapY + 2,
+                    w - 12,
+                    mapH - 4,
+                    mx,
+                    my);
+                buttons.add(
+                    new Button(x + 4, mapY, w - 8, mapH, "", false, true, () -> model.startDrag(pressX, pressY), null));
+            } else {
+                List<String> parts = Draw.wrap(
+                    I18n.format("baseplanner.view3d.tooBig", String.format(Locale.ROOT, "%,d", map.blocks())),
+                    w - 30);
+                for (int i = 0; i < parts.size(); i++)
+                    f.drawString(parts.get(i), x + 14, mapY + 10 + i * 10, Theme.MUTE);
+            }
+        } else if (layers > 0) map.draw(layer, x + 6, mapY + 2, w - 12, mapH - 4);
+        if (stale())
+            addAction("baseplanner.rebuild", x + w - 70, mapY + 4, 62, 16, I18n.format("baseplanner.rebuild"), true);
         String note = busy() != null ? busy() : status;
         if (note != null) {
             List<String> parts = Draw.wrap(note, w - 20);
@@ -892,14 +1022,18 @@ public class PlannerScreen extends GuiScreen
         stats(x, y + h - STATS, w);
     }
 
+    private static String[] tabLabels() {
+        return new String[] { I18n.format("baseplanner.tab.map"), I18n.format("baseplanner.tab.3d"),
+            I18n.format("baseplanner.tab.world") };
+    }
+
     private int tabs(int x, int y, boolean world) {
-        String[] labels = { I18n.format("baseplanner.tab.map"), I18n.format("baseplanner.tab.world") };
-        int total = 0;
-        for (String l : labels) total += Draw.smallWidth(l.toUpperCase(Locale.ROOT)) + 12;
+        String[] labels = tabLabels();
+        int total = tabsWidth();
         Draw.rect(x - 1, y - 1, total + 2, 12, 0xFF000000);
         int tx = x;
-        for (int i = 0; i < 2; i++) {
-            boolean on = (i == 1) == world;
+        for (int i = 0; i < labels.length; i++) {
+            boolean on = world ? i == 2 : i == (view3d ? 1 : 0);
             int wl = Draw.smallWidth(labels[i].toUpperCase(Locale.ROOT)) + 12;
             Draw.rect(tx, y, wl, 10, on ? Theme.GLOW : Theme.argb("btn-face"));
             Draw.small(
@@ -907,9 +1041,10 @@ public class PlannerScreen extends GuiScreen
                 tx + 6,
                 y + (Draw.halfText() ? 3 : 1),
                 on ? Theme.argb("pri-ink") : Theme.argb("btn-ink"));
-            boolean toSide = i == 1;
+            boolean toSide = i == 2, to3d = i == 1;
             buttons.add(new Button(tx, y, wl, 10, "", false, true, () -> {
                 side = toSide;
+                if (!toSide) showView(to3d);
                 column.toTop();
                 if (side && !java.util.Arrays.asList(SIDE_SECTIONS)
                     .contains(section)) section = "plan";
@@ -1017,8 +1152,8 @@ public class PlannerScreen extends GuiScreen
             }
         }
         int bx = 4;
-        String[][] acts = { { "baseplanner.randomize", "pri" }, { "baseplanner.place", "" },
-            { "baseplanner.undo", "" } };
+        String[][] acts = { { "baseplanner.randomize", "pri" },
+            { stale() ? "baseplanner.rebuild" : "baseplanner.place", "" }, { "baseplanner.undo", "" } };
         for (String[] a : acts) {
             String l = I18n.format(a[0]);
             int bw = f.getStringWidth(l) + 8;
@@ -1037,8 +1172,7 @@ public class PlannerScreen extends GuiScreen
 
     private int tabsWidth() {
         int total = 0;
-        for (String l : new String[] { I18n.format("baseplanner.tab.map"), I18n.format("baseplanner.tab.world") })
-            total += Draw.smallWidth(l.toUpperCase(Locale.ROOT)) + 12;
+        for (String l : tabLabels()) total += Draw.smallWidth(l.toUpperCase(Locale.ROOT)) + 12;
         return total;
     }
 
@@ -1096,8 +1230,8 @@ public class PlannerScreen extends GuiScreen
                 click = this::undo;
                 break;
             case "baseplanner.place":
-                enabled = ready && mc != null && mc.theWorld != null;
-                why = I18n.format("baseplanner.place.needWorld");
+                enabled = ready && mc != null && mc.theWorld != null && !stale();
+                why = I18n.format(stale() ? "baseplanner.stale" : "baseplanner.place.needWorld");
                 click = this::place;
                 break;
             case "baseplanner.paste":
@@ -1119,13 +1253,17 @@ public class PlannerScreen extends GuiScreen
                     : I18n.format("baseplanner.build.nothing");
                 click = ServerLink::undo;
                 break;
+            case "baseplanner.rebuild":
+                enabled = ready;
+                click = this::build;
+                break;
             case "baseplanner.export":
                 enabled = true;
                 click = () -> pick("export");
                 break;
             default: // save
-                enabled = engine && session.built() != null;
-                why = I18n.format("baseplanner.save.wait");
+                enabled = engine && session.built() != null && !stale();
+                why = I18n.format(stale() ? "baseplanner.stale" : "baseplanner.save.wait");
                 click = this::save;
         }
         buttons.add(new Button(x, y, w, h, label, primary, enabled, click, why));
@@ -1249,6 +1387,8 @@ public class PlannerScreen extends GuiScreen
 
     @Override
     protected void mouseClicked(int mx, int my, int button) {
+        pressX = mx;
+        pressY = my;
         // right-click a block: NEI's recipes for it (shift: its uses), as the keys do where they would type
         if (button == 1 && NeiLink.hovered() != null && NeiLink.open(isShiftKeyDown())) return;
         if (picker != null) {
@@ -1298,6 +1438,7 @@ public class PlannerScreen extends GuiScreen
             column.release();
             winColumn.release();
             layerDrag = -1;
+            model.release();
         }
     }
 
@@ -1360,13 +1501,15 @@ public class PlannerScreen extends GuiScreen
 
     // ------------------------------------------------------------------------------------------------- helpers
 
-    private void say(String s) {
+    @Override
+    public void say(String s) {
         status = s;
         statusBad = false;
         statusAt = System.currentTimeMillis();
     }
 
-    private void fail(String s) {
+    @Override
+    public void fail(String s) {
         status = s;
         statusBad = true;
         statusAt = System.currentTimeMillis();

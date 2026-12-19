@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.14.1 core (27c5bf14028a). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.14.1 core (4b212b4302bb). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -31,6 +31,7 @@ var PlannerCore = (() => {
     generate: () => generate2,
     gradient: () => gradient2,
     init: () => init,
+    keys: () => keys,
     lock: () => lock,
     palette: () => palette,
     pick: () => pick2,
@@ -7429,6 +7430,7 @@ var PlannerCore = (() => {
     gradients: {},
     progress: null
   });
+  var PLAN_KEYS = () => [...Object.keys(DEFAULT()), "paletteFrom", "paletteGen", "accentShift"];
   function adoptSettings(obj, cat2) {
     if (obj && String(obj.origin) === "-1238,62,-974") obj = { ...obj, origin: DEFAULT().origin };
     const S = { ...DEFAULT(), ...obj };
@@ -8170,10 +8172,10 @@ var PlannerCore = (() => {
     } else return false;
     return true;
   }
-  function toggleLocks(S, keys) {
+  function toggleLocks(S, keys2) {
     const locks = S.locks || [];
-    const all = keys.every((k) => locks.includes(k));
-    S.locks = (all ? locks.filter((k) => !keys.includes(k)) : [.../* @__PURE__ */ new Set([...locks, ...keys])]).filter((k) => LOCKABLE.includes(k));
+    const all = keys2.every((k) => locks.includes(k));
+    S.locks = (all ? locks.filter((k) => !keys2.includes(k)) : [.../* @__PURE__ */ new Set([...locks, ...keys2])]).filter((k) => LOCKABLE.includes(k));
   }
   var sectionLocks = (panel) => [
     ...PANELS.find((p) => p.key === panel).groups.flatMap((g) => g.items),
@@ -8181,9 +8183,9 @@ var PlannerCore = (() => {
   ].map(lockKey).filter(Boolean);
   var lockKey = (i) => i.type === "custom" ? i.key === "theme" ? "preset" : LOCKABLE.includes(i.key) ? i.key : null : LOCKABLE.includes(i.key) ? i.key : null;
   var itemOf = (key) => [...PANELS.flatMap((p) => p.groups.flatMap((g) => g.items)), ...Object.values(WINDOWS).flatMap((w) => w.items)].find((i) => i.key === key && i.type !== "custom");
-  var lockState = (keys, locks) => {
-    const n = keys.filter((k) => locks.includes(k)).length;
-    return !keys.length ? "none" : n === keys.length ? "all" : n ? "some" : "off";
+  var lockState = (keys2, locks) => {
+    const n = keys2.filter((k) => locks.includes(k)).length;
+    return !keys2.length ? "none" : n === keys2.length ? "all" : n ? "some" : "off";
   };
 
   // ../../docs/js/parts.js
@@ -8211,7 +8213,7 @@ var PlannerCore = (() => {
   function partGroups(S) {
     const grouped = new Set(PART_GROUPS.flatMap(([, ks]) => ks));
     const groups = [...PART_GROUPS, ["Other", ROLES.map((x) => x.key).filter((k) => !grouped.has(k))]];
-    return groups.map(([name, keys]) => [name, keys.map((k) => ROLE[k]).filter((x) => x && roleShown(S, x))]).filter(([, rs]) => rs.length);
+    return groups.map(([name, keys2]) => [name, keys2.map((k) => ROLE[k]).filter((x) => x && roleShown(S, x))]).filter(([, rs]) => rs.length);
   }
   function useTheme(S, name, cat2) {
     const p = presets(cat2)[name];
@@ -8784,6 +8786,7 @@ var PlannerCore = (() => {
   }
   var themes2 = () => Object.keys(presets(cat()));
   var defaults = () => JSON.stringify(adoptSettings(DEFAULT(), cat()));
+  var keys = () => JSON.stringify(PLAN_KEYS());
   var adopt = (settingsJson) => JSON.stringify(adoptSettings(parse(settingsJson), cat()));
   function set(settingsJson, key, valueJson) {
     const S = parse(settingsJson);

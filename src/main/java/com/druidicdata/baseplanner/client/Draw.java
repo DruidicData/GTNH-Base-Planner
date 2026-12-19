@@ -143,6 +143,14 @@ public final class Draw {
         return s + "...";
     }
 
+    /** Small capitals cut to fit the width with "..." when too long. */
+    static String fitSmall(String s, int w) {
+        if (smallWidth(s.toUpperCase(java.util.Locale.ROOT)) <= w) return s;
+        while (!s.isEmpty() && smallWidth((s + "...").toUpperCase(java.util.Locale.ROOT)) > w)
+            s = s.substring(0, s.length() - 1);
+        return s + "...";
+    }
+
     @SuppressWarnings("unchecked")
     static List<String> wrap(String s, int w) {
         if (s == null || s.isEmpty()) return new ArrayList<>();

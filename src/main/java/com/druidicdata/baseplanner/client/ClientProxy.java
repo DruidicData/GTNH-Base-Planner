@@ -65,6 +65,7 @@ public class ClientProxy extends CommonProxy {
     @Override
     public void init(FMLInitializationEvent e) {
         super.init(e);
+        ClientConfig.load(new java.io.File(Minecraft.getMinecraft().mcDataDir, "config"));
         for (KeyBinding k : new KeyBinding[] { open, lock, cancel, turn, ahead, back, left, right, up, down })
             ClientRegistry.registerKeyBinding(k);
         openBinding = open;

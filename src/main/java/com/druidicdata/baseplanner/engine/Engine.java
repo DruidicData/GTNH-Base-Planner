@@ -58,6 +58,11 @@ public final class Engine implements AutoCloseable {
         return run(() -> core.invokeString("defaults"));
     }
 
+    /** Every setting a plan of this planner can hold, as a JSON array (others: a plan from a newer planner). */
+    public Future<String> keys() {
+        return run(() -> core.invokeString("keys"));
+    }
+
     /** A plan (share code JSON, saved plan, or partial settings) completed as the page completes it. */
     public Future<String> adopt(String settingsJson) {
         return run(() -> core.invokeString("adopt", settingsJson));

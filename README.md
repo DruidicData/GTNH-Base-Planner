@@ -8,19 +8,20 @@ This is an **optional add-on** for GT New Horizons 2.9 (Minecraft 1.7.10). It is
 blocks, items or recipes and changes no pack settings, so you can add it to an existing world, or take it out, at any
 time.
 
-> **Early development.** This is phase 6 of the planner's
+> **Early development.** This is phase 7 of the planner's
 > [mod plan](https://github.com/DruidicData/base-generator/blob/main/MOD-PLAN.md): the whole planner in game
 > (settings, blocks and themes, rooms, gradients, palettes, light levels, the materials list, NEI), placing in the
 > world, the hand-off to Schematica and WorldEdit, and the optional server half (WorldEdit on a dedicated server,
-> and Build now). Saving and sharing plans come in the next phase. The screens are drawn in the website's colours.
+> and Build now), saved plans and share links, and a 3D view. The screens are drawn in the website's colours.
 
 ## Using it
 
 1. Put the jar in your GTNH instance's `mods` folder. Java 8 and Java 17 to 26 both work.
 2. In game, press **B** (rebind it under Controls, "Base Planner") or type `/baseplanner`.
 3. The planner looks like the website: the sections down the left (Plan, Floors, Blocks, Details, Light, Rooms,
-   Materials, About, Export), their settings in the middle, and a map of the base on the right, one layer at a
-   time (the Layer slider or the mouse wheel over the map), with its size, height, block count, problems and
+   Materials, Plans, About, Export), their settings in the middle, and a map of the base on the right, one layer at
+   a time (the Layer slider or the mouse wheel over the map), or in **3D** (drag to turn it; the Layer slider cuts
+   it away from the top so you can see inside), with its size, height, block count, problems and
    notes underneath (hover them for the list). The settings are the website's own, with the same labels, ranges, choices and help (hover a label,
    or its **i**), shown and hidden by the same rules, and each change does what it does on the website; the base
    is rebuilt as you go. Type in **Find a setting** to search every section. The padlocks keep a setting (or a
@@ -42,25 +43,30 @@ time.
    gradient or palette block) and press NEI's Recipe key (**R**) or Usage key (**U**) to see how to make it or
    what it's used in, as in an inventory; right-click does the same (shift + right-click for uses), and works in
    the picker while you type in its search box. Esc in NEI brings you back to the planner as you left it.
-6. **In the world** (beside Map) turns the planner into a panel on the left with the game beside it. Once the base
+6. **Plans** saves the plan under a name, and lists your saved plans to open, duplicate, rename or delete. They
+   are the website's own project files, in `baseplanner/plans/` in the instance folder: a project saved on the
+   website opens here, and the reverse. **Copy share link** puts the website's share link for the plan on the
+   clipboard, to paste in chat or a browser; **Paste share link** opens a link (or a bare code) from the website or
+   another player. A plan from a newer planner opens with a note of the settings this version doesn't know.
+7. **In the world** (beside Map and 3D) turns the planner into a panel on the left with the game beside it. Once the base
    is placed, it changes in the world (in Schematica, and in WorldEdit's clipboard) as you change the settings.
-7. **Place here** closes the screen. The base now follows where you look, with its front towards you: its
+8. **Place here** closes the screen. The base now follows where you look, with its front towards you: its
    front-centre stands on the block you look at, its main floor level with that block (a basement goes below), and
    it stretches away from you. A yellow box shows its size, a green line the main floor, grey lines the chunk
    borders. The base is turned by the planner itself, so slopes, stairs and ladders face the right way (Schematica's
    own rotate is never used: it breaks ArchitectureCraft slopes).
-8. Press **Enter** to lock it. Then the arrow keys move it (as you look), **Page Up** and **Page Down** raise and
+9. Press **Enter** to lock it. Then the arrow keys move it (as you look), **Page Up** and **Page Down** raise and
    lower it, **R** turns it, **Enter** unlocks it, and **Backspace** stops placing. All of these keys can be
    rebound under Controls, "Base Planner".
-9. With **Schematica**, the base is already loaded and in place: its hologram shows where every block goes, and you
+10. With **Schematica**, the base is already loaded and in place: its hologram shows where every block goes, and you
    can print it or build by hand. Without it, or if your Schematica differs, the file is in `schematics/` and a chat
    line tells you its name.
-10. With **WorldEdit**, the locked base is also in your WorldEdit clipboard, with its origin at the placement: press
-   **Paste (WorldEdit)** in the planner, or type `//paste -o`. `//undo` takes it back. This works in single player,
+11. With **WorldEdit**, the locked base is also in your WorldEdit clipboard, with its origin at the placement: press
+    **Paste (WorldEdit)** in the planner, or type `//paste -o`. `//undo` takes it back. This works in single player,
    on a LAN you host, and on a dedicated server that has this mod and WorldEdit (the base is sent to the server).
    WorldEdit isn't part of GTNH; add [WorldEdit for GTNH](https://github.com/GTNewHorizons/worldedit-gtnh/releases)
    if you want it.
-11. **Build now** (in Export) builds the locked base straight into the world, as `//paste` would: air included, so
+12. **Build now** (in Export) builds the locked base straight into the world, as `//paste` would: air included, so
    the ground inside the base is cleared. It is for operators (in single player: with cheats on) and, where the
    server allows it, players in creative mode. Spawn protection and claim mods are respected (a refused block is
    left as it is), and replaced chests and machines drop nothing. **Undo last build** puts back what was there.
@@ -68,6 +74,10 @@ time.
 **Export**, then **Save .schematic**, writes a copy to `schematics/` for loading by hand.
 
 Your current plan is kept in `baseplanner/plan.json` in the instance folder.
+
+**About** has the performance settings, kept for your computer in `config/baseplanner-client.cfg`: whether the
+base is rebuilt as you change settings (turn it off on a slow computer, then press **Build**), how long to wait
+after a change before building, whether the 3D view turns on its own, and the largest base the 3D view draws.
 
 The client works on any server, with or without this mod on it.
 

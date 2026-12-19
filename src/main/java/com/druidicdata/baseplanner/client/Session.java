@@ -22,6 +22,9 @@ public final class Session {
     private String settings;
     private Built built;
     private String engineProblem;
+    /** The saved plans, and the name the current plan was last opened or saved under ("" if none). */
+    final Plans plans;
+    private String planName = "";
 
     Session(File gameDir) {
         root = new File(gameDir, "baseplanner");
@@ -32,6 +35,13 @@ public final class Session {
             } catch (RuntimeException e) {
                 engineProblem = "Cannot set up the planner's engine: " + e.getMessage();
             }
+        }
+        plans = new Plans(root);
+        try {
+            File n = new File(root, "plan-name.txt");
+            if (n.isFile()) planName = Plans.clean(Plans.read(n));
+        } catch (IOException e) {
+            BasePlanner.LOG.warn("Could not read the plan's name", e);
         }
         File f = planFile();
         if (f.isFile()) {
@@ -98,6 +108,20 @@ public final class Session {
             Files.write(planFile().toPath(), json.getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
             BasePlanner.LOG.warn("Could not save the plan", e);
+        }
+    }
+
+    String planName() {
+        return planName;
+    }
+
+    void setPlanName(String name) {
+        planName = Plans.clean(name);
+        try {
+            if (!root.isDirectory()) root.mkdirs();
+            Files.write(new File(root, "plan-name.txt").toPath(), planName.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            BasePlanner.LOG.warn("Could not save the plan's name", e);
         }
     }
 

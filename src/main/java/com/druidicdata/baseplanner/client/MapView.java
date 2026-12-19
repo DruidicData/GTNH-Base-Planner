@@ -79,6 +79,11 @@ final class MapView {
         texture = cells == null ? null : new DynamicTexture(w, l);
     }
 
+    /** The block colour of each cell (0 for air), index x + w * (z + l * y); null without a base. */
+    int[] cells() {
+        return cells;
+    }
+
     int layers() {
         return cells == null ? 0 : h;
     }

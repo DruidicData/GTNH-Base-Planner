@@ -358,8 +358,28 @@ final class AutoTest {
         }
     }
 
+    // the settings that differ between two plans, for a failure's message
+    private static String differ(com.google.gson.JsonObject a, com.google.gson.JsonObject b) {
+        java.util.Set<String> keys = new java.util.TreeSet<>();
+        if (a != null)
+            for (java.util.Map.Entry<String, com.google.gson.JsonElement> e : a.entrySet()) keys.add(e.getKey());
+        if (b != null)
+            for (java.util.Map.Entry<String, com.google.gson.JsonElement> e : b.entrySet()) keys.add(e.getKey());
+        StringBuilder out = new StringBuilder();
+        for (String k : keys) {
+            Object x = a == null ? null : a.get(k), y = b == null ? null : b.get(k);
+            if (x == null ? y != null : !x.equals(y)) out.append(k)
+                .append(": ")
+                .append(x)
+                .append(" / ")
+                .append(y)
+                .append("; ");
+        }
+        return out.length() > 600 ? out.substring(0, 600) : out.toString();
+    }
+
     private static int[] before, hidden;
-    private static String plan;
+    private static String plan, shareLink;
     private static int tries;
 
     // grass or dirt, as cell() gives them
@@ -489,7 +509,7 @@ final class AutoTest {
     }
 
     // the screen used as a player uses it: mouse presses and keys at the places the controls were drawn
-    private static void ui() {
+    private static void ui() throws java.io.IOException {
         if (step != stallStep) {
             stallStep = step;
             stall = 0;
@@ -1051,6 +1071,233 @@ final class AutoTest {
                         .settings()))
                     throw new IllegalStateException("a click in Export changed a setting of the Plan section");
                 BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui export OK: the panel behind takes no clicks");
+                // the Plans section, from a clean folder
+                java.io.File dir = ClientProxy.session().plans.folder();
+                java.io.File[] old = dir.listFiles();
+                if (old != null) for (java.io.File f : old) f.delete();
+                ClientProxy.session()
+                    .setPlanName("");
+                screen.showSection("plans");
+                step = 100;
+                wait = 10;
+                break;
+            }
+            case 100: { // name the plan and save it
+                if (!inView("text:plans:name") || !inView("plans:save")) break;
+                click(col.where("text:plans:name"));
+                for (int n = 0; n < 60; n++) screen.keyTyped('\b', org.lwjgl.input.Keyboard.KEY_BACK);
+                for (char c : "Autotest plan".toCharArray()) screen.keyTyped(c, 0);
+                click(col.where("plans:save"));
+                java.io.File f = new java.io.File(ClientProxy.session().plans.folder(), "Autotest plan.json");
+                if (!f.isFile()) throw new IllegalStateException("Save wrote no " + f);
+                com.google.gson.JsonObject saved = PlannerScreen.parse(Plans.read(f));
+                if (!s.equals(saved))
+                    throw new IllegalStateException("the saved plan is not the plan: " + differ(s, saved));
+                if (!"Autotest plan".equals(
+                    ClientProxy.session()
+                        .planName()))
+                    throw new IllegalStateException(
+                        "the plan's name is " + ClientProxy.session()
+                            .planName());
+                plan = ClientProxy.session()
+                    .settings();
+                step = 101;
+                wait = 10;
+                break;
+            }
+            case 101: { // its share link, on the clipboard
+                if (!inView("plans:copy")) break;
+                click(col.where("plans:copy"));
+                String link = net.minecraft.client.gui.GuiScreen.getClipboardString();
+                if (!link.startsWith(com.druidicdata.baseplanner.engine.ShareCode.SITE + "#p="))
+                    throw new IllegalStateException("the clipboard holds " + link);
+                if (!s.equals(PlannerScreen.parse(com.druidicdata.baseplanner.engine.ShareCode.decode(link))))
+                    throw new IllegalStateException("the share link holds another plan");
+                shareLink = link;
+                BasePlanner.LOG
+                    .info("BASEPLANNER AUTOTEST ui plans: saved, and a share link of {} characters", link.length());
+                screen.randomize(4242); // another plan, then paste the link back
+                step = 102;
+                break;
+            }
+            case 102: {
+                if (!settled()) break;
+                if (s.equals(PlannerScreen.parse(plan)))
+                    throw new IllegalStateException("Randomize did not change the plan");
+                if (!inView("plans:paste")) break;
+                click(col.where("plans:paste")); // the link is still on the clipboard
+                step = 103;
+                break;
+            }
+            case 103: {
+                if (!settled()) break;
+                if (!s.equals(PlannerScreen.parse(plan)))
+                    throw new IllegalStateException("Paste share link did not bring the plan back");
+                // a project file saved by a newer website, with a setting this planner doesn't know
+                com.google.gson.JsonObject web = PlannerScreen.parse(plan);
+                web.addProperty("style", "ring");
+                web.addProperty("aSettingFromTheFuture", true);
+                java.nio.file.Files.write(
+                    new java.io.File(ClientProxy.session().plans.folder(), "From the website.json").toPath(),
+                    web.toString()
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                step = 104;
+                wait = 60; // the list looks at the folder every two seconds
+                break;
+            }
+            case 104: {
+                int r = screen.plans()
+                    .row("From the website");
+                if (r < 0) throw new IllegalStateException("the list has no From the website");
+                if (!inView("plans:row:" + r)) break;
+                click(col.where("plans:row:" + r));
+                step = 105;
+                break;
+            }
+            case 105: {
+                if (!inView("plans:open")) break;
+                click(col.where("plans:open"));
+                step = 106;
+                break;
+            }
+            case 106: {
+                if (!settled()) break;
+                if (!"ring".equals(SettingsColumn.str(s, "style")))
+                    throw new IllegalStateException("Open did not open the website's plan");
+                if (!screen.status()
+                    .contains("aSettingFromTheFuture"))
+                    throw new IllegalStateException("no word of the newer planner: " + screen.status());
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui plans: opened a website project: {}", screen.status());
+                // duplicate it, rename the copy, and delete that
+                if (!inView("plans:duplicate")) break;
+                click(col.where("plans:duplicate"));
+                step = 107;
+                wait = 10;
+                break;
+            }
+            case 107: {
+                if (!ClientProxy.session().plans.exists("From the website (2)"))
+                    throw new IllegalStateException("Duplicate made no From the website (2)");
+                if (!inView("text:plans:name")) break;
+                click(col.where("text:plans:name"));
+                for (int n = 0; n < 60; n++) screen.keyTyped('\b', org.lwjgl.input.Keyboard.KEY_BACK);
+                for (char c : "Renamed copy".toCharArray()) screen.keyTyped(c, 0);
+                screen.keyTyped('\r', org.lwjgl.input.Keyboard.KEY_RETURN);
+                step = 108;
+                wait = 10;
+                break;
+            }
+            case 108: {
+                if (!inView("plans:rename")) break;
+                click(col.where("plans:rename"));
+                if (!ClientProxy.session().plans.exists("Renamed copy")
+                    || ClientProxy.session().plans.exists("From the website (2)"))
+                    throw new IllegalStateException("Rename did not rename the copy");
+                step = 111;
+                wait = 10;
+                break;
+            }
+            case 111: { // the buttons are drawn again for the renamed copy before Delete is pressed
+                if (!inView("plans:delete")) break;
+                click(col.where("plans:delete"));
+                if (!ClientProxy.session().plans.exists("Renamed copy"))
+                    throw new IllegalStateException("one press of Delete deleted it");
+                step = 109;
+                wait = 10;
+                break;
+            }
+            case 109: {
+                if (!inView("plans:delete")) break;
+                click(col.where("plans:delete"));
+                if (ClientProxy.session().plans.exists("Renamed copy"))
+                    throw new IllegalStateException("Delete, pressed twice, did not delete it");
+                screen.undo(); // back to the plan before the website's
+                step = 110;
+                break;
+            }
+            case 110: {
+                if (!settled()) break;
+                if (!s.equals(PlannerScreen.parse(plan)))
+                    throw new IllegalStateException("Undo after Open did not go back");
+                BasePlanner.LOG.info(
+                    "BASEPLANNER AUTOTEST ui plans OK: save, share link both ways, a website project from a newer planner, duplicate, rename, delete");
+                // the 3D view, and the performance settings in About
+                screen.showView(true);
+                screen.showSection("about");
+                step = 112;
+                wait = 10;
+                break;
+            }
+            case 112: {
+                if (!settled()) break;
+                if (screen.model()
+                    .faces() == 0) throw new IllegalStateException("the 3D view drew no faces");
+                yaw = screen.model()
+                    .yaw();
+                BasePlanner.LOG.info(
+                    "BASEPLANNER AUTOTEST ui 3d: {} faces",
+                    screen.model()
+                        .faces());
+                step = 113;
+                wait = 20;
+                break;
+            }
+            case 113: { // it turns on its own; with automatic building off, a change waits for Build
+                if (screen.model()
+                    .yaw() == yaw) throw new IllegalStateException("the 3D view did not turn");
+                if (!inView("perf:autoBuild")) break;
+                click(col.where("perf:autoBuild"));
+                if (ClientConfig.autoBuild) throw new IllegalStateException("the box did not turn building off");
+                String cfg = new String(
+                    java.nio.file.Files.readAllBytes(
+                        new java.io.File(Minecraft.getMinecraft().mcDataDir, "config/baseplanner-client.cfg").toPath()),
+                    java.nio.charset.StandardCharsets.UTF_8);
+                if (!cfg.contains("B:autoBuild=false"))
+                    throw new IllegalStateException("baseplanner-client.cfg was not saved: " + cfg);
+                screen.set("seed", new com.google.gson.JsonPrimitive(SettingsColumn.num(s, "seed") % 99999 + 1));
+                step = 114;
+                wait = 20;
+                break;
+            }
+            case 114: {
+                if (screen.isBusy()) break;
+                if (!screen.stale()) throw new IllegalStateException("the base was built with building off");
+                if (!screen.pressLabel(net.minecraft.client.resources.I18n.format("baseplanner.rebuild")))
+                    throw new IllegalStateException("no Build button");
+                step = 115;
+                break;
+            }
+            case 115: {
+                if (!settled()) break;
+                if (screen.stale()) throw new IllegalStateException("Build did not build");
+                click(col.where("perf:autoBuild"));
+                if (!ClientConfig.autoBuild) throw new IllegalStateException("the box did not turn building on");
+                step = 116;
+                wait = 5;
+                break;
+            }
+            case 116: {
+                if (!inView("perf:delay:more")) break;
+                click(col.where("perf:delay:more"));
+                if (ClientConfig.buildDelay != 10)
+                    throw new IllegalStateException("+ made the wait " + ClientConfig.buildDelay);
+                step = 117;
+                wait = 5;
+                break;
+            }
+            case 117: {
+                if (!inView("perf:delay:less")) break;
+                click(col.where("perf:delay:less"));
+                if (ClientConfig.buildDelay != 6)
+                    throw new IllegalStateException("- made the wait " + ClientConfig.buildDelay);
+                BasePlanner.LOG.info(
+                    "BASEPLANNER AUTOTEST ui performance OK: the 3D view, building only on Build, the wait, saved to baseplanner-client.cfg");
+                step = 118;
+                wait = 40; // for the screenshot
+                break;
+            }
+            case 118: {
+                screen.showView(false);
                 PlannerScreen.section = "plan";
                 step = 49;
                 wait = 2;
@@ -1064,6 +1311,7 @@ final class AutoTest {
     }
 
     private static int scrolls, stallStep, stall;
+    private static float yaw;
     private static boolean flank;
     private static String theme, picked;
 
@@ -1082,6 +1330,19 @@ final class AutoTest {
             return false;
         }
         return ++steadyN >= 4;
+    }
+
+    // a control of the settings column: scrolls the column until it is wholly in view; false until it is
+    private static boolean inView(String name) {
+        SettingsColumn col = screen.column();
+        int[] r = col.where(name);
+        if (r != null && r[1] >= col.y && r[1] + r[3] <= col.y + col.h) {
+            scrolls = 0;
+            return true;
+        }
+        if (++scrolls > 80) throw new IllegalStateException("no " + name + " in the column");
+        col.wheel(col.x + 10, col.y + 10, scrolls > 40 ? 120 : -120); // down first, then back up
+        return false;
     }
 
     // a control of the gradient maker or palette generator: scrolls its body until it is in view, then presses it
@@ -1124,6 +1385,8 @@ final class AutoTest {
 
     static void start() {
         step = 1;
+        ClientConfig.reset(); // the performance settings a run before may have left
+
         BasePlanner.LOG.info("BASEPLANNER AUTOTEST start java={} seed={}", System.getProperty("java.version"), SEED);
     }
 
@@ -1177,7 +1440,7 @@ final class AutoTest {
                         formCheck();
                         step = 40;
                         wait = 5;
-                    } else if (step >= 40 && step < 100) {
+                    } else if (step >= 40 && step < 120) {
                         ui();
                     } else if (step == 4 && --wait <= 0) {
                         if (SERVER != null) connect(mc);
