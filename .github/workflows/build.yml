@@ -85,6 +85,7 @@ jobs:
           grep -q "BASEPLANNER AUTOTEST ui find OK" client.log
           grep -q "BASEPLANNER AUTOTEST ui blocks OK" client.log
           grep -q "BASEPLANNER AUTOTEST ui colours OK" client.log
+          grep -q "BASEPLANNER AUTOTEST ui export OK" client.log
           grep -q "BASEPLANNER AUTOTEST nei OK" client.log
           # placed in all four facings, each shown by Schematica at the right corner and pasted by WorldEdit exactly
           [ "$(grep -c 'BASEPLANNER AUTOTEST placed .* OK$' client.log)" = 4 ]

@@ -355,7 +355,8 @@ final class AutoTest {
         }
     }
 
-    private static int[] before;
+    private static int[] before, hidden;
+    private static String plan;
     private static int tries;
 
     // grass or dirt, as cell() gives them
@@ -1018,6 +1019,36 @@ final class AutoTest {
                 if (!got.equals(picked)) throw new IllegalStateException("the walls are " + got + ", not " + picked);
                 BasePlanner.LOG.info(
                     "BASEPLANNER AUTOTEST ui colours OK: light levels, rooms, gradient maker and palette generator all work");
+                PlannerScreen.section = "plan";
+                step = 96;
+                wait = 10;
+                break;
+            }
+            case 96: { // where a Plan control is; then the Export section, which doesn't draw the settings column
+                hidden = col.where("select:roomShape");
+                if (hidden == null) throw new IllegalStateException("the Room shape dropdown was not drawn");
+                plan = ClientProxy.session()
+                    .settings();
+                PlannerScreen.section = "export";
+                step = 97;
+                wait = 10;
+                break;
+            }
+            case 97: { // a click where that control was must not reach it
+                click(hidden);
+                if (col.dropdown() != null)
+                    throw new IllegalStateException("a click in Export opened the Plan section's dropdown behind it");
+                step = 98;
+                wait = 10;
+                break;
+            }
+            case 98: {
+                if (col.dropdown() != null || !plan.equals(
+                    ClientProxy.session()
+                        .settings()))
+                    throw new IllegalStateException("a click in Export changed a setting of the Plan section");
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui export OK: the panel behind takes no clicks");
+                PlannerScreen.section = "plan";
                 step = 49;
                 wait = 2;
                 break;

@@ -106,6 +106,21 @@ final class SettingsColumn {
         scroll = Math.max(0, Math.min(scroll, content - h));
     }
 
+    /**
+     * A frame begins. Only a column drawn in the last frame takes the mouse and keys: the screen draws it for the
+     * settings sections, not for Export or About, and its hit boxes are those of the last section it drew.
+     */
+    void begin() {
+        if (!shown) {
+            closeAll();
+            hits.clear();
+            tip = new ArrayList<>();
+        }
+        shown = false;
+    }
+
+    private boolean shown;
+
     void toTop() {
         scroll = 0;
         closeAll();
@@ -113,18 +128,19 @@ final class SettingsColumn {
 
     /** Whether the player is typing in a number box (the screen then sends it the keys). */
     boolean typing() {
-        return editKey != null;
+        return shown && editKey != null;
     }
 
     /** The lines to show under the mouse, after everything is drawn. */
     List<String> tooltip() {
-        return tip;
+        return shown ? tip : new ArrayList<>();
     }
 
     // ------------------------------------------------------------------------------------------------- drawing
 
     /** Draws the groups (a form panel's, or search results) and keeps the hit boxes for the mouse. */
     void draw(JsonArray groups, JsonObject settings, int mx, int my) {
+        shown = true;
         hits.clear();
         tip = new ArrayList<>();
         int cw = w - 10 - SCROLLBAR, X = x + 5;
@@ -458,7 +474,7 @@ final class SettingsColumn {
 
     /** A mouse press; true when the column used it. */
     boolean click(int mx, int my, int button) {
-        if (button != 0) return false;
+        if (button != 0 || !shown) return false;
         if (openKey != null) {
             int[] b = popupBox();
             if (mx >= b[0] && mx < b[0] + b[2] && my >= b[1] && my < b[1] + b[3]) {
@@ -507,6 +523,7 @@ final class SettingsColumn {
 
     /** The mouse wheel; true when the column used it. */
     boolean wheel(int mx, int my, int d) {
+        if (!shown) return false;
         if (openKey != null) {
             openScroll -= Integer.signum(d);
             return true;
@@ -518,6 +535,7 @@ final class SettingsColumn {
 
     /** A key; true when the column used it (typing in a number box, or Escape closing a dropdown). */
     boolean key(char c, int code) {
+        if (!shown) return false;
         if (openKey != null && code == Keyboard.KEY_ESCAPE) {
             openKey = null;
             return true;

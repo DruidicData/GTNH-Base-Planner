@@ -640,6 +640,8 @@ public class PlannerScreen extends GuiScreen
     public void drawScreen(int mx, int my, float partial) {
         buttons.clear();
         tip = new ArrayList<>();
+        column.begin();
+        winColumn.begin();
         NeiLink.frame(mx, my);
         map.use(shown);
         if (side) drawSide(mx, my);
