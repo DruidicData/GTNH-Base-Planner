@@ -86,6 +86,8 @@ final class AutoTest {
         ws.enableCommands();
         ws.func_82750_a("2;7,59x1,3x3,2;1;");
         mc.gameSettings.pauseOnLostFocus = false; // the test window may never have focus
+        // no mobs: an enderman taking a block would change the world the test compares
+        mc.gameSettings.difficulty = net.minecraft.world.EnumDifficulty.PEACEFUL;
         BasePlanner.LOG.info("BASEPLANNER AUTOTEST world=creating");
         mc.launchIntegratedServer(WORLD, "Base Planner autotest", ws);
     }
@@ -114,6 +116,7 @@ final class AutoTest {
             if (mc.theWorld == null || mc.thePlayer == null || mc.currentScreen != null) return;
             step = 6;
             wait = 60; // let the chunks load
+            mc.thePlayer.sendChatMessage("/gamerule doMobSpawning false");
             if (SERVER != null) {
                 BasePlanner.LOG.info(
                     "BASEPLANNER AUTOTEST on a dedicated server: server half {}, WorldEdit {}, Build now {}",
