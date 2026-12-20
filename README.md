@@ -154,6 +154,32 @@ tools/update-core.sh ../base-generator/tools/core-bundle/out
 
 When the core changes, update `src/test/resources/parity.jsonl` from the planner's parity tools too.
 
+### Releasing after a planner update
+
+When the planner website gets a new version, the mod takes it like this:
+
+1. **In the planner repository**, once the website's change is on `main`:
+   - If the change means plans build differently on purpose, record the page again, so the checks compare against
+     the new website: `node tools/parity/web-schematics.mjs > tools/parity/page-schematics.jsonl` and
+     `node tools/parity/web-schematics.mjs --randomize-record > tools/parity/page-randomize.jsonl`, then commit.
+     For a change that only touches the page (text, links, layout), skip this.
+   - Build and check the core: in `tools/core-bundle`, `npm ci`, `node build.mjs`, `node check.mjs` (it must say
+     the core builds the same as the page). The `Core bundle` workflow does the same on every push.
+   - Optionally tag `core-vX.Y.Z` (the planner's version): the workflow then publishes the core as a release.
+2. **In this repository**, on a branch:
+   - `tools/update-core.sh core-vX.Y.Z`, or `tools/update-core.sh ../base-generator/tools/core-bundle/out`.
+   - `node tools/parity-fixtures.mjs ../base-generator > src/test/resources/parity.jsonl`, and, if share codes
+     changed, `node tools/share-codes.mjs ../base-generator`.
+   - If the planner added settings, controls or sections, nothing else is needed: the screens are drawn from the
+     planner's own settings. Only new tools that aren't settings (a new window, say) need Java.
+   - `./gradlew build testJava8` (the engine tests build the same bases, byte for byte, as the website), then the
+     dev-client autotest (`./gradlew runClient -Pautotest`, and `runClient17`, `runClient25`), or push and
+     let the `Build` workflow run it on all three.
+3. **Release**: merge to `main` once the build passes and the jar has been tried in game, then on GitHub draft a
+   new release with a new tag `vX.Y.Z` on `main`. The `Release` workflow builds the jar at that version and
+   attaches it. A new planner version alone is a patch or minor release of the mod (`v1.0.1`, `v1.1.0`); say in
+   the notes which planner version it runs.
+
 ## Licence
 
 MIT, as the planner. Javet (Apache 2.0) and V8 (BSD) are under their own licences, included in the jar under `META-INF`.
