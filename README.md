@@ -8,11 +8,12 @@ This is an **optional add-on** for GT New Horizons 2.9 (Minecraft 1.7.10). It is
 blocks, items or recipes and changes no pack settings, so you can add it to an existing world, or take it out, at any
 time.
 
-> **Early development.** This is phase 7 of the planner's
-> [mod plan](https://github.com/DruidicData/base-generator/blob/main/MOD-PLAN.md): the whole planner in game
-> (settings, blocks and themes, rooms, gradients, palettes, light levels, the materials list, NEI), placing in the
-> world, the hand-off to Schematica and WorldEdit, and the optional server half (WorldEdit on a dedicated server,
-> and Build now), saved plans and share links, and a 3D view. The screens are drawn in the website's colours.
+> **Version 1.0.** The whole planner in game (settings, blocks and themes, rooms, gradients, palettes, light
+> levels, the materials list, NEI), placing in the world, the hand-off to Schematica and WorldEdit, the optional
+> server half (WorldEdit on a dedicated server, and Build now), saved plans and share links, and a 3D view, all
+> drawn in the website's colours. Next, in the planner's
+> [mod plan](https://github.com/DruidicData/base-generator/blob/main/MOD-PLAN.md): testing in a full GTNH 2.9
+> instance and server, and a listing on the GTNH wiki's Additional Mods page. Please report problems in Issues.
 
 ## Using it
 
@@ -110,7 +111,7 @@ Gradle needs JDK 25 to run; the mod is built as Java 8 bytecode with GTNH's temp
 ./gradlew build
 ```
 
-The version comes from the latest git tag. Without one, set it: `VERSION=0.3.0-dev ./gradlew build`.
+The version comes from the latest git tag. Without one, set it: `VERSION=1.0.0-dev ./gradlew build`.
 
 - `./gradlew test` runs the engine tests on Java 17; `./gradlew testJava8 testJava21 testJava25` on the others.
   They check the engine builds the same `.schematic`, byte for byte, as the planner website for 40 plans, and
