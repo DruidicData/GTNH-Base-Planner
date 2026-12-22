@@ -15,6 +15,7 @@ import net.minecraft.nbt.NBTTagList;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.WorldServer;
+import net.minecraftforge.common.DimensionManager;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.BlockSnapshot;
 import net.minecraftforge.common.util.ForgeDirection;
@@ -35,6 +36,9 @@ final class Builder {
 
     private static final Map<UUID, Builder> running = new HashMap<>();
     private static final Map<UUID, Builder> last = new HashMap<>();
+    // builds and undos just over, and for how many more ticks their chunks stay loaded: see keepLoaded
+    private static final Map<Builder, Integer> settling = new HashMap<>();
+    private static final int SETTLE = 600;
 
     private final UUID who;
     private final int id, dim, ox, oy, oz, w, h, l;
@@ -137,7 +141,9 @@ final class Builder {
     /** The player left: a build stops where it is, and can still be undone when they are back. */
     static void stop(UUID who) {
         Builder b = running.remove(who);
-        if (b != null && !b.undoing) last.put(who, b);
+        if (b == null) return;
+        settling.put(b, SETTLE);
+        if (!b.undoing) last.put(who, b);
     }
 
     static void tick(MinecraftServer server) {
@@ -150,15 +156,18 @@ final class Builder {
             boolean end;
             try {
                 end = b.undoing ? b.undoStep(world) : b.buildStep(server, world, p);
+                b.keepLoaded(world);
             } catch (RuntimeException e) {
                 BasePlanner.LOG.error("Build now failed", e);
                 it.remove();
+                settling.put(b, SETTLE);
                 if (!b.undoing) last.put(b.who, b);
                 ServerSide.done(p, b.undoing ? Net.UNDO_ID : b.id, false, "baseplanner.server.failed", e.toString());
                 continue;
             }
             if (end) {
                 it.remove();
+                settling.put(b, SETTLE);
                 if (b.undoing) ServerSide.done(p, Net.UNDO_ID, true, "baseplanner.server.undone", b.old.size());
                 else {
                     last.put(b.who, b);
@@ -174,6 +183,42 @@ final class Builder {
                 if (b.undoing) ServerSide.progress(p, Net.UNDO_ID, b.old.size() - b.undoAt, b.old.size());
                 else ServerSide.progress(p, b.id, b.at, b.w * b.h * b.l);
             }
+        }
+        for (Iterator<Map.Entry<Builder, Integer>> it = settling.entrySet()
+            .iterator(); it.hasNext();) {
+            Map.Entry<Builder, Integer> e = it.next();
+            WorldServer world = DimensionManager.getWorld(e.getKey().dim);
+            if (world == null || e.getValue() <= 0) {
+                it.remove();
+                continue;
+            }
+            if (e.getValue() == SETTLE) e.getKey()
+                .save(world);
+            e.getKey()
+                .keepLoaded(world);
+            e.setValue(e.getValue() - 1);
+        }
+    }
+
+    // Keeps the base's chunks loaded, those the player is too far from too. The game unloads such chunks at each
+    // autosave, and one loaded again while its file is still being written comes back as it was in the file before,
+    // without the blocks just set. So they stay until the base is done, and then until it is saved: from then on the
+    // file has the whole base whenever it is read. Loading a chunk that is loaded only takes it off the list to
+    // unload, which the next tick goes through.
+    private void keepLoaded(WorldServer world) {
+        for (int cx = ox >> 4; cx <= ox + w - 1 >> 4; cx++) for (int cz = oz >> 4; cz <= oz + l - 1 >> 4; cz++)
+            if (world.theChunkProviderServer.chunkExists(cx, cz)) world.theChunkProviderServer.loadChunk(cx, cz);
+    }
+
+    // Has the game write the base's chunks to their files (it does so in the background, within a few seconds).
+    private void save(WorldServer world) {
+        if (world.levelSaving || world.theChunkProviderServer.currentChunkLoader == null) return; // (/save-off)
+        try {
+            for (int cx = ox >> 4; cx <= ox + w - 1 >> 4; cx++) for (int cz = oz >> 4; cz <= oz + l - 1 >> 4; cz++)
+                if (world.theChunkProviderServer.chunkExists(cx, cz)) world.theChunkProviderServer.currentChunkLoader
+                    .saveChunk(world, world.theChunkProviderServer.loadChunk(cx, cz));
+        } catch (java.io.IOException | net.minecraft.world.MinecraftException e) {
+            BasePlanner.LOG.error("Could not save a base's chunks; the game saves them again later", e);
         }
     }
 

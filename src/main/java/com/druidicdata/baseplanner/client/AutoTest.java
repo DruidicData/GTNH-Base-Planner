@@ -111,6 +111,91 @@ final class AutoTest {
         return mc.isSingleplayer() ? net.minecraft.server.MinecraftServer.getServer().worldServers[0] : mc.theWorld;
     }
 
+    /**
+     * Runs a look at the world on the thread that owns it. In single player that is the server's, not this one:
+     * reading its world from here can load a chunk while the server saves or changes that same chunk (a base reaches
+     * past the view distance, where chunks come and go), and the changes to one of the two copies are lost.
+     */
+    private static <T> T onWorldThread(java.util.concurrent.Callable<T> look) throws Exception {
+        if (!Minecraft.getMinecraft()
+            .isSingleplayer()) return look.call();
+        java.util.concurrent.FutureTask<T> task = new java.util.concurrent.FutureTask<>(look);
+        LOOKS.add(task);
+        try {
+            return task.get(60, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (java.util.concurrent.ExecutionException e) {
+            throw e.getCause() instanceof Exception ? (Exception) e.getCause() : e;
+        }
+    }
+
+    private static final java.util.Queue<java.util.concurrent.FutureTask<?>> LOOKS = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+    /** Runs the looks asked for between two server ticks (registered only for the autotest). */
+    public static final class ServerLooks {
+
+        @cpw.mods.fml.common.eventhandler.SubscribeEvent
+        public void onServerTick(cpw.mods.fml.common.gameevent.TickEvent.ServerTickEvent e) {
+            if (e.phase != cpw.mods.fml.common.gameevent.TickEvent.Phase.END) return;
+            chunks();
+            java.util.concurrent.FutureTask<?> t;
+            while ((t = LOOKS.poll()) != null) t.run();
+        }
+    }
+
+    /** A slow disk, while Build now is tested: each chunk far from the player takes 60 ms to write. */
+    public static final class SlowDisk {
+
+        @cpw.mods.fml.common.eventhandler.SubscribeEvent
+        public void onSave(net.minecraftforge.event.world.ChunkDataEvent.Save e) {
+            if (step < 22 || step > 24 || !(e.world instanceof net.minecraft.world.WorldServer w)) return;
+            net.minecraft.world.chunk.Chunk c = e.getChunk();
+            if (w.getPlayerManager()
+                .func_152621_a(c.xPosition, c.zPosition)) return;
+            e.getData()
+                .setTag("baseplannerSlow", new net.minecraft.nbt.NBTTagByte((byte) 0) {
+
+                    @Override
+                    public byte getId() { // asked for as the tag is written, by the thread that writes the files
+                        if (Thread.currentThread()
+                            .getName()
+                            .contains("File IO")) try {
+                                Thread.sleep(30); // (asked twice)
+                            } catch (InterruptedException x) {
+                                Thread.currentThread()
+                                    .interrupt();
+                            }
+                        return super.getId();
+                    }
+                });
+        }
+    }
+
+    // how many times to build and undo (-PautotestCycles=...)
+    private static final int CYCLES = Integer.getInteger("baseplanner.autotest.cycles", 1);
+    private static int cycle;
+
+    // From Build now's first block to the end of its undo, the game's autosave (every 45 s) comes every few ticks and
+    // unloads the chunks far from the player: Build now must not lose a block to it. For WorldEdit's paste, which
+    // takes several ticks and is not this mod's to guard, the base's chunks stay loaded.
+    private static void chunks() {
+        net.minecraft.server.MinecraftServer server = net.minecraft.server.MinecraftServer.getServer();
+        net.minecraft.world.WorldServer w = server.worldServers[0];
+        if (step >= 22 && step <= 24) {
+            if (server.getTickCounter() % 3 == 0) try {
+                w.saveAllChunks(true, null);
+            } catch (net.minecraft.world.MinecraftException e) {
+                throw new RuntimeException(e);
+            }
+            return;
+        }
+        if (step != 8 && step != 9) return;
+        Built b = Placement.current();
+        if (b == null) return;
+        for (int x = Placement.x0 >> 4; x <= Placement.x0 + b.width - 1 >> 4; x++)
+            for (int z = Placement.z0 >> 4; z <= Placement.z0 + b.length - 1 >> 4; z++)
+                w.theChunkProviderServer.loadChunk(x, z);
+    }
+
     private static void inWorld(Minecraft mc) throws Exception {
         if (step == 5) {
             if (mc.theWorld == null || mc.thePlayer == null || mc.currentScreen != null) return;
@@ -261,11 +346,7 @@ final class AutoTest {
             if (--wait <= 0) throw new IllegalStateException("Build now: placing took too long");
             if (!Placement.buildable() || !ServerLink.canBuild() || ServerLink.busy()) return;
             Built b = Placement.current();
-            net.minecraft.world.World w = checked();
-            before = new int[b.width * b.height * b.length];
-            int i = 0;
-            for (int x = 0; x < b.width; x++) for (int y = 0; y < b.height; y++) for (int z = 0; z < b.length; z++)
-                before[i++] = cell(w, Placement.x0 + x, Placement.y0 + y, Placement.z0 + z);
+            before = onWorldThread(() -> cells(b));
             if (!Placement.build()) throw new IllegalStateException("Build now: could not send the base");
             step = 22;
             wait = 2400;
@@ -288,11 +369,11 @@ final class AutoTest {
             if (--wait <= 0) throw new IllegalStateException("Undo took too long: " + ServerLink.status);
             if (ServerLink.busy() || wait % 20 != 0) return;
             Built b = Placement.current();
-            net.minecraft.world.World w = checked();
+            int[] after = onWorldThread(() -> cells(b));
             int i = 0, same = 0, turf = 0;
             String first = null;
             for (int x = 0; x < b.width; x++) for (int y = 0; y < b.height; y++) for (int z = 0; z < b.length; z++) {
-                int was = before[i++], now = cell(w, Placement.x0 + x, Placement.y0 + y, Placement.z0 + z);
+                int was = before[i], now = after[i++];
                 if (was == now) same++;
                 else if (turf(was) && turf(now)) { // grass the base covered, gone to dirt (Build now left it as it was)
                     same++;
@@ -317,6 +398,13 @@ final class AutoTest {
             if (same != before.length)
                 throw new IllegalStateException("Undo left " + (before.length - same) + " cells changed");
             BasePlanner.LOG.info("BASEPLANNER AUTOTEST build now OK: built as the schematic, and undone");
+            if (++cycle < CYCLES) {
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST build cycle {} of {}", cycle, CYCLES);
+                tries = 0;
+                step = 21;
+                wait = 2400;
+                return;
+            }
             Placement.cancel();
             sidePanel();
         } else if (step == 15) {
@@ -393,6 +481,16 @@ final class AutoTest {
         return net.minecraft.block.Block.getIdFromBlock(w.getBlock(x, y, z)) << 4 | w.getBlockMetadata(x, y, z);
     }
 
+    // every cell of the base where it stands, by x, then y, then z
+    private static int[] cells(Built b) {
+        net.minecraft.world.World w = checked();
+        int[] out = new int[b.width * b.height * b.length];
+        int i = 0;
+        for (int x = 0; x < b.width; x++) for (int y = 0; y < b.height; y++)
+            for (int z = 0; z < b.length; z++) out[i++] = cell(w, Placement.x0 + x, Placement.y0 + y, Placement.z0 + z);
+        return out;
+    }
+
     private static void sidePanel() {
         {
             // the planner as a side panel over the world, beside the last base (for a screenshot)
@@ -407,6 +505,10 @@ final class AutoTest {
 
     // every block of the schematic (as Schematica reads it) against the world WorldEdit pasted into
     private static boolean compare(Built b, boolean last, String what) throws Exception {
+        return onWorldThread(() -> compareHere(b, last, what));
+    }
+
+    private static boolean compareHere(Built b, boolean last, String what) throws Exception {
         Object s = read(
             new File(
                 ClientProxy.session()
@@ -1532,6 +1634,10 @@ final class AutoTest {
 
     static void start() {
         step = 1;
+        FMLCommonHandler.instance()
+            .bus()
+            .register(new ServerLooks());
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(new SlowDisk());
         ClientConfig.reset(); // the performance settings a run before may have left
 
         BasePlanner.LOG.info("BASEPLANNER AUTOTEST start java={} seed={}", System.getProperty("java.version"), SEED);

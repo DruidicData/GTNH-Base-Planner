@@ -26,6 +26,10 @@ for (v in listOf(8, 21, 25)) {
 // and quits (see AutoTest.java)
 if (project.hasProperty("autotest")) {
     tasks.withType<JavaExec>().configureEach { systemProperty("baseplanner.autotest", "true") }
+    // -PautotestCycles=25: Build now and its undo that many times over, while the far chunks unload
+    project.findProperty("autotestCycles")?.let { n ->
+        tasks.withType<JavaExec>().configureEach { systemProperty("baseplanner.autotest.cycles", n.toString()) }
+    }
     // -PautotestServer=localhost:25565: the client tests on that dedicated server instead of a world of its own
     project.findProperty("autotestServer")?.let { server ->
         tasks.withType<JavaExec>().configureEach { systemProperty("baseplanner.autotest.server", server.toString()) }
