@@ -39,7 +39,8 @@ time.
    **Palette generator...** makes blocks for every part from one colour and a scheme. **Materials** lists every
    block to gather, with counts, stacks and the stage each needs.
    **Rooms** lists every room: click its name to rename it, its swatches for its accent and light-bar blocks, and
-   choose its own floor design. **Light** shows how much of the indoor air is lit enough to stop mobs, by height.
+   choose its own floor design. Type a width and length to size a room (or a district building, or all rooms at
+   once), or pick **Fit a machine...** for a multiblock; the walls move and the plot grows to fit. **Light** shows how much of the indoor air is lit enough to stop mobs, by height.
    With **NEI**, point at any block in the planner (a part, the picker, the materials list, a room's swatch, a
    gradient or palette block) and press NEI's Recipe key (**R**) or Usage key (**U**) to see how to make it or
    what it's used in, as in an inventory; right-click does the same (shift + right-click for uses), and works in
@@ -111,7 +112,7 @@ Gradle needs JDK 25 to run; the mod is built as Java 8 bytecode with GTNH's temp
 ./gradlew build
 ```
 
-The version comes from the latest git tag. Without one, set it: `VERSION=1.0.0-dev ./gradlew build`.
+The version comes from the latest git tag. Without one, set it: `VERSION=1.1.0-dev ./gradlew build`.
 
 - `./gradlew test` runs the engine tests on Java 17; `./gradlew testJava8 testJava21 testJava25` on the others.
   They check the engine builds the same `.schematic`, byte for byte, as the planner website for 40 plans, and
@@ -143,7 +144,7 @@ bundled), `blocks.json` (the block catalogue), `theme.json` (the website's colou
 with) and `core.json` (the planner version, its commit, and the files' SHA-256, which the mod checks at start). They come from the planner repository's `tools/core-bundle`. To update:
 
 ```bash
-tools/update-core.sh core-v1.14.1
+tools/update-core.sh core-v1.36.1
 ```
 
 or, from a core built locally in a checkout of the planner:

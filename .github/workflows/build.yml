@@ -70,7 +70,7 @@ jobs:
           while kill -0 $game 2>/dev/null; do
             if [ ! -f screen.png ] && grep -q "BASEPLANNER AUTOTEST saved" client.log; then sleep 2; import -display :99 -window root screen.png || true; fi
             if [ ! -f form.png ] && grep -q "BASEPLANNER AUTOTEST form" client.log; then sleep 2; import -display :99 -window root form.png || true; fi
-            for u in dropdown window find themes picker colour materials light rooms gradient palette plans 3d performance; do if [ ! -f ui-$u.png ] && grep -q "BASEPLANNER AUTOTEST ui $u" client.log; then sleep 1; import -display :99 -window root ui-$u.png || true; fi; done
+            for u in dropdown window find themes picker colour materials light rooms "room sizes" "building size" pyramid gradient palette plans 3d performance; do if [ ! -f "ui-$u.png" ] && grep -q "BASEPLANNER AUTOTEST ui $u" client.log; then sleep 1; import -display :99 -window root "ui-$u.png" || true; fi; done
             if [ ! -f nei-recipes.png ] && grep -q "BASEPLANNER AUTOTEST nei recipes" client.log; then sleep 1; import -display :99 -window root nei-recipes.png || true; fi
             if [ ! -f build.png ] && grep -q "BASEPLANNER AUTOTEST build status" client.log; then sleep 1; import -display :99 -window root build.png || true; fi
             if [ ! -f side.png ] && grep -q "BASEPLANNER AUTOTEST side" client.log; then sleep 3; import -display :99 -window root side.png || true; fi
@@ -84,6 +84,9 @@ jobs:
           grep -q "BASEPLANNER AUTOTEST form .* OK$" client.log
           grep -q "BASEPLANNER AUTOTEST ui find OK" client.log
           grep -q "BASEPLANNER AUTOTEST ui blocks OK" client.log
+          grep -q "BASEPLANNER AUTOTEST ui room sizes OK" client.log
+          grep -q "BASEPLANNER AUTOTEST ui building size OK" client.log
+          grep -q "BASEPLANNER AUTOTEST ui pyramid OK" client.log
           grep -q "BASEPLANNER AUTOTEST ui colours OK" client.log
           grep -q "BASEPLANNER AUTOTEST ui export OK" client.log
           grep -q "BASEPLANNER AUTOTEST ui plans OK" client.log

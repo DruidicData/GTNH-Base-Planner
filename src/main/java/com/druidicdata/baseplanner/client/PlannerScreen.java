@@ -240,7 +240,7 @@ public class PlannerScreen extends GuiScreen
                 return BlocksPanel.materials(col, materials(), X, yy, cw, mx, my);
             case "roomList":
                 results();
-                return RoomsPanel.rooms(col, rooms, this, X, yy, cw, mx, my);
+                return RoomsPanel.rooms(col, rooms, parse(session.settings()), this, X, yy, cw, mx, my);
             case "lightLevels":
                 results();
                 return RoomsPanel.light(col, light, X, yy, cw);
@@ -259,6 +259,12 @@ public class PlannerScreen extends GuiScreen
             mats = shown == null ? null : parse(shown.materials);
         }
         return mats;
+    }
+
+    /** The Rooms list of the base on screen (for the autotest). */
+    JsonObject roomList() {
+        results();
+        return rooms;
     }
 
     // the rooms and light levels of the base on screen (parsed once per build)

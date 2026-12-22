@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.14.1 core (4b212b4302bb). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.36.1 core (c30495b830ce). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -207,7 +207,8 @@ var PlannerCore = (() => {
     }
     return [...box].filter(([, b]) => (b.x1 - b.x0) % 2 || (b.z1 - b.z0) % 2).map(([id]) => id);
   }
-  function pass(g, ax, fixed, changed) {
+  function wallModel(g, ax, fixed, changed) {
+    KEEP_CLEAR = KEEP_CLEAR || /* @__PURE__ */ new Set([GROUND.ROAD, GROUND.LINE, GROUND.WALK, GROUND.PATH, GROUND.PLAZA, GROUND.MOAT]);
     const { W: W2, L, type, sid, spaces, mask, sym, ground } = g;
     const U = ax === "x" ? W2 : L, V = ax === "x" ? L : W2;
     const I2 = (u, v) => ax === "x" ? u + v * W2 : v + u * W2;
@@ -234,8 +235,8 @@ var PlannerCore = (() => {
     const par = segs.map((_, i) => i), sg = segs.map(() => 1), hold = [];
     const find = (i) => {
       if (par[i] === i) return i;
-      const p2 = par[i], r = find(p2);
-      sg[i] *= sg[p2];
+      const p = par[i], r = find(p);
+      sg[i] *= sg[p];
       par[i] = r;
       return r;
     };
@@ -270,6 +271,7 @@ var PlannerCore = (() => {
           break;
         }
       }
+      if (g.pin && g.pin.has(sgm.s)) hold.push(i);
     }
     for (let i = 0; i < segs.length; i++) {
       const sgm = segs[i];
@@ -281,8 +283,8 @@ var PlannerCore = (() => {
         while (fl(sgm.u, a - 1) === sgm.s) a--;
         while (fl(sgm.u, b + 1) === sgm.s) b++;
         if (sgm.u - uL + 1 <= Math.min(PASSAGE, b - a + 1)) {
-          const p2 = seg(0, uL, v);
-          if (p2 >= 0) unite(i, p2, 1);
+          const p = seg(0, uL, v);
+          if (p >= 0) unite(i, p, 1);
         }
       }
     }
@@ -321,51 +323,52 @@ var PlannerCore = (() => {
       }
     }
     const held = new Set(hold.map(find));
-    const adj = /* @__PURE__ */ new Map(), eqs = [];
-    for (const [s, e] of ext) {
-      const need = (e.umax - e.umin) % 2 ? 1 : 0, a = find(e.hi[0]), b = find(e.lo[0]);
-      eqs.push({ s, a, b, need });
-      if (a === b) continue;
-      for (const [p2, q] of [[a, b], [b, a]]) {
-        if (!adj.has(p2)) adj.set(p2, []);
-        adj.get(p2).push([q, need]);
+    const N = W2 * L, linked = touching(), keep = new Set((g.links || []).map((lk) => key(lk.a, lk.b)).filter((k) => linked.has(k))), parts = pieces();
+    const bb = /* @__PURE__ */ new Map();
+    const grow = (s, i) => {
+      const x = i % W2, z = i / W2 | 0, b = bb.get(s);
+      if (!b) bb.set(s, { x0: x, x1: x, z0: z, z1: z });
+      else {
+        if (x < b.x0) b.x0 = x;
+        if (x > b.x1) b.x1 = x;
+        if (z < b.z0) b.z0 = z;
+        if (z > b.z1) b.z1 = z;
       }
-    }
-    if (!eqs.some((q) => q.need)) return { moved: false, done: true };
-    const p = /* @__PURE__ */ new Map();
-    const colour = (start, val) => {
-      const comp = [start];
-      p.set(start, val);
-      for (let k = 0; k < comp.length; k++) for (const [q, need] of adj.get(comp[k]) || []) if (!p.has(q)) {
-        p.set(q, p.get(comp[k]) ^ need);
-        comp.push(q);
-      }
-      return comp;
     };
-    for (const r of held) if (adj.has(r) && !p.has(r)) colour(r, 0);
-    for (const r of adj.keys()) if (!p.has(r)) {
-      const comp = colour(r, 0);
-      if (comp.filter((q) => p.get(q)).length * 2 > comp.length) for (const q of comp) p.set(q, p.get(q) ^ 1);
-    }
+    for (let i = 0; i < N; i++) if (type[i] === FLOOR && sid[i] >= 0) grow(sid[i], i);
+    const near = (s, m) => {
+      const b = bb.get(s);
+      return b ? { x0: Math.max(0, b.x0 - m), x1: Math.min(W2 - 1, b.x1 + m), z0: Math.max(0, b.z0 - m), z1: Math.min(L - 1, b.z1 + m) } : null;
+    };
     const members = /* @__PURE__ */ new Map();
     for (let i = 0; i < segs.length; i++) {
       const r = find(i);
       if (!members.has(r)) members.set(r, []);
       members.get(r).push(i);
     }
-    let moved = false, blocked = false;
-    for (const [r, val] of p) {
-      if (!val || held.has(r)) continue;
-      const grow = members.get(r).reduce((n, i) => n + sg[i] * (segs[i].side ? 1 : -1) * (segs[i].v1 - segs[i].v0 + 1), 0);
-      const ok = (grow < 0 ? [-1, 1] : [1, -1]).some((d) => tryMove(members.get(r), d));
-      if (ok) {
-        moved = true;
-        continue;
+    let lastMoved = /* @__PURE__ */ new Set();
+    const boxOf = (s) => {
+      const r = near(s, 1);
+      if (!r) return null;
+      let o = null;
+      for (let z = r.z0; z <= r.z1; z++) for (let x = r.x0; x <= r.x1; x++) {
+        const i = x + z * W2;
+        if (type[i] !== FLOOR || sid[i] !== s) continue;
+        if (!o) o = { x0: x, x1: x, z0: z, z1: z };
+        else {
+          if (x < o.x0) o.x0 = x;
+          if (x > o.x1) o.x1 = x;
+          if (z < o.z0) o.z0 = z;
+          if (z > o.z1) o.z1 = z;
+        }
       }
-      blocked = true;
-      for (const i of members.get(r)) for (let v = segs[i].v0; v <= segs[i].v1; v++) fixed.add(`${segs[i].side}|${segs[i].u}|${v}`);
-    }
-    return { moved, done: !moved && !blocked };
+      if (o) {
+        o.w = o.x1 - o.x0 + 1;
+        o.l = o.z1 - o.z0 + 1;
+      }
+      return o;
+    };
+    return { segs, find, sg, held, ext, members, tryMove, room: room2, moved: () => lastMoved, boxOf };
     function tryMove(list, d) {
       const add = [], del = [];
       for (const i of list) {
@@ -419,8 +422,55 @@ var PlannerCore = (() => {
         if (o >= 0 && o !== s) return undo();
       }
       for (const [s, was] of usableBefore) if (was && !isUsable(s)) return undo();
+      const moved = new Set([...add, ...del].map((c) => c[2]));
+      if (keep.size) {
+        const t = /* @__PURE__ */ new Set();
+        for (const s of moved) {
+          const r = near(s, 2);
+          if (r) touching(r, t);
+        }
+        for (const k of keep) {
+          const a = Math.floor(k / 65536), b = k % 65536;
+          if ((moved.has(a) || moved.has(b)) && !t.has(k)) return undo();
+        }
+      }
+      if ([...moved].some((s) => !room2(s)) && pieces() > parts) return undo();
+      for (const [u, v, s] of add) grow(s, I2(u, v));
+      lastMoved = moved;
       for (const [, , s] of [...add, ...del]) changed.add(s);
       return true;
+    }
+    function touching(r = null, t = /* @__PURE__ */ new Set()) {
+      const z0 = r ? Math.max(1, r.z0) : 1, z1 = r ? Math.min(L - 2, r.z1) : L - 2, x0 = r ? Math.max(1, r.x0) : 1, x1 = r ? Math.min(W2 - 2, r.x1) : W2 - 2;
+      for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+        const i = x + z * W2;
+        if (type[i] === FLOOR) continue;
+        for (const [p, q] of [[i - 1, i + 1], [i - W2, i + W2]]) if (type[p] === FLOOR && type[q] === FLOOR && sid[p] >= 0 && sid[q] >= 0 && sid[p] !== sid[q]) t.add(key(sid[p], sid[q]));
+      }
+      return t;
+    }
+    function key(a, b) {
+      return a < b ? a * 65536 + b : b * 65536 + a;
+    }
+    function pieces() {
+      const seen = new Uint8Array(N), q = [];
+      let n = 0;
+      for (let i = 0; i < N; i++) {
+        if (seen[i] || type[i] !== FLOOR || sid[i] < 0 || room2(sid[i])) continue;
+        n++;
+        seen[i] = 1;
+        q.length = 0;
+        q.push(i);
+        while (q.length) {
+          const c = q.pop(), x = c % W2;
+          for (const j of [x > 0 ? c - 1 : -1, x < W2 - 1 ? c + 1 : -1, c - W2, c + W2]) {
+            if (j < 0 || j >= N || seen[j] || type[j] !== FLOOR || sid[j] !== sid[c]) continue;
+            seen[j] = 1;
+            q.push(j);
+          }
+        }
+      }
+      return n;
     }
     function nearFloor(u, v) {
       for (let dv = -1; dv <= 1; dv++) for (let du = -1; du <= 1; du++) {
@@ -431,16 +481,352 @@ var PlannerCore = (() => {
     }
     function isUsable(s) {
       let x0 = W2, z0 = L, x1 = -1, z1 = -1, area = 0;
-      for (let i = 0; i < W2 * L; i++) if (type[i] === FLOOR && sid[i] === s) {
-        const x = i % W2, z = i / W2 | 0;
-        x0 = Math.min(x0, x);
-        z0 = Math.min(z0, z);
-        x1 = Math.max(x1, x);
-        z1 = Math.max(z1, z);
-        area++;
+      const r = near(s, 1) || { x0: 0, x1: W2 - 1, z0: 0, z1: L - 1 };
+      for (let z = r.z0; z <= r.z1; z++) for (let x = r.x0; x <= r.x1; x++) {
+        const i = x + z * W2;
+        if (type[i] === FLOOR && sid[i] === s) {
+          x0 = Math.min(x0, x);
+          z0 = Math.min(z0, z);
+          x1 = Math.max(x1, x);
+          z1 = Math.max(z1, z);
+          area++;
+        }
       }
       return area > 0 && usable({ W: W2, L, type, sid }, { id: s, area, box: { x0, z0, x1, z1 } });
     }
+  }
+  function pass(g, ax, fixed, changed) {
+    const { segs, find, sg, held, ext, members, tryMove } = wallModel(g, ax, fixed, changed);
+    const adj = /* @__PURE__ */ new Map(), eqs = [];
+    for (const [s, e] of ext) {
+      const need = (e.umax - e.umin) % 2 ? 1 : 0, a = find(e.hi[0]), b = find(e.lo[0]);
+      eqs.push({ s, a, b, need });
+      if (a === b) continue;
+      for (const [p2, q] of [[a, b], [b, a]]) {
+        if (!adj.has(p2)) adj.set(p2, []);
+        adj.get(p2).push([q, need]);
+      }
+    }
+    if (!eqs.some((q) => q.need)) return { moved: false, done: true };
+    const p = /* @__PURE__ */ new Map();
+    const colour = (start, val) => {
+      const comp = [start];
+      p.set(start, val);
+      for (let k = 0; k < comp.length; k++) for (const [q, need] of adj.get(comp[k]) || []) if (!p.has(q)) {
+        p.set(q, p.get(comp[k]) ^ need);
+        comp.push(q);
+      }
+      return comp;
+    };
+    for (const r of held) if (adj.has(r) && !p.has(r)) colour(r, 0);
+    for (const r of adj.keys()) if (!p.has(r)) {
+      const comp = colour(r, 0);
+      if (comp.filter((q) => p.get(q)).length * 2 > comp.length) for (const q of comp) p.set(q, p.get(q) ^ 1);
+    }
+    let moved = false, blocked = false;
+    for (const [r, val] of p) {
+      if (!val || held.has(r)) continue;
+      const grow = members.get(r).reduce((n, i) => n + sg[i] * (segs[i].side ? 1 : -1) * (segs[i].v1 - segs[i].v0 + 1), 0);
+      const ok = (grow < 0 ? [-1, 1] : [1, -1]).some((d) => tryMove(members.get(r), d));
+      if (ok) {
+        moved = true;
+        continue;
+      }
+      blocked = true;
+      for (const i of members.get(r)) for (let v = segs[i].v0; v <= segs[i].v1; v++) fixed.add(`${segs[i].side}|${segs[i].u}|${v}`);
+    }
+    return { moved, done: !moved && !blocked };
+  }
+
+  // ../../docs/js/roomsize.js
+  function sizeRooms(g, want) {
+    const { W: W2, L, type, sid, spaces } = g, N = W2 * L;
+    const changed = /* @__PURE__ */ new Set();
+    const floor0 = Uint8Array.from(type, (t) => t === FLOOR ? 1 : 0), wall0 = Uint8Array.from(type, (t) => t === WALL ? 1 : 0);
+    const sized = [...want].filter(([id, w]) => spaces[id] && spaces[id].kind !== "corridor" && (w.w > 0 || w.l > 0));
+    if (!sized.length) return { changed, short: [], walls: [] };
+    const mid0 = boxes();
+    for (let round = 0; round < 4; round++) {
+      let any = false;
+      for (const ax of ["x", "z"]) {
+        const key = ax === "x" ? "w" : "l";
+        if (!sized.some(([, w]) => w[key] > 0)) continue;
+        for (let it = 0; it < 4 * (ax === "x" ? W2 : L); it++) {
+          if (!step(ax, key)) break;
+          any = true;
+        }
+      }
+      if (!any) break;
+    }
+    for (const s of spaces) s.area = 0;
+    for (let i = 0; i < N; i++) if (type[i] === FLOOR && sid[i] >= 0) spaces[sid[i]].area++;
+    const walls = [];
+    if (g.mask) {
+      const near = (i) => {
+        const x = i % W2, z = i / W2 | 0;
+        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+          const X = x + dx, Z = z + dz;
+          if (X >= 0 && Z >= 0 && X < W2 && Z < L && floor0[X + Z * W2]) return true;
+        }
+        return false;
+      };
+      for (let i = 0; i < N; i++) if (type[i] !== FLOOR && type[i] !== VOID && (floor0[i] || near(i))) {
+        type[i] = WALL;
+        sid[i] = -1;
+      }
+      for (let i = 0; i < N; i++) if (type[i] === WALL && !wall0[i]) walls.push(i);
+    }
+    const box = boxes();
+    const short = sized.map(([id, w]) => ({ id, w: box.get(id)?.w || 0, l: box.get(id)?.l || 0, want: w })).filter((r) => r.want.w > 0 && r.w !== r.want.w || r.want.l > 0 && r.l !== r.want.l);
+    return { changed, short, walls };
+    function boxes() {
+      const b = /* @__PURE__ */ new Map();
+      for (let i = 0; i < N; i++) {
+        if (type[i] !== FLOOR || sid[i] < 0) continue;
+        const x = i % W2, z = i / W2 | 0, r = b.get(sid[i]);
+        if (!r) b.set(sid[i], { x0: x, x1: x, z0: z, z1: z });
+        else {
+          if (x < r.x0) r.x0 = x;
+          if (x > r.x1) r.x1 = x;
+          if (z < r.z0) r.z0 = z;
+          if (z > r.z1) r.z1 = z;
+        }
+      }
+      for (const r of b.values()) {
+        r.w = r.x1 - r.x0 + 1;
+        r.l = r.z1 - r.z0 + 1;
+      }
+      return b;
+    }
+    function score(before, b = boxes()) {
+      let err = 0;
+      for (const [id, w] of sized) {
+        const r = b.get(id);
+        if (!r) {
+          err += 1e6;
+          continue;
+        }
+        if (w.w > 0) err += Math.abs(r.w - w.w);
+        if (w.l > 0) err += Math.abs(r.l - w.l);
+      }
+      let least = Infinity;
+      if (before) for (const [id, r] of b) {
+        const a = before.get(id);
+        if (a && r.w * r.l < a.w * a.l) least = Math.min(least, r.w * r.l);
+      }
+      return { err, least, b };
+    }
+    function step(ax, key) {
+      const m = wallModel(g, ax, /* @__PURE__ */ new Set(), changed);
+      const now = score(null);
+      const todo = sized.filter(([id, w]) => w[key] > 0 && now.b.get(id) && now.b.get(id)[key] !== w[key]).sort((a, b) => Math.abs(now.b.get(b[0])[key] - b[1][key]) - Math.abs(now.b.get(a[0])[key] - a[1][key]));
+      for (const [id, w] of todo) {
+        const e = m.ext.get(id);
+        if (!e || !e.hi.length || !e.lo.length) continue;
+        const grow = now.b.get(id)[key] < w[key] ? 1 : -1;
+        const tries = [[m.find(e.hi[0]), grow * m.sg[e.hi[0]]], [m.find(e.lo[0]), -grow * m.sg[e.lo[0]]]];
+        let best = null;
+        const keep = [type.slice(), sid.slice()], seen = /* @__PURE__ */ new Set();
+        for (const [r, d] of tries) {
+          if (m.held.has(r) || seen.has(r)) continue;
+          seen.add(r);
+          const was = new Set(changed);
+          if (m.tryMove(m.members.get(r), d)) {
+            const b2 = new Map(now.b);
+            for (const q of m.moved()) {
+              const o2 = m.boxOf(q);
+              if (o2) b2.set(q, o2);
+              else b2.delete(q);
+            }
+            const s = score(now.b, b2);
+            const o = b2.get(id), c = mid0.get(id), drift = o && c ? Math.abs(ax === "x" ? o.x0 + o.x1 - c.x0 - c.x1 : o.z0 + o.z1 - c.z0 - c.z1) : 0;
+            if (s.err < now.err && (!best || s.err < best.err || s.err === best.err && (s.least > best.least || s.least === best.least && drift < best.drift))) best = { r, d, err: s.err, least: s.least, drift };
+            type.set(keep[0]);
+            sid.set(keep[1]);
+          }
+          changed.clear();
+          for (const c of was) changed.add(c);
+        }
+        if (best && m.tryMove(m.members.get(best.r), best.d)) return true;
+      }
+      return false;
+    }
+  }
+  function stretchRooms(g, want, max = MAX_PLOT, extra = []) {
+    let { W: W2, L, type, sid, ground } = g;
+    const { spaces } = g, sym = g.sym || [];
+    const W0 = W2, L0 = L;
+    const sized = new Set([...want].filter(([id, w]) => spaces[id] && (w.w > 0 || w.l > 0)).map(([id]) => id));
+    const todo = extra.map((e) => ({ ...e }));
+    let shift = null;
+    for (let q = 0; q < todo.length; q++) {
+      const e = todo[q];
+      let elo = e.lo, ehi = e.hi;
+      if (e.ids) {
+        const box = boxesOf(W2, L, type, sid), bs = e.ids.map((id) => box.get(id)).filter(Boolean);
+        if (!bs.length) continue;
+        elo = Math.min(...bs.map((b) => e.ax === "x" ? b.x0 : b.z0));
+        ehi = Math.max(...bs.map((b) => e.ax === "x" ? b.x1 : b.z1));
+      }
+      const n = e.ax === "x" ? W2 : L, lo = Math.max(1, elo), hi = Math.min(n - 2, ehi);
+      if (hi < lo || !(e.k > 0)) continue;
+      const line = pick3(e.ax, -1, e.ax === "x" ? { x0: lo, x1: hi } : { z0: lo, z1: hi }, e.k);
+      shift = (ax, p, k) => {
+        for (const f of todo.slice(q + 1)) if (f.ax === ax && !f.ids) {
+          if (p <= f.lo) {
+            f.lo += k;
+            f.hi += k;
+          } else if (p <= f.hi) f.hi += k;
+        }
+      };
+      if (line) insert(e.ax, line);
+      shift = null;
+    }
+    for (let pass2 = 0; pass2 < 4 * sized.size; pass2++) {
+      const box = boxesOf(W2, L, type, sid);
+      let did = false;
+      for (const ax of ["x", "z"]) {
+        const key = ax === "x" ? "w" : "l";
+        for (const [id, w] of want) {
+          const b = box.get(id);
+          if (!b || !(w[key] > b[key])) continue;
+          const line = pick3(ax, id, b, w[key] - b[key]);
+          if (line && insert(ax, line)) {
+            did = true;
+            break;
+          }
+        }
+        if (did) break;
+      }
+      if (!did) break;
+    }
+    return W2 === W0 && L === L0 ? null : { W: W2, L, type, sid, ground, gw: W2 - W0, gl: L - L0 };
+    function pick3(ax, id, b, k) {
+      const n = ax === "x" ? W2 : L, m = ax === "x" ? L : W2, mir = sym.includes(ax);
+      const lo = ax === "x" ? b.x0 : b.z0, hi = ax === "x" ? b.x1 : b.z1;
+      const cell = (c, t) => ax === "x" ? c + t * W2 : t + c * W2;
+      const ctr = n - 1 >> 1;
+      if (mir && lo <= ctr && hi >= n - 1 - ctr) {
+        if (k >= 2) {
+          const two = best(lo, ctr - 1);
+          if (two) return { ...two, k: k >> 1 };
+        }
+        if (ok(ctr) !== false) return { at: ctr, mid: true, k };
+        return k % 2 && ok(ctr, true) !== false ? { at: ctr, mid: true, k: 1 } : null;
+      }
+      const one = best(lo, hi);
+      return one && { ...one, k };
+      function best(c0, c1) {
+        let top = null;
+        for (let c = c0; c <= c1; c++) {
+          if (mir && (c === ctr || c === n - 1 - ctr)) continue;
+          const cost = ok(c);
+          if (cost === false) continue;
+          const v = cost * 1e3 + Math.abs(c - (lo + hi) / 2);
+          if (!top || v < top.cost) top = { at: c, mid: false, cost: v };
+        }
+        return top;
+      }
+      function ok(c, wide = false) {
+        if (c < 1 || c > n - 2) return false;
+        const other = /* @__PURE__ */ new Set();
+        for (let t = 0; t < m; t++) {
+          const i = cell(c, t), f = type[i] === FLOOR;
+          if (type[i] === VOID) return false;
+          if (!f) {
+            const F2 = (d) => c + d >= 0 && c + d < n && type[cell(c + d, t)] === FLOOR;
+            if (F2(-1) && F2(1) || F2(-1) && F2(2) || F2(-2) && F2(1)) return false;
+            const pv = ground && PAVED[ground[i]];
+            if (pv) {
+              const P = (cc, tt) => type[cell(cc, tt)] !== FLOOR && PAVED[ground[cell(cc, tt)]] === pv;
+              let along = 1, across = 1;
+              for (let d = 1; c + d < n && P(c + d, t); d++) across++;
+              for (let d = 1; d <= c && P(c - d, t); d++) across++;
+              for (let d = 1; t + d < m && P(c, t + d); d++) along++;
+              for (let d = 1; d <= t && P(c, t - d); d++) along++;
+              if (across <= along && across <= ROAD_MAX) return false;
+            }
+            continue;
+          }
+          const s = spaces[sid[i]];
+          if (!s) continue;
+          if (s.kind === "corridor" && !wide) {
+            let along = 1, across = 1;
+            for (let d = 1; d < n && c + d < n && sid[cell(c + d, t)] === s.id && type[cell(c + d, t)] === FLOOR; d++) across++;
+            for (let d = 1; d <= c && sid[cell(c - d, t)] === s.id && type[cell(c - d, t)] === FLOOR; d++) across++;
+            for (let d = 1; t + d < m && sid[cell(c, t + d)] === s.id && type[cell(c, t + d)] === FLOOR; d++) along++;
+            for (let d = 1; d <= t && sid[cell(c, t - d)] === s.id && type[cell(c, t - d)] === FLOOR; d++) along++;
+            if (across <= along) return false;
+          }
+          if (sized.has(s.id) && s.id !== id) other.add(s.id);
+        }
+        return other.size;
+      }
+    }
+    function insert(ax, line) {
+      const n = ax === "x" ? W2 : L, mir = sym.includes(ax) && !line.mid;
+      const k = Math.min(line.k, Math.floor((max - n) / (mir ? 2 : 1)));
+      if (k < 1) return false;
+      const at = line.at, im = n - 1 - at;
+      if (!mir) put(ax, at, k, true);
+      else if (im > at) {
+        put(ax, im, k, false);
+        put(ax, at, k, true);
+      } else {
+        put(ax, at, k, true);
+        put(ax, im, k, false);
+      }
+      return true;
+    }
+    function put(ax, c, k, after) {
+      const p = after ? c + 1 : c;
+      if (shift) shift(ax, p, k);
+      const nW = ax === "x" ? W2 + k : W2, nL = ax === "x" ? L : L + k;
+      const src = (x, z) => {
+        if (ax === "x") return (x < p ? x : x < p + k ? c : x - k) + z * W2;
+        return x + (z < p ? z : z < p + k ? c : z - k) * W2;
+      };
+      const t2 = new Uint8Array(nW * nL), s2 = new Int16Array(nW * nL), g2 = ground ? new Uint8Array(nW * nL) : null;
+      for (let z = 0; z < nL; z++) for (let x = 0; x < nW; x++) {
+        const j = src(x, z), i = x + z * nW;
+        t2[i] = type[j];
+        s2[i] = sid[j];
+        if (g2) g2[i] = ground[j];
+      }
+      type = t2;
+      sid = s2;
+      ground = g2;
+      W2 = nW;
+      L = nL;
+      const [a0, a1] = ax === "x" ? ["x0", "x1"] : ["z0", "z1"];
+      for (const s of spaces) for (const r of s.rects || []) {
+        if (r[a0] > c) {
+          r[a0] += k;
+          r[a1] += k;
+        } else if (r[a1] >= c) r[a1] += k;
+      }
+    }
+  }
+  var PAVED = [0, 1, 1, 1, 0, 0, 2, 3, 4];
+  var ROAD_MAX = 15;
+  function boxesOf(W2, L, type, sid) {
+    const b = /* @__PURE__ */ new Map();
+    for (let i = 0; i < W2 * L; i++) {
+      if (type[i] !== FLOOR || sid[i] < 0) continue;
+      const x = i % W2, z = i / W2 | 0, r = b.get(sid[i]);
+      if (!r) b.set(sid[i], { x0: x, x1: x, z0: z, z1: z });
+      else {
+        if (x < r.x0) r.x0 = x;
+        if (x > r.x1) r.x1 = x;
+        if (z < r.z0) r.z0 = z;
+        if (z > r.z1) r.z1 = z;
+      }
+    }
+    for (const r of b.values()) {
+      r.w = r.x1 - r.x0 + 1;
+      r.l = r.z1 - r.z0 + 1;
+    }
+    return b;
   }
 
   // ../../docs/js/layout.js
@@ -927,6 +1313,7 @@ var PlannerCore = (() => {
   }
   var GROUND = { ROAD: 1, LINE: 2, WALK: 3, YARD: 4, GREEN: 5, PATH: 6, PLAZA: 7, MOAT: 8 };
   var G = GROUND;
+  var KEEP_GROUND = /* @__PURE__ */ new Set([G.ROAD, G.LINE, G.WALK, G.PATH, G.PLAZA, G.MOAT]);
   function district(W2, L) {
     const p = new Plan(W2, L);
     p.ground = new Uint8Array(W2 * L);
@@ -998,6 +1385,10 @@ var PlannerCore = (() => {
       k = 1 + Math.floor(rand() * k);
       lens = k > 1 ? splitLen(len, k, rand, 0.35) : [len];
       if (lens.some((v) => v < 5)) lens = [len];
+      if (opt.mirrored && lens.length > 1) {
+        const e = Math.min(...lens), m = len - 2 - 2 * e;
+        lens = m >= e ? [e, m, e] : [len];
+      }
       const deep = along === "x" ? rl(r) : rw(r);
       if (o.run && lens.length > 1 && (Math.max(Math.max(...lens), deep) < o.run || o.deep && Math.max(...lens) < o.deep)) lens = [len];
     }
@@ -1663,6 +2054,225 @@ var PlannerCore = (() => {
     const doors = g.doors.filter((d) => keep[d.a] || keep[d.b]);
     return { ...g, type, sid, spaces, doors, courts: [], unreachable: [], warnings: [], ground: null };
   }
+  function genNecropolis(W2, L, n, o, rand) {
+    void n;
+    void rand;
+    const p = district(W2, L), g = o.necro;
+    let C = g.core, hall = false;
+    if (!C) {
+      const ring = g.enclosure === "double" ? 6 : g.enclosure === "single" ? 3 : 1, w = Math.max(9, Math.round(Math.min(W2, L) * 0.4)) + ((W2 - Math.round(Math.min(W2, L) * 0.4)) % 2 ? 1 : 0);
+      C = R((W2 - w) / 2, ring + 2, (W2 - w) / 2 + w - 1, ring + 2 + w - 1);
+      hall = true;
+    }
+    const enc = g.enclosure === "double" ? [1, 4] : g.enclosure === "single" ? [1] : [];
+    const m0 = enc.length ? enc[enc.length - 1] + 2 : 1;
+    const CW = rw(C), cxs = C.x0 + C.x1;
+    const sameAs = (len, k) => (len - k) % 2 ? k + 1 : k;
+    const mid = (w) => C.x0 + (CW - w) / 2;
+    const occ = (r) => {
+      for (let z = r.z0; z <= r.z1; z++) for (let x = r.x0; x <= r.x1; x++) if (gIn(p, x, z)) p.occ[x + z * W2] = 1;
+    };
+    paint(p, R(0, 0, W2 - 1, L - 1), G.YARD);
+    paint(p, C, G.PLAZA);
+    occ(C);
+    if (hall) {
+      const h = p.add("hub", "Pyramid", [R(C.x0 + 2, C.z0 + 2, C.x1 - 2, C.z1 - 2)], { bld: ++p.bld, door: ["S"] });
+      void h;
+    }
+    p.necro = { enclosure: enc.length ? { rings: enc } : null, causeway: null, causewayWalls: !!g.causeway, avenue: [], avenueKind: g.avenue, lake: null, solids: [] };
+    const put = (kind, r, front, opt, gate) => {
+      if (!g.decor) return building(p, r, front, rand, o, opt);
+      if (!canBuild(p, r, 0)) return null;
+      const s = R(r.x0 - 1, r.z0 - 1, r.x1 + 1, r.z1 + 1);
+      occ(s);
+      p.necro.solids.push({ kind, ...s, ...gate ? { gate } : {} });
+      return { rects: [r] };
+    };
+    const dwT = (cw2) => ({ doorWidth: cw2 });
+    const cw = sameAs(CW, clamp(o.door + 2, 3, 7));
+    const south = L - 1 - C.z1;
+    const mw = sameAs(CW, clamp(Math.round(CW * 0.3), 9, 31)), md = clamp(Math.round(south * 0.22), 7, 15);
+    const vw = sameAs(CW, clamp(Math.round(mw * 0.8), 9, 25)), vd = clamp(Math.round(south * 0.16), 7, 11);
+    let mort = null, valley = null, path = null;
+    const mz0 = C.z1 + 3;
+    if (mz0 + md + 1 <= L - 2 - (enc.length ? m0 : 1)) {
+      const vz1 = L - 3, vz0 = vz1 - vd + 1;
+      if (vz0 - 1 - (mz0 + md) - 1 >= 4) {
+        valley = put("valley", R(mid(vw), vz0, mid(vw) + vw - 1, vz1), "S", { parts: 1, names: ["Valley Temple"], ...dwT(cw) }, [mid(cw), mid(cw) + cw - 1]);
+        if (valley) {
+          valley.door = ["S", "N"];
+          valley.doorAll = true;
+        }
+      }
+      mort = put("mortuary", R(mid(mw), mz0, mid(mw) + mw - 1, mz0 + md - 1), "N", { parts: 3, names: ["Mortuary Temple", "Offering Hall", "Store"], mirrored: (g.axes || []).includes("x"), ...dwT(cw) }, [mid(cw), mid(cw) + cw - 1]);
+      if (mort) {
+        mort.door = ["N", "S"];
+        mort.doorAll = true;
+      }
+    }
+    if (mort) {
+      const z0 = mort.rects[0].z1 + 2, z1 = valley ? valley.rects[0].z0 - 2 : L - 1;
+      if (z1 - z0 >= 2) {
+        path = R(mid(cw), z0, mid(cw) + cw - 1, z1);
+        paint(p, R(path.x0 - 1, z0, path.x1 + 1, z1), G.PATH);
+        occ(R(path.x0 - 1, z0, path.x1 + 1, z1));
+        p.necro.causeway = path;
+      }
+    }
+    if (mort) {
+      const r = mort.rects[0];
+      paint(p, R(mid(cw), C.z1 + 1, mid(cw) + cw - 1, r.z0 - 2), G.PLAZA);
+    }
+    if (path && g.avenue && g.avenue !== "off") {
+      const off = g.causeway ? 3 : 2;
+      const len = path.z1 - path.z0 - 1, threes = g.avenue === "threes" ? Math.floor((len + 5) / 12) : 0, spots = [];
+      if (threes) {
+        const z0 = path.z0 + 1 + (len - (threes * 12 - 5) >> 1);
+        for (let k = 0; k < threes; k++) spots.push([z0 + 12 * k, 7], [z0 + 12 * k + 3, 9], [z0 + 12 * k + 6, 7]);
+      } else for (let z = path.z0 + 1; z <= path.z1 - 1; z += 4) spots.push([z]);
+      for (const [z, h] of spots) for (const x of [path.x0 - off, path.x1 + off]) if (gIn(p, x, z)) p.necro.avenue.push(h ? [x, z, h] : [x, z]);
+      for (const x of [path.x0 - off, path.x1 + off]) {
+        paint(p, R(x - 1, path.z0, x + 1, path.z1), G.PLAZA);
+        occ(R(x - 1, path.z0, x + 1, path.z1));
+      }
+    }
+    const mirX = (g.axes || []).includes("x");
+    const sw0 = sameAs(CW, clamp(Math.round(CW * 0.26), 9, 21));
+    const satFit = (sw2) => {
+      let n2 = 0;
+      for (const x0 of [C.x1 + 4, ...mirX ? [] : [C.x0 - 3 - sw2]]) {
+        if (x0 < m0 + 1 || x0 + sw2 > W2 - 1 - m0) continue;
+        for (let z0 = C.z1 - sw2 + 1; z0 >= m0 + 1 && n2 < g.sats; z0 -= sw2 + 4) if (canBuild(p, R(x0, z0, x0 + sw2 - 1, z0 + sw2 - 1), 1)) n2++;
+      }
+      return n2;
+    };
+    let sw = sw0;
+    for (let k = sw0 - 2; k >= 9 && satFit(sw) < g.sats; k -= 2) if (satFit(k) > satFit(sw)) sw = k;
+    const satAt = (x0, z0) => R(x0, z0, x0 + sw - 1, z0 + sw - 1);
+    let sats = 0;
+    if (g.sats > 0) {
+      const ex0 = C.x1 + 4, room2 = W2 - 1 - m0 - (ex0 + sw);
+      const tryCol = (x0, twin) => {
+        for (let z0 = C.z1 - sw + 1; z0 >= m0 + 1 && sats < g.sats; z0 -= sw + 4) {
+          const r = satAt(x0, z0), t = R(cxs - r.x1, r.z0, cxs - r.x0, r.z1);
+          if (!canBuild(p, r, 1) || twin && !canBuild(p, t, 1)) continue;
+          const s = put("satellite", r, x0 > C.x1 ? "W" : "E", { parts: 1, names: ["Satellite Pyramid"] });
+          if (!s) continue;
+          s.satellite = true;
+          sats++;
+          if (twin) {
+            const u = put("satellite", t, "E", { parts: 1, names: ["Satellite Pyramid"] });
+            if (u) u.satellite = true;
+          }
+        }
+      };
+      if (room2 >= 0) tryCol(ex0, mirX);
+      if (sats < g.sats && !mirX && C.x0 - 4 - sw + 1 >= m0 + 1) tryCol(C.x0 - 3 - sw, false);
+    }
+    p.necro.sats = sats;
+    if (g.lake) {
+      const lw = sameAs(CW, clamp(Math.round(CW * 0.6), 7, 41));
+      const z1 = C.z0 - 3, z0 = Math.max(m0 + 2, z1 - clamp(Math.round((C.z0 - m0) * 0.5), 5, 13) + 1);
+      const free = (r) => {
+        for (let z = r.z0 - 2; z <= r.z1 + 2; z++) for (let x = r.x0 - 2; x <= r.x1 + 2; x++) if (!gIn(p, x, z) || p.occ[x + z * W2]) return false;
+        return r.x0 >= m0 + 1 && r.x1 <= W2 - 2 - m0 && r.z0 >= m0 + 1 && r.z1 <= L - 2 - m0;
+      };
+      let lake = z1 - z0 + 1 >= 5 ? R(mid(lw), z0, mid(lw) + lw - 1, z1) : null;
+      if (lake && !free(lake)) lake = null;
+      if (!lake && path) {
+        const x0 = path.x1 + (g.avenue && g.avenue !== "off" ? 7 : 4), w = clamp(Math.round(CW * 0.3), 5, 21), l = clamp(path.z1 - path.z0 - 3, 5, 21);
+        const r = R(x0, path.z0 + 1, x0 + w - 1, path.z0 + l);
+        if (free(r)) lake = r;
+        else if (g.back) {
+          const q = R(x0, path.z0 + 2, x0 + w - 1, path.z0 + 1 + clamp(path.z1 - path.z0 - 3, 5, 21));
+          if (free(q)) lake = q;
+        }
+      }
+      if (lake) {
+        paint(p, R(lake.x0 - 1, lake.z0 - 1, lake.x1 + 1, lake.z1 + 1), G.PLAZA);
+        occ(R(lake.x0 - 2, lake.z0 - 2, lake.x1 + 2, lake.z1 + 2));
+        p.necro.lake = lake;
+      }
+    }
+    if (g.mastabas) {
+      const aw = W2 % 2 ? 7 : 8, ad = 5, sx = aw + 2 + 3, sz = ad + 2 + 3;
+      const spots = [];
+      const x00 = (cxs + 1 - aw) / 2;
+      for (let k = -Math.ceil(W2 / sx); k <= Math.ceil(W2 / sx); k++) {
+        const x0 = Math.round(x00 + k * sx);
+        if (x0 < m0 + 1 || x0 + aw - 1 > W2 - 2 - m0) continue;
+        for (let z0 = m0 + 1; z0 + ad - 1 <= L - 3 - m0; z0 += sz) spots.push(R(x0, z0, x0 + aw - 1, z0 + ad - 1));
+      }
+      const cx = cxs / 2, cz = (C.z0 + C.z1) / 2;
+      spots.sort((a, b) => Math.hypot((a.x0 + a.x1) / 2 - cx, (a.z0 + a.z1) / 2 - cz) - Math.hypot((b.x0 + b.x1) / 2 - cx, (b.z0 + b.z1) / 2 - cz) || a.x0 - b.x0 || a.z0 - b.z0);
+      let made = 0;
+      for (const r of spots) {
+        const t = R(cxs - r.x1, r.z0, cxs - r.x0, r.z1), one = !mirX || t.x0 === r.x0, set2 = one ? [r] : [r, t];
+        if (made + set2.length > 40) continue;
+        if (set2.some((q) => !canBuild(p, q, 1))) continue;
+        if (r.z1 + 2 > L - 1 - m0) continue;
+        for (const q of set2) if (put("mastaba", q, "S", { parts: 1, names: ["Mastaba"] })) made++;
+      }
+    }
+    return p;
+  }
+  function genPyramid(W2, L, n, o, rand) {
+    void rand;
+    const p = new Plan(W2, L);
+    const cw = clamp(o.corridor, 2, 6);
+    const m = Math.min(W2, L);
+    const fit = (c, N) => (N - c) % 2 ? c + 1 : c;
+    const c0 = clamp(Math.max(Math.round(m * 0.3), (o.run | 0) + 2), 5, 40);
+    const csx = fit(c0, W2), csz = fit(c0, L);
+    const cx0 = (W2 - csx) / 2, cz0 = (L - csz) / 2, cx1 = cx0 + csx - 1, cz1 = cz0 + csz - 1;
+    const bx0 = cx0 - 1 - cw, bz0 = cz0 - 1 - cw, bx1 = cx1 + 1 + cw, bz1 = cz1 + 1 + cw;
+    const ax0 = Math.floor((W2 - cw) / 2), az0 = Math.floor((L - cw) / 2), ax1 = W2 - 1 - ax0, az1 = L - 1 - az0;
+    const roomy = n > 1 && bx0 - 2 >= 4 && bz0 - 2 >= 4 && ax0 - 1 - bx0 >= 4 && az0 - 1 - bz0 >= 4;
+    if (!roomy && n > 1 && !o.upper) return genGrid(W2, L, n, o, rand);
+    if (!roomy || o.temple) {
+      p.add("hub", o.temple ? o.shrine ? "Shrine" : "Temple" : "Core", [R(1, 1, W2 - 2, L - 2)], o.temple ? { temple: true } : void 0);
+      p.entranceSides = o.entrances;
+      return p;
+    }
+    const hub = p.add("hub", "Core", [R(cx0, cz0, cx1, cz1)]);
+    const pass2 = p.add("corridor", "Passages", [
+      R(bx0, bz0, bx1, cz0 - 2),
+      R(bx0, cz1 + 2, bx1, bz1),
+      R(bx0, bz0, cx0 - 2, bz1),
+      R(cx1 + 2, bz0, bx1, bz1),
+      R(ax0, 1, ax1, bz0 - 1),
+      R(ax0, bz1 + 1, ax1, L - 2),
+      R(1, az0, bx0 - 1, az1),
+      R(bx1 + 1, az0, W2 - 2, az1)
+    ]);
+    p.link(hub, pass2, dw(o, csx));
+    const NAME = { N: "North", S: "South", W: "West", E: "East" };
+    for (const [ns, ew] of [["N", "W"], ["N", "E"], ["S", "W"], ["S", "E"]]) {
+      const xc = ew === "W" ? [1, bx0 - 2] : [bx1 + 2, W2 - 2], zc = ns === "N" ? [1, bz0 - 2] : [bz1 + 2, L - 2];
+      const xg = ew === "W" ? [bx0, ax0 - 2] : [ax1 + 2, bx1], zg = ns === "N" ? [bz0, az0 - 2] : [az1 + 2, bz1];
+      const corner = R(xc[0], zc[0], xc[1], zc[1]), along = R(xg[0], zc[0], xg[1], zc[1]), side2 = R(xc[0], zg[0], xc[1], zg[1]);
+      const strip = R(Math.min(corner.x0, along.x0), zc[0], Math.max(corner.x1, along.x1), zc[1]);
+      if (n >= 13) {
+        const c = p.add("room", NAME[ns] + "-" + NAME[ew] + " Chamber", [corner]);
+        const a = p.add("room", NAME[ns] + " Gallery " + NAME[ew], [along]);
+        const b = p.add("room", NAME[ew] + " Gallery " + NAME[ns], [side2]);
+        p.link(a, pass2, dw(o, cw));
+        p.link(b, pass2, dw(o, cw));
+        p.link(c, a, dw(o, cw));
+      } else if (n >= 9) {
+        const a = p.add("room", NAME[ns] + " Hall " + NAME[ew], [strip]);
+        const b = p.add("room", NAME[ew] + " Gallery " + NAME[ns], [side2]);
+        p.link(a, pass2, dw(o, cw));
+        p.link(b, pass2, dw(o, cw));
+      } else {
+        const leg = ns === "N" ? R(side2.x0, strip.z1 + 1, side2.x1, side2.z1) : R(side2.x0, side2.z0, side2.x1, strip.z0 - 1);
+        const a = p.add("room", NAME[ns] + "-" + NAME[ew] + " Chamber", [strip, leg]);
+        p.link(a, pass2, dw(o, cw));
+      }
+    }
+    p.entranceSides = o.entrances;
+    return p;
+  }
   var STYLES = {
     cross: { label: "Cross (hub with four arms and corner labs)", gen: genCross, sym: true },
     ring: { label: "Ring (core, ring corridor, rooms around the edge)", gen: genRing, sym: true },
@@ -1676,36 +2286,235 @@ var PlannerCore = (() => {
     village: { label: "Village (cottages along paths round a green)", gen: genVillage, district: true },
     town: { label: "Town square (buildings round a market square)", gen: genTown, district: true, sym: true },
     suburb: { label: "Suburb (houses with lawns along cul-de-sacs)", gen: genSuburb, district: true },
-    castle: { label: "Castle (curtain wall, towers and a gatehouse round a bailey)", gen: genCastle, district: true, castle: true }
+    castle: { label: "Castle (curtain wall, towers and a gatehouse round a bailey)", gen: genCastle, district: true, castle: true },
+    pyramid: { label: "Pyramid (floors step in as they rise, under sloped or stepped faces)", gen: genPyramid, sym: true, pyramid: true },
+    tomb: { label: "Tomb (a building on the surface over levels dug into the ground)", gen: genTomb, tomb: true },
+    necropolis: { label: "Necropolis (a pyramid with temples, satellite pyramids and mastabas round it)", gen: genNecropolis, district: true, sym: true, mirrorAxis: "x", pyramid: true, necropolis: true }
   };
+  var roomsSizable = (S) => !STYLES[S.style]?.pyramid && !STYLES[S.style]?.tomb;
+  function frontStairProfile(n, inset, rise, land = 0) {
+    const top = (n - 1) * inset, surf = (d2) => d2 < 0 ? d2 >= -land ? rise : 0 : Math.min(n - 1, Math.floor(d2 / inset) + 1) * rise;
+    const h = /* @__PURE__ */ new Map([[top, (n - 1) * rise]]);
+    let d = top;
+    while (h.get(d) > 0) {
+      d--;
+      h.set(d, Math.max(surf(d), h.get(d + 1) - 1));
+    }
+    return { h, surf, top, from: d + 1 };
+  }
+  var PYRAMID_ROOMS = ["chambers", "spine", "grid", "cross"];
+  var pyramidFront = (cfg, plan) => plan === "temple" || plan === "ziggurat" || plan === "step" && ["front", "four", "triple"].includes(cfg.pyramidStairs);
+  var pyramidTriple = (cfg, plan) => pyramidFront(cfg, plan) && !cfg.symmetric && (cfg.pyramidStairs === "triple" || plan === "ziggurat" && !["front", "four"].includes(cfg.pyramidStairs));
+  var TRIPLE_LAND = 3;
+  var pyramidStairSides = (cfg, plan) => !pyramidFront(cfg, plan) ? [] : cfg.pyramidStairs === "four" || cfg.symmetric ? ["S", "N", "E", "W"] : (symAxes(cfg) || []).includes("z") ? ["S", "N"] : ["S"];
+  var pyramidPlanOf = (cfg) => ["true", "step", "temple", "ziggurat", "nubian", "tombworld"].includes(cfg.pyramidPlan) ? cfg.pyramidPlan : (Math.imul((cfg.seed | 0) ^ 795548749, 2654435761) >>> 0) % 2 ? "step" : "true";
+  var pyramidFaced = (plan) => plan === "true" || pyramidSteep(plan);
+  var pyramidSteep = (plan) => plan === "nubian" || plan === "tombworld";
+  var pyramidTopOf = (cfg, plan) => ["capstone", "platform", "temple", "comb"].includes(cfg.pyramidTop) ? cfg.pyramidTop : pyramidFaced(plan) ? "capstone" : plan === "temple" ? cfg.roofComb ? "comb" : "temple" : plan === "ziggurat" ? "temple" : "flat";
+  var pyramidTempleRoom = (cfg, plan) => plan === "temple" || plan === "ziggurat" || ["temple", "comb"].includes(pyramidTopOf(cfg, plan));
+  var chapelSides = (cfg) => cfg.symmetric ? ["S", "N", "E", "W"] : (symAxes(cfg) || []).includes("z") ? ["S", "N"] : ["S"];
+  function tombGeom(cfg, W2, L) {
+    const horiz = W2 > L, U = horiz ? W2 : L, V = horiz ? L : W2;
+    const cw = clamp(cfg.corridor | 0 || 3, 3, 5);
+    const rise = Math.max(3, cfg.storeyH | 0 || 6) + 1;
+    const hall = cfg.tombDescent === "hall";
+    const axis = ["straight", "bent", "cross"].includes(cfg.tombAxis) ? cfg.tombAxis : "straight";
+    const fitw = (w) => (V - w) % 2 ? w + 1 : w;
+    const dW = fitw(Math.max(hall ? 9 : 5, cw));
+    const ov = rise + (hall ? 6 : 4);
+    const sd = ov + 4;
+    const want = clamp(cfg.tombLevels | 0 || 2, 1, 4);
+    const share = (D2) => Math.floor((U - 1 - D2 * (ov + 2)) / D2);
+    let D = want;
+    if (!hall) while (D > 1 && share(D) < 13) D--;
+    const ph = hall ? U - 2 - ov - 1 : share(D);
+    const ok = ph >= 13 && V >= 17;
+    const pl = clamp(Math.round(ph * (cfg.cryptHalls ? 0.5 : 0.3)), 4, ph - 9);
+    let jog = axis === "bent" && !hall ? Math.max(cw + 3, Math.round(V * 0.18)) : 0;
+    if (V - 14 - 2 * jog < 9) jog = 0;
+    const levels = [];
+    for (let j = 1, hi = U - 2; j <= D; j++) {
+      const hallOff = jog && j % 2 ? jog : 0, landOff = jog && (j - 1) % 2 ? jog : 0;
+      const lv = { j, hi, landOff, hallOff };
+      lv.land = [hi - ov + 1, hi];
+      lv.pass = [hi - ov - pl, hi - ov - 1];
+      lv.hall = [j === D || hall ? 1 : hi - ov - ph, lv.pass[0] - 2];
+      lv.down = j < D && !hall ? [lv.hall[0] - 1 - ov, lv.hall[0] - 2] : null;
+      levels.push(lv);
+      hi = hall ? hi : lv.hall[0] - 2;
+    }
+    return {
+      horiz,
+      U,
+      V,
+      cw,
+      dW,
+      ov,
+      sd,
+      rise,
+      hall,
+      axis,
+      D,
+      ok,
+      fitw,
+      levels,
+      jog,
+      entrance: ["mastaba", "pylon", "rock", "pyramid"].includes(cfg.tombEntrance) ? cfg.tombEntrance : "mastaba"
+    };
+  }
+  function genTomb(W2, L, n, o, rand) {
+    const g = o.tomb, p = new Plan(W2, L), { U, V, cw, dW, sd, fitw } = g;
+    const map = (u0, v0, u1, v1) => g.horiz ? R(u0, v0, u1, v1) : R(v0, u0, v1, u1);
+    const band = (w, off = 0) => {
+      const v0 = Math.floor((V - w) / 2) + off;
+      return [v0, v0 + w - 1];
+    };
+    const side2 = g.horiz ? "E" : "S";
+    const j = o.tombLevel | 0;
+    if (j === 0 || !g.ok) {
+      const sw = g.entrance === "pyramid" ? fitw(clamp(sd, dW + 6, V - 2)) : fitw(clamp(Math.round(V * 0.5), dW + 6, V - 2));
+      const [v0, v1] = band(sw);
+      const chapel = p.add("hub", g.entrance === "pyramid" ? "Pyramid Chapel" : g.entrance === "rock" ? "Rock-cut Hall" : "Chapel", [map(U - 1 - sd, v0, U - 2, v1)], { tombStairTop: true, ...g.hall ? { shape: "rect" } : {} });
+      if (g.entrance === "pylon") {
+        const pw = clamp(Math.round(sw * 0.3), 5, 9), pd = clamp(Math.round(sd * 0.45), 5, 9);
+        if (v0 - 2 - pw >= 1) {
+          const a = p.add("room", g.horiz ? "North Pylon" : "West Pylon", [map(U - 1 - pd, v0 - 1 - pw, U - 2, v0 - 2)], { pylon: true });
+          const b = p.add("room", g.horiz ? "South Pylon" : "East Pylon", [map(U - 1 - pd, v1 + 2, U - 2, v1 + 1 + pw)], { pylon: true });
+          p.link(chapel, a, 1);
+          p.link(chapel, b, 1);
+        }
+      }
+      p.entranceSides = [side2];
+      return p;
+    }
+    const lv = g.levels[j - 1], deepest = j === g.D;
+    const [l0, l1] = band(dW, lv.landOff);
+    const land = p.add("room", "Stair Hall", [map(lv.land[0], l0, lv.land[1], l1)], { tombStair: true, shape: "rect" });
+    const [p0, p1] = band(cw, lv.landOff), [q0, q1] = band(cw, lv.hallOff);
+    const pa = lv.pass[0], pb = lv.pass[1];
+    let passRects;
+    if (lv.landOff === lv.hallOff) passRects = [map(pa, p0, pb, p1)];
+    else {
+      const um = Math.round((pa + pb) / 2);
+      passRects = [map(um - cw + 1, p0, pb, p1), map(um - cw + 1, Math.min(p0, q0), um, Math.max(p1, q1)), map(pa, q0, um, q1)];
+    }
+    const crypts = !!o.tombCrypts, wellOn = !!o.tombWell && !g.hall && !deepest && lv.landOff === lv.hallOff && pb - pa + 1 >= 9;
+    const passName = deepest && !crypts && lv.landOff === lv.hallOff ? "Antechamber" : crypts ? "Crypt Gallery" : `Passage ${j}`;
+    const ante = deepest && !crypts && lv.landOff === lv.hallOff;
+    let [s0, s1] = [p0, p1];
+    if (ante) {
+      [s0, s1] = band(fitw(Math.max(cw + 2, 5)), lv.hallOff);
+      passRects = [map(pa, s0, pb, s1)];
+    }
+    const pass2 = p.add(
+      ante ? "room" : "corridor",
+      passName,
+      passRects,
+      wellOn ? { well: (() => {
+        const m = Math.round((pa + pb) / 2);
+        return map(m - 1, p0, m + 1, p1);
+      })() } : {}
+    );
+    p.link(land, pass2, dw(o, cw));
+    if (lv.landOff === lv.hallOff) {
+      const depth = crypts ? 5 : clamp(Math.floor((V - 2 - (s1 - s0 + 1)) / 2) - 2, 4, 10);
+      const len = crypts ? 4 : clamp(Math.round((pb - pa + 1) / 2), 6, 10);
+      const per = Math.floor((pb - pa + 2) / (len + 1));
+      const room2 = s0 - 2 - depth >= 1 && s1 + 1 + depth <= V - 2;
+      const want = crypts ? per * 2 : Math.max(0, Math.round(n / g.D) - 1);
+      let made = 0;
+      if (room2) for (let i = 0; i < per && made < want; i++) {
+        const u1 = pb - i * (len + 1), u0 = u1 - len + 1;
+        if (u0 < pa) break;
+        for (const s of [-1, 1]) {
+          if (made >= want) break;
+          const r = s < 0 ? map(u0, s0 - 1 - depth, u1, s0 - 2) : map(u0, s1 + 2, u1, s1 + 1 + depth);
+          const nm = crypts ? `Crypt ${made + 1}` : `${s < 0 ? g.horiz ? "North" : "West" : g.horiz ? "South" : "East"} Chamber ${i + 1}`;
+          const c = p.add("room", j > 1 ? `${nm}, level ${j}` : nm, [r]);
+          p.link(pass2, c, crypts ? 2 : dw(o, cw));
+          made++;
+        }
+      }
+    }
+    const hw0 = fitw(clamp(Math.round(V * 0.6), dW + 4, V - 2 - 2 * g.jog));
+    const hw = deepest && !g.hall ? Math.min(hw0, fitw(V - 2 - 12 - 2 * g.jog)) : hw0;
+    const [h0, h1] = band(hw, lv.hallOff), [ha, hb] = lv.hall;
+    let hallRects = [map(ha, h0, hb, h1)];
+    if (deepest && g.axis === "cross" && hb - ha >= 10 && hw >= 11) {
+      const aw = fitw(Math.max(5, Math.round(hw / 3) | 1)), [c0, c1] = band(aw, lv.hallOff), um = Math.round((ha + hb) / 2), ua = um - (aw >> 1);
+      hallRects = [map(ha, c0, hb, c1), map(ua, h0, ua + aw - 1, h1)];
+    }
+    const hallSp = p.add("hub", deepest ? "Burial Chamber" : j > 1 ? `Pillared Hall, level ${j}` : "Pillared Hall", hallRects, { pillared: true });
+    p.link(pass2, hallSp, dw(o, cw));
+    if (lv.down) {
+      const [d0, d1] = band(dW, lv.hallOff);
+      const down = p.add("room", "Stairwell", [map(lv.down[0], d0, lv.down[1], d1)], { shape: "rect" });
+      p.link(hallSp, down, dw(o, cw));
+    }
+    if (deepest && !g.hall) {
+      const um = Math.round((ha + hb) / 2), s = lv.hallOff > 0 ? -1 : 1;
+      const r = s > 0 ? map(um - 1, h1 + 2, um + 1, h1 + 4) : map(um - 1, h0 - 4, um + 1, h0 - 2);
+      const wb = p.add("corridor", "Way Back", [r], { wayBack: true });
+      p.link(hallSp, wb, 1);
+    }
+    p.entranceSides = [];
+    void rand;
+    return p;
+  }
+  var MAX_PLOT = 400;
+  var RANDOM_PLOT = 300;
   function generate(cfg, mask = null, atrium = null) {
-    let W2 = clamp(cfg.width | 0, 24, 300), L = clamp(cfg.length | 0, 24, 300);
-    if (cfg.oddRooms) {
+    const least = cfg.pyramidFloor ? 9 : 24;
+    let W2 = clamp(cfg.width | 0, least, MAX_PLOT), L = clamp(cfg.length | 0, least, MAX_PLOT);
+    if (cfg.oddRooms && !cfg.pyramidFloor && cfg.style !== "tomb") {
       W2 = oddSize(W2);
       L = oddSize(L);
     }
     const o = { corridor: clamp(cfg.corridor | 0, 2, 9), door: clamp(cfg.door | 0, 1, 9), hall: clamp(cfg.hall | 0 || 6, 1, 40), noHalls: !!cfg.noHalls, roomShape: cfg.roomShape || "rect", seed: cfg.seed | 0, entrances: cfg.entrances || ["N", "S", "E", "W"], center: cfg.center || "hub", sym: false, hang: cfg.hang | 0 };
     const up = (cfg.floors | 0) > 1 ? Math.max(3, cfg.storeyH | 0 || 6) + 1 + (cfg.service ? clamp(cfg.serviceH | 0 || 2, 1, 4) : 0) : 0;
-    const down = cfg.basement ? Math.max(2, cfg.basementH | 0) + 1 : 0;
+    const down = Math.max(cfg.basement ? Math.max(2, cfg.basementH | 0) + 1 : 0, (cfg.cryptLevels | 0) > 0 && !cfg.style?.startsWith("tomb") ? 6 : 0);
     o.run = Math.max(up, down) ? Math.max(up, down) + 4 : 0;
-    o.odd = !!cfg.oddRooms;
+    o.odd = !!cfg.oddRooms && cfg.style !== "tomb";
+    o.upper = !!cfg.pyramidFloor;
+    o.temple = !!cfg.templeRoom;
+    o.shrine = cfg.templeRoom === "shrine";
+    o.sizes = cfg.roomSizes || null;
+    o.bsizes = cfg.buildingSizes || null;
+    if (o.bsizes && !o.sizes) o.sizes = {};
+    o.all = cfg.allRoomSize && ((cfg.allRoomSize.w | 0) > 0 || (cfg.allRoomSize.l | 0) > 0) ? cfg.allRoomSize : null;
+    if (o.all && !o.sizes) o.sizes = {};
+    o.grow = cfg.growLines || null;
+    if (o.grow && !o.sizes) o.sizes = {};
     o.deep = 0;
     const rand = rng(cfg.seed || 1);
-    const style = STYLES[cfg.style] || STYLES.cross;
+    const pr = cfg.style === "pyramid" && PYRAMID_ROOMS.includes(cfg.pyramidRooms) && cfg.pyramidRooms !== "chambers" && Math.min(W2, L) >= 25 ? cfg.pyramidRooms : null;
+    const style = pr ? STYLES[pr] : STYLES[cfg.style] || STYLES.cross;
     o.sym = style.sym ? symAxes(cfg, W2, L, style) : null;
+    if (style.necropolis) {
+      o.sym = null;
+      o.roomShape = "rect";
+    }
     if (style.round) o.roomShape = "round";
     if (style.castle) {
       o.castle = castleOpts(cfg);
       o.floors = cfg.floors | 0;
     }
+    if (style.necropolis) o.necro = { core: cfg.necro ? cfg.necro.core : null, axes: cfg.necro ? cfg.necro.axes : symAxes(cfg, W2, L, style) || [], sats: clamp(cfg.necroSats | 0, 0, 3), decor: !!cfg.necroDecor, back: cfg.necroPlace === "back", causeway: cfg.causeway !== false, enclosure: cfg.enclosure, avenue: cfg.avenue, lake: !!cfg.sacredLake, mastabas: !!cfg.mastabas };
+    if (style.tomb) {
+      o.tomb = tombGeom(cfg, W2, L);
+      o.tombLevel = cfg.tombLevel | 0;
+      o.tombCrypts = !!cfg.cryptHalls;
+      o.tombWell = !!cfg.tombWell;
+      o.sizes = o.all = o.grow = null;
+    }
     const plan = style.gen(W2, L, clamp(cfg.rooms | 0, 1, 40), o, rand);
     return rasterize(plan, o, mask, atrium);
   }
-  var oddSize = (n) => n % 2 ? n : n < 300 ? n + 1 : n - 1;
+  var oddSize = (n) => n % 2 ? n : n < MAX_PLOT ? n + 1 : n - 1;
   function symAxes(cfg, W2 = cfg.width | 0, L = cfg.length | 0, style = STYLES[cfg.style] || STYLES.cross) {
     if (cfg.symmetric) return ["x", "z"];
     if (!cfg.mirror) return null;
-    return [style.mirrorAxis || (W2 > L ? "x" : L > W2 ? "z" : (cfg.seed | 0) >> 2 & 1 ? "z" : "x")];
+    return [cfg.mirrorAxis || style.mirrorAxis || (W2 > L ? "x" : L > W2 ? "z" : (cfg.seed | 0) >> 2 & 1 ? "z" : "x")];
   }
   var isBuilt = (t) => t === FLOOR || t === WALL || t === DOOR || t === VOID;
   function insideOf(below) {
@@ -1762,6 +2571,37 @@ var PlannerCore = (() => {
       ground,
       doors: lay.doors.map((dr) => ({ ...dr, cells: dr.cells.map(shift) })),
       entrances: lay.entrances.map((e) => ({ ...e, cells: e.cells.map(shift) })),
+      ...lay.sideDoors ? { sideDoors: lay.sideDoors.map((e) => ({ ...e, cells: e.cells.map(shift) })) } : {},
+      courts: lay.courts.map((cs) => cs.map(mv))
+    };
+  }
+  function offsetLay(lay, W2, L, ox, oz, ids = 0) {
+    const N = W2 * L, type = new Uint8Array(N), sid = new Int16Array(N).fill(-1);
+    const mv = (i) => i % lay.W + ox + ((i / lay.W | 0) + oz) * W2;
+    for (let i = 0; i < lay.W * lay.L; i++) {
+      type[mv(i)] = lay.type[i];
+      sid[mv(i)] = lay.sid[i] >= 0 ? lay.sid[i] + ids : -1;
+    }
+    const sh = (r) => r && { x0: r.x0 + ox, z0: r.z0 + oz, x1: r.x1 + ox, z1: r.z1 + oz };
+    const shift = (c) => [c[0] + ox, c[1] + oz];
+    const spaces = lay.spaces.map((s) => ({
+      ...s,
+      id: s.id + ids,
+      rects: (s.rects || []).map(sh),
+      box: sh(s.box),
+      round: s.round && { ...s.round, ax: s.round.ax + ox, az: s.round.az + oz, bx: s.round.bx + ox, bz: s.round.bz + oz }
+    }));
+    return {
+      ...lay,
+      W: W2,
+      L,
+      type,
+      sid,
+      spaces,
+      ground: null,
+      doors: lay.doors.map((dr) => ({ ...dr, a: dr.a + ids, b: dr.b + ids, cells: dr.cells.map(shift) })),
+      entrances: lay.entrances.map((e) => ({ ...e, space: e.space + ids, cells: e.cells.map(shift) })),
+      ...lay.sideDoors ? { sideDoors: lay.sideDoors.map((e) => ({ ...e, space: e.space + ids, cells: e.cells.map(shift) })) } : {},
       courts: lay.courts.map((cs) => cs.map(mv))
     };
   }
@@ -1816,10 +2656,18 @@ var PlannerCore = (() => {
       mask = base.map((v, i) => v && dist2[i] > ring + 1 ? 1 : 0);
       atrium = { void: opt.atrium, dist: dist2, ring, base };
     }
+    const n = opt.inset | 0, w = W2 - 2 * n, l = L - 2 * n;
+    const crop = (a) => {
+      if (!n || !a) return a;
+      const c = new a.constructor(w * l);
+      for (let z = 0; z < l; z++) for (let x = 0; x < w; x++) c[x + z * w] = a[x + n + (z + n) * W2];
+      return c;
+    };
+    const cm = crop(mask), ca = atrium && n ? { void: crop(atrium.void), dist: crop(atrium.dist), ring: atrium.ring, base: crop(atrium.base) } : atrium;
     let best = null;
     for (let t = 0; t < tries; t++) {
       const seed = (cfg.seed | 0) + t * 7919;
-      const g = generate({ ...cfg, width: W2, length: L, seed }, mask, atrium);
+      const g = n ? padLay(generate({ ...cfg, width: w, length: l, seed, pyramidFloor: true }, cm, ca), n) : generate({ ...cfg, width: W2, length: L, seed }, mask, atrium);
       const rooms = g.spaces.filter((s) => s.area > 0 && s.kind !== "corridor").length;
       g.seedUsed = seed;
       const score = g.unreachable.length * 1e3 + (g.oddLeft || 0) * 50 - rooms;
@@ -1847,13 +2695,13 @@ var PlannerCore = (() => {
     return false;
   }
   function rasterize(plan, o, mask = null, atrium = null) {
-    const { W: W2, L } = plan;
-    const N = W2 * L;
-    const type = new Uint8Array(N), sid = new Int16Array(N).fill(-1);
+    let { W: W2, L } = plan;
+    let N = W2 * L;
+    let type = new Uint8Array(N), sid = new Int16Array(N).fill(-1);
     const at = (x, z) => x + z * W2;
     const inb = (x, z) => x >= 0 && z >= 0 && x < W2 && z < L;
     const warnings = [];
-    const fitW = (w, span) => !o.sym || (span - w) % 2 === 0 ? w : w + 1 <= span ? w + 1 : Math.max(1, w - 1);
+    const fitW = (w, span) => !(o.sym || o.necro?.axes.length) || (span - w) % 2 === 0 ? w : w + 1 <= span ? w + 1 : Math.max(1, w - 1);
     for (const s of plan.spaces) {
       let area = 0;
       for (const r of s.rects) {
@@ -1883,16 +2731,412 @@ var PlannerCore = (() => {
       mergeSmall();
     }
     if (o.sym) symmetrize();
-    let oddLeft = 0, oddMoved = false, oddWalls = null;
+    let oddLeft = 0, oddMoved = false, oddWalls = null, sizeShort = null, sized = null, grew = null, sizeTwins = null, sizeRemoved = null;
+    const bLines = [], bMoved = /* @__PURE__ */ new Set(), bSized = [];
+    let bBlds = null, bMain = null, bldShort = null, bldTwins = null;
+    if (o.sizes) {
+      const names = uniqueNames(plan.spaces), want = /* @__PURE__ */ new Map(), byAll = /* @__PURE__ */ new Set();
+      let allFor = null;
+      if (o.all) {
+        const bx = /* @__PURE__ */ new Map();
+        for (let i = 0; i < N; i++) if (type[i] === FLOOR && sid[i] >= 0) {
+          const x = i % W2, z = i / W2 | 0, b = bx.get(sid[i]);
+          if (!b) bx.set(sid[i], { x0: x, x1: x, z0: z, z1: z });
+          else {
+            b.x0 = Math.min(b.x0, x);
+            b.x1 = Math.max(b.x1, x);
+            b.z0 = Math.min(b.z0, z);
+            b.z1 = Math.max(b.z1, z);
+          }
+        }
+        allFor = (s) => {
+          const b = bx.get(s.id);
+          if (!b || s.tower || s.stairTower) return null;
+          const w = b.x1 - b.x0 + 1, l = b.z1 - b.z0 + 1;
+          return { w: Math.max(w, o.all.w | 0), l: Math.max(l, o.all.l | 0) };
+        };
+      }
+      plan.spaces.forEach((s, k) => {
+        const own = s.kind !== "corridor" && o.sizes[names[k]], w = own || s.kind !== "corridor" && allFor && allFor(s);
+        if (!w) return;
+        const fit = (v) => v > 0 ? o.odd && !(v % 2) ? v + 1 : v | 0 : 0;
+        want.set(s.id, { w: fit(w.w), l: fit(w.l) });
+        if (!own) byAll.add(s.id);
+      });
+      if (o.bsizes && plan.district) {
+        const fit = (v) => v > 0 ? o.odd && !(v % 2) ? v + 1 : v | 0 : 0;
+        const boxOf = () => {
+          const box2 = /* @__PURE__ */ new Map();
+          for (let i = 0; i < N; i++) if (type[i] === FLOOR && sid[i] >= 0) {
+            const x = i % W2, z = i / W2 | 0, b = box2.get(sid[i]);
+            if (!b) box2.set(sid[i], { x0: x, x1: x, z0: z, z1: z });
+            else {
+              b.x0 = Math.min(b.x0, x);
+              b.x1 = Math.max(b.x1, x);
+              b.z0 = Math.min(b.z0, z);
+              b.z1 = Math.max(b.z1, z);
+            }
+          }
+          return box2;
+        };
+        let box = boxOf();
+        const blds = /* @__PURE__ */ new Map();
+        for (const s of plan.spaces) if (s.bld && s.area > 0 && s.kind !== "corridor" && !s.tower && box.has(s.id)) {
+          if (!blds.has(s.bld)) blds.set(s.bld, []);
+          blds.get(s.bld).push(s);
+        }
+        const mainOf = (rooms) => rooms.find((s) => s.door) || rooms[0];
+        const bw = /* @__PURE__ */ new Map(), follows = /* @__PURE__ */ new Map();
+        for (const [b, rooms] of blds) if (rooms.length > 1 && o.bsizes[names[mainOf(rooms).id]]) bw.set(b, o.bsizes[names[mainOf(rooms).id]]);
+        if (o.sym) {
+          const flips = o.sym.length > 1 ? [[1, 0], [0, 1], [1, 1]] : o.sym[0] === "x" ? [[1, 0]] : [[0, 1]];
+          for (const [b, z] of [...bw].sort((p, q3) => p[0] - q3[0])) {
+            const m = box.get(mainOf(blds.get(b)).id), cx = m.x0 + m.x1 >> 1, cz = m.z0 + m.z1 >> 1;
+            for (const [fx, fz] of flips) {
+              const j = at(fx ? W2 - 1 - cx : cx, fz ? L - 1 - cz : cz), t = type[j] === FLOOR && sid[j] >= 0 ? plan.spaces[sid[j]].bld : 0;
+              if (t && t !== b && blds.has(t) && !bw.has(t)) {
+                bw.set(t, z);
+                follows.set(t, b);
+              }
+            }
+          }
+        }
+        const paved = (i) => plan.ground && KEEP_GROUND.has(plan.ground[i]);
+        const bbOf = (rooms) => ({
+          x0: Math.min(...rooms.map((s) => box.get(s.id).x0)),
+          x1: Math.max(...rooms.map((s) => box.get(s.id).x1)),
+          z0: Math.min(...rooms.map((s) => box.get(s.id).z0)),
+          z1: Math.max(...rooms.map((s) => box.get(s.id).z1))
+        });
+        for (const [b, z] of bw) {
+          const rooms = blds.get(b), bb = bbOf(rooms), ids = new Set(rooms.map((s) => s.id));
+          for (const [ax, key, a0, a1] of [["x", "w", "x0", "x1"], ["z", "l", "z0", "z1"]]) {
+            const target = fit(z[key]);
+            if (!target) continue;
+            const span = rooms.every((s) => box.get(s.id)[a0] === bb[a0] && box.get(s.id)[a1] === bb[a1]);
+            if (span) {
+              let d = target - (bb[a1] - bb[a0] + 1);
+              const [u0, u1] = ax === "x" ? [bb.z0, bb.z1] : [bb.x0, bb.x1];
+              const cellAt = (v, u) => ax === "x" ? at(v, u) : at(u, v);
+              const front = mainOf(rooms).door?.[0], backFirst = ax === "x" ? front === "W" ? [1, -1] : [-1, 1] : front === "N" ? [1, -1] : [-1, 1];
+              const n = ax === "x" ? W2 : L;
+              const free2 = (v, u) => {
+                if (v < 1 || v > n - 2) return false;
+                const i = cellAt(v, u);
+                return type[i] !== FLOOR && !paved(i);
+              };
+              const clear = (v, u) => {
+                if (v < 0 || v > n - 1) return true;
+                const i = cellAt(v, u);
+                return !(type[i] === FLOOR && !ids.has(sid[i]));
+              };
+              const U = ax === "x" ? L : W2;
+              const open = (vv, u) => vv >= 1 && vv <= n - 2 && u >= 1 && u <= U - 2 && type[cellAt(vv, u)] !== FLOOR && !paved(cellAt(vv, u));
+              const canPush = (side2) => {
+                const v = (side2 > 0 ? bb[a1] : bb[a0]) + side2;
+                for (let u = u0; u <= u1; u++) if (!open(v, u)) return false;
+                for (let u = u0 - 1; u <= u1 + 1; u++) if (!open(v + side2, u) || !clear(v + 2 * side2, u)) return false;
+                for (const [u, uu] of [[u0 - 1, u0 - 2], [u1 + 1, u1 + 2]]) if (!open(v, u) || uu >= 0 && uu < U && !clear(v, uu)) return false;
+                return true;
+              };
+              const push = (side2) => {
+                const edge = side2 > 0 ? bb[a1] : bb[a0], v = edge + side2;
+                for (let u = u0; u <= u1; u++) {
+                  const e = cellAt(edge, u);
+                  if (type[e] !== FLOOR) continue;
+                  const i = cellAt(v, u);
+                  type[i] = FLOOR;
+                  sid[i] = sid[e];
+                  plan.spaces[sid[e]].area++;
+                  bMoved.add(sid[e]);
+                }
+                if (side2 > 0) bb[a1]++;
+                else bb[a0]--;
+              };
+              const pull = (side2) => {
+                const edge = side2 > 0 ? bb[a1] : bb[a0];
+                for (let u = u0; u <= u1; u++) {
+                  const i = cellAt(edge, u);
+                  if (type[i] === FLOOR) {
+                    plan.spaces[sid[i]].area--;
+                    bMoved.add(sid[i]);
+                    type[i] = OUT;
+                    sid[i] = -1;
+                  }
+                }
+                if (side2 > 0) bb[a1]--;
+                else bb[a0]++;
+              };
+              const depth = () => bb[a1] - bb[a0] + 1;
+              const ctr = n - 1 >> 1, onLine = o.sym && o.sym.includes(ax) && bb[a0] <= ctr && bb[a1] >= n - 1 - ctr;
+              if (onLine) {
+                while (d >= 2 && canPush(1) && canPush(-1)) {
+                  push(1);
+                  push(-1);
+                  d -= 2;
+                }
+                while (d <= -2 && depth() - 2 >= 5) {
+                  pull(1);
+                  pull(-1);
+                  d += 2;
+                }
+              } else {
+                for (const side2 of backFirst) while (d > 0 && canPush(side2)) {
+                  push(side2);
+                  d--;
+                }
+                while (d < 0 && depth() > 5) {
+                  pull(backFirst[0]);
+                  d++;
+                }
+              }
+              if (d > 0 && !follows.has(b)) bLines.push({ ax, ids: rooms.map((s) => s.id), k: d });
+              bSized.push({ b, ax, key, target });
+              continue;
+            }
+            const len = (s) => box.get(s.id)[a1] - box.get(s.id)[a0] + 1, own = (s) => want.get(s.id)?.[key] > 0;
+            const set2 = (s, v) => want.set(s.id, { w: 0, l: 0, ...want.get(s.id), [key]: v });
+            const free = rooms.filter((s) => !own(s)).sort((p, q3) => len(q3) - len(p) || p.id - q3.id);
+            bSized.push({ b, ax, key, target });
+            if (!free.length) continue;
+            const lens = new Map(free.map((s) => [s, fit(len(s))]));
+            let delta = target - (rooms.length - 1);
+            for (const s of rooms) delta -= own(s) ? want.get(s.id)[key] : lens.get(s);
+            if (delta > 0) lens.set(free[0], lens.get(free[0]) + delta);
+            for (let guard = 0; delta < 0 && guard < 50; guard++) {
+              const s = [...lens.keys()].filter((q3) => lens.get(q3) > 5).sort((p, q3) => lens.get(q3) - lens.get(p))[0];
+              if (!s) break;
+              let take = Math.min(-delta, lens.get(s) - 5);
+              if (o.odd) take -= take % 2;
+              if (take <= 0) break;
+              lens.set(s, lens.get(s) - take);
+              delta += take;
+            }
+            for (const [s, v] of lens) set2(s, v);
+          }
+          box = boxOf();
+        }
+        bBlds = blds;
+        bMain = mainOf;
+        if (follows.size) bldTwins = [...follows].map(([t, b]) => ({ name: names[mainOf(blds.get(t)).id], of: names[mainOf(blds.get(b)).id] }));
+      }
+      if (o.sym && want.size) {
+        const flips = o.sym.length > 1 ? [[1, 0], [0, 1], [1, 1]] : o.sym[0] === "x" ? [[1, 0]] : [[0, 1]];
+        const follow = /* @__PURE__ */ new Map();
+        for (const id of [...want.keys()].sort((a, b) => a - b)) {
+          if (follow.has(id)) continue;
+          let i = 0;
+          while (i < N && !(type[i] === FLOOR && sid[i] === id)) i++;
+          if (i >= N) continue;
+          const x = i % W2, z = i / W2 | 0;
+          for (const [fx, fz] of flips) {
+            const j = at(fx ? W2 - 1 - x : x, fz ? L - 1 - z : z), t = sid[j];
+            if (type[j] !== FLOOR || t < 0 || t === id || follow.has(t) || plan.spaces[t].kind === "corridor") continue;
+            follow.set(t, id);
+            want.set(t, { ...want.get(id) });
+          }
+        }
+        if (follow.size) sizeTwins = [...follow].map(([t, id]) => ({ name: names[t], of: names[id] }));
+      }
+      if (want.size || o.grow || bLines.length || bMoved.size) {
+        let r = sizeRooms({ W: W2, L, type, sid, spaces: plan.spaces, mask, sym: o.sym, ground: plan.ground, links: plan.links }, want);
+        for (const id of bMoved) r.changed.add(id);
+        if ((r.short.length || o.grow || bLines.length) && !mask && !atrium && !o.castle) {
+          const changed = r.changed;
+          for (let round = 0; round < 3 && (r.short.length || !round && (o.grow || bLines.length)); round++) {
+            const st = stretchRooms({ W: W2, L, type, sid, spaces: plan.spaces, sym: o.sym, ground: plan.ground }, want, MAX_PLOT, round ? [] : [...o.grow || [], ...bLines]);
+            if (!st) break;
+            ({ W: W2, L, type, sid } = st);
+            N = W2 * L;
+            plan.W = W2;
+            plan.L = L;
+            plan.ground = st.ground;
+            grew = { w: (grew?.w || 0) + st.gw, l: (grew?.l || 0) + st.gl };
+            for (const s of plan.spaces) if (s.area) changed.add(s.id);
+            r = sizeRooms({ W: W2, L, type, sid, spaces: plan.spaces, mask, sym: o.sym, ground: plan.ground, links: plan.links }, want);
+            for (const id of r.changed) changed.add(id);
+          }
+          r.changed = changed;
+        }
+        const full = (n, ax) => n + (o.sym && o.sym.includes(ax) ? 2 : 1) > MAX_PLOT;
+        const atMax = (sh) => sh.want.w > sh.w && full(W2, "x") || sh.want.l > sh.l && full(L, "z");
+        if (r.short.some(atMax) && !o.castle) {
+          const miss = (sh) => sh.reduce((n, q3) => n + (q3.want.w ? Math.abs(q3.want.w - q3.w) : 0) + (q3.want.l ? Math.abs(q3.want.l - q3.l) : 0), 0);
+          const changed = r.changed;
+          for (let tries = 0; tries < 8 && r.short.some(atMax); tries++) {
+            let kept = false;
+            for (const sh of r.short.filter(atMax)) {
+              for (const x of blockers(sh.id, want)) {
+                const snap = [type.slice(), sid.slice(), plan.spaces.map((q3) => [q3.area, q3.rects]), plan.links.map((lk) => ({ ...lk }))];
+                const gone = dropRoom(x, want);
+                if (gone) {
+                  const r2 = sizeRooms({ W: W2, L, type, sid, spaces: plan.spaces, mask, sym: o.sym, ground: plan.ground, links: plan.links }, want);
+                  if (miss(r2.short) < miss(r.short)) {
+                    for (const id of r2.changed) changed.add(id);
+                    for (const g of gone) changed.add(g.into);
+                    r = r2;
+                    (sizeRemoved = sizeRemoved || []).push(...gone.map((g) => ({ name: names[g.id], for: names[sh.id] })));
+                    kept = true;
+                    break;
+                  }
+                }
+                type.set(snap[0]);
+                sid.set(snap[1]);
+                snap[2].forEach(([a, rc], k) => {
+                  plan.spaces[k].area = a;
+                  plan.spaces[k].rects = rc;
+                });
+                plan.links.length = 0;
+                plan.links.push(...snap[3]);
+              }
+              if (kept) break;
+            }
+            if (!kept) break;
+          }
+          r.changed = changed;
+        }
+        if (bSized.length) {
+          const box = /* @__PURE__ */ new Map();
+          for (let i = 0; i < N; i++) if (type[i] === FLOOR && sid[i] >= 0) {
+            const x = i % W2, z = i / W2 | 0, b = box.get(sid[i]);
+            if (!b) box.set(sid[i], { x0: x, x1: x, z0: z, z1: z });
+            else {
+              b.x0 = Math.min(b.x0, x);
+              b.x1 = Math.max(b.x1, x);
+              b.z0 = Math.min(b.z0, z);
+              b.z1 = Math.max(b.z1, z);
+            }
+          }
+          const out = /* @__PURE__ */ new Map();
+          for (const { b, key, target } of bSized) {
+            const rooms = bBlds.get(b).filter((s) => box.has(s.id));
+            if (!rooms.length) continue;
+            const w = Math.max(...rooms.map((s) => box.get(s.id).x1)) - Math.min(...rooms.map((s) => box.get(s.id).x0)) + 1;
+            const l = Math.max(...rooms.map((s) => box.get(s.id).z1)) - Math.min(...rooms.map((s) => box.get(s.id).z0)) + 1;
+            const e = out.get(b) || { name: names[bMain(bBlds.get(b)).id], w, l, want: { w: 0, l: 0 } };
+            e.want[key] = target;
+            out.set(b, e);
+          }
+          const off = [...out.values()].filter((e) => e.want.w && e.want.w !== e.w || e.want.l && e.want.l !== e.l);
+          if (off.length) bldShort = off;
+        }
+        oddMoved = r.changed.size > 0;
+        if (r.walls.length) {
+          oddWalls = new Uint8Array(N);
+          for (const i of r.walls) oddWalls[i] = 1;
+        }
+        reoutline(r.changed);
+        sized = { want, names, byAll };
+      }
+    }
     if (o.odd) {
-      const r = oddRooms({ W: W2, L, type, sid, spaces: plan.spaces, mask, sym: o.sym, ground: plan.ground, links: plan.links });
+      const r = oddRooms({ W: W2, L, type, sid, spaces: plan.spaces, mask, sym: o.sym, ground: plan.ground, links: plan.links, pin: sized ? new Set(sized.want.keys()) : null });
       oddLeft = r.even.length;
-      oddMoved = r.changed.size > 0;
+      oddMoved = oddMoved || r.changed.size > 0;
       if (r.walls.length) {
-        oddWalls = new Uint8Array(N);
+        oddWalls = oddWalls || new Uint8Array(N);
         for (const i of r.walls) oddWalls[i] = 1;
       }
-      for (const id of r.changed) {
+      reoutline(r.changed);
+    }
+    if (sized) {
+      const box = /* @__PURE__ */ new Map();
+      for (let i = 0; i < N; i++) if (type[i] === FLOOR && sized.want.has(sid[i])) {
+        const x = i % W2, z = i / W2 | 0, b = box.get(sid[i]);
+        if (!b) box.set(sid[i], { x0: x, x1: x, z0: z, z1: z });
+        else {
+          b.x0 = Math.min(b.x0, x);
+          b.x1 = Math.max(b.x1, x);
+          b.z0 = Math.min(b.z0, z);
+          b.z1 = Math.max(b.z1, z);
+        }
+      }
+      sizeShort = [];
+      for (const [id, w] of sized.want) {
+        const b = box.get(id), gw = b ? b.x1 - b.x0 + 1 : 0, gl = b ? b.z1 - b.z0 + 1 : 0;
+        if (sized.byAll.has(id)) {
+          const fit = (v) => v > 0 ? o.odd && !(v % 2) ? v + 1 : v | 0 : 0, aw = fit(o.all.w | 0), al = fit(o.all.l | 0);
+          if (aw && gw < aw || al && gl < al) sizeShort.push({ name: sized.names[id], w: gw, l: gl, want: { w: aw, l: al }, all: true });
+        } else if (w.w && gw !== w.w || w.l && gl !== w.l) sizeShort.push({ name: sized.names[id], w: gw, l: gl, want: w });
+      }
+    }
+    function blockers(id, want) {
+      const near = /* @__PURE__ */ new Set();
+      for (let z = 1; z < L - 1; z++) for (let x = 1; x < W2 - 1; x++) {
+        const i = at(x, z);
+        if (type[i] === FLOOR) continue;
+        for (const [a, b] of [[i - 1, i + 1], [i - W2, i + W2]]) {
+          if (type[a] !== FLOOR || type[b] !== FLOOR) continue;
+          const t = sid[a] === id ? sid[b] : sid[b] === id ? sid[a] : -1;
+          if (t >= 0 && t !== id) near.add(t);
+        }
+      }
+      return [...near].filter((t) => {
+        const q3 = plan.spaces[t];
+        return q3.kind !== "corridor" && q3.kind !== "hub" && q3.area > 0 && !want.has(t);
+      }).sort((a, b) => plan.spaces[a].area - plan.spaces[b].area);
+    }
+    function dropRoom(x, want) {
+      const gaps = /* @__PURE__ */ new Map();
+      for (let z = 1; z < L - 1; z++) for (let xx = 1; xx < W2 - 1; xx++) {
+        const i = at(xx, z);
+        if (type[i] === FLOOR) continue;
+        for (const [a, b] of [[i - 1, i + 1], [i - W2, i + W2]]) {
+          if (type[a] !== FLOOR || type[b] !== FLOOR) continue;
+          const t2 = sid[a] === x ? sid[b] : sid[b] === x ? sid[a] : -1;
+          if (t2 < 0 || t2 === x || want.has(t2)) continue;
+          if (!gaps.has(t2)) gaps.set(t2, /* @__PURE__ */ new Set());
+          gaps.get(t2).add(i);
+        }
+      }
+      if (!gaps.size) return null;
+      const room2 = (t2) => plan.spaces[t2].kind !== "corridor";
+      const [t] = [...gaps].sort((p, q3) => room2(q3[0]) - room2(p[0]) || q3[1].size - p[1].size)[0];
+      const pairs = [[x, t]];
+      if (o.sym) {
+        const flips = o.sym.length > 1 ? [[1, 0], [0, 1], [1, 1]] : o.sym[0] === "x" ? [[1, 0]] : [[0, 1]];
+        const cellOf = (id) => {
+          for (let i = 0; i < N; i++) if (type[i] === FLOOR && sid[i] === id) return i;
+          return -1;
+        };
+        const cx = cellOf(x), ct = cellOf(t);
+        for (const [fx, fz] of flips) {
+          const m = (i) => at(fx ? W2 - 1 - i % W2 : i % W2, fz ? L - 1 - (i / W2 | 0) : i / W2 | 0);
+          const x2 = sid[m(cx)], t2 = sid[m(ct)];
+          if (x2 >= 0 && t2 >= 0 && x2 !== x && x2 !== t2 && !want.has(x2) && !want.has(t2) && !pairs.some((p) => p[0] === x2)) pairs.push([x2, t2]);
+        }
+      }
+      for (const [a, b] of pairs) {
+        for (let i = 0; i < N; i++) if (type[i] === FLOOR && sid[i] === a) sid[i] = b;
+        for (let z = 1; z < L - 1; z++) for (let xx = 1; xx < W2 - 1; xx++) {
+          const i = at(xx, z);
+          if (type[i] === FLOOR) continue;
+          for (const [p, q3] of [[i - 1, i + 1], [i - W2, i + W2]]) if (type[p] === FLOOR && type[q3] === FLOOR && sid[p] === b && sid[q3] === b) {
+            type[i] = FLOOR;
+            sid[i] = b;
+            break;
+          }
+        }
+        plan.spaces[b].area = 0;
+        for (let i = 0; i < N; i++) if (type[i] === FLOOR && sid[i] === b) plan.spaces[b].area++;
+        plan.spaces[a].area = 0;
+        plan.spaces[a].rects = [];
+        const seen2 = /* @__PURE__ */ new Set(), keep = [];
+        for (const lk of plan.links) {
+          const l2 = { ...lk, a: lk.a === a ? b : lk.a, b: lk.b === a ? b : lk.b };
+          if (l2.a === l2.b) continue;
+          const k = Math.min(l2.a, l2.b) + "," + Math.max(l2.a, l2.b);
+          if (seen2.has(k)) continue;
+          seen2.add(k);
+          keep.push(l2);
+        }
+        plan.links.length = 0;
+        plan.links.push(...keep);
+      }
+      return pairs.map(([a, b]) => ({ id: a, into: b }));
+    }
+    function reoutline(ids) {
+      for (const id of ids) {
         const s = plan.spaces[id];
         let x0 = W2, z0 = L, x1 = -1, z1 = -1;
         for (let i = 0; i < N; i++) if (type[i] === FLOOR && sid[i] === id) {
@@ -2045,12 +3289,24 @@ var PlannerCore = (() => {
       if (!cands.length) continue;
       const mid = (scan - 1) / 2;
       const score = (c) => Math.abs(c.t - mid) + c.depth * 1.5 + (c.kind === "room" ? 0.25 : 0);
-      const pref = cands.slice().sort((a, b) => score(a) - score(b));
-      const c0 = pref[0];
-      const run = cands.filter((c) => c.s === c0.s && (side2 === "N" || side2 === "S" ? c.z === c0.z : c.x === c0.x)).map((c) => c.t).sort((a, b) => a - b);
-      let lo = c0.t, hi = c0.t;
-      while (run.includes(lo - 1)) lo--;
-      while (run.includes(hi + 1)) hi++;
+      const line = (c) => side2 === "N" || side2 === "S" ? c.z : c.x, at2 = new Map(cands.map((c) => [`${line(c)}|${c.t}`, c]));
+      const runOf = (c) => {
+        let lo2 = c.t, hi2 = c.t;
+        const same3 = (t) => {
+          const q3 = at2.get(`${line(c)}|${t}`);
+          return q3 && q3.s === c.s;
+        };
+        while (same3(lo2 - 1)) lo2--;
+        while (same3(hi2 + 1)) hi2++;
+        return [lo2, hi2];
+      };
+      const need = Math.min(o.corridor, 6), len = (c) => {
+        const [a, b] = runOf(c);
+        return b - a + 1;
+      };
+      const most = Math.max(...cands.map(len)), fits = cands.filter((c) => len(c) >= Math.min(need, most));
+      const c0 = fits.slice().sort((a, b) => score(a) - score(b))[0];
+      let [lo, hi] = runOf(c0);
       const w = fitW(Math.min(o.corridor, hi - lo + 1, 6), hi - lo + 1);
       const st = Math.round((lo + hi - w + 1) / 2);
       const cells = [];
@@ -2149,6 +3405,7 @@ var PlannerCore = (() => {
     return {
       W: W2,
       L,
+      plot: [W2, L],
       type,
       sid,
       spaces: plan.spaces,
@@ -2161,8 +3418,15 @@ var PlannerCore = (() => {
       district: !!plan.district,
       ground,
       ...o.odd ? { oddLeft } : {},
+      ...sizeShort ? { sizeShort } : {},
+      ...grew ? { grew } : {},
+      ...sizeTwins ? { sizeTwins } : {},
+      ...sizeRemoved ? { sizeRemoved } : {},
+      ...bldShort ? { bldShort } : {},
+      ...bldTwins ? { bldTwins } : {},
       ...plan.moat ? { moat: plan.moat, bridge: plan.bridge || null } : {},
-      ...plan.castleFell ? { castleFell: plan.castleFell } : {}
+      ...plan.castleFell ? { castleFell: plan.castleFell } : {},
+      ...plan.necro ? { necro: plan.necro } : {}
     };
     function roundRooms() {
       const doorsOf = (id) => doors.filter((dr) => dr.a === id || dr.b === id);
@@ -2596,18 +3860,23 @@ var PlannerCore = (() => {
     return Math.hypot(x - ln.ax - t * vx, z - ln.az - t * vz);
   }
   function dedupeNames(spaces) {
+    uniqueNames(spaces).forEach((n, k) => {
+      spaces[k].name = n;
+    });
+  }
+  function uniqueNames(spaces) {
     const count = {};
     for (const s of spaces) if (s.kind !== "corridor") count[s.name] = (count[s.name] || 0) + 1;
     const idx = {};
-    for (const s of spaces) {
-      if (s.kind === "corridor" || count[s.name] < 2) continue;
+    return spaces.map((s) => {
+      if (s.kind === "corridor" || count[s.name] < 2) return s.name;
       idx[s.name] = (idx[s.name] || 0) + 1;
-      s.name = `${s.name} ${idx[s.name]}`;
-    }
+      return `${s.name} ${idx[s.name]}`;
+    });
   }
 
   // ../../docs/js/massing.js
-  var massingApplies = (S) => !!S.massing && S.massing !== "none" && (S.floors | 0) > 1 && !!STYLES[S.style] && !STYLES[S.style].district && !STYLES[S.style].repeat;
+  var massingApplies = (S) => !!S.massing && S.massing !== "none" && (S.floors | 0) > 1 && !!STYLES[S.style] && !STYLES[S.style].district && !STYLES[S.style].repeat && !STYLES[S.style].pyramid && !STYLES[S.style].tomb;
   var side = (s) => Math.min(s.box.x1 - s.box.x0, s.box.z1 - s.box.z0) + 1;
   function heroOf(lay) {
     const live = lay.spaces.filter((s) => s.box && s.area > 0);
@@ -2928,7 +4197,22 @@ var PlannerCore = (() => {
   }
 
   // ../../docs/js/plans.js
+  var roomKey = (f, name) => f ? `F${f + 1}|${name}` : name;
+  function roomSizes(S, f = 0, field = "size") {
+    const pre = f ? `F${f + 1}|` : "", mine = (k) => f ? k.startsWith(pre) : !/^F\d+\|/.test(k);
+    let out = null;
+    for (const [k, ov] of Object.entries(S.roomOverrides || {})) {
+      const z = ov && ov[field];
+      if (!z || !mine(k) || !((z.w | 0) > 0 || (z.l | 0) > 0)) continue;
+      const shown3 = k.slice(pre.length);
+      const renamed = Object.entries(S.roomNames || {}).find(([o, n]) => mine(o) && n === shown3);
+      (out = out || {})[renamed ? renamed[0].slice(pre.length) : shown3] = { w: z.w | 0, l: z.l | 0 };
+    }
+    return out;
+  }
+  var buildingSizes = (S) => STYLES[S.style]?.district && !STYLES[S.style]?.castle ? roomSizes(S, 0, "bsize") : null;
   function floorPlan(S, k) {
+    if (STYLES[S.style]?.necropolis) S = { ...S, style: "pyramid" };
     const fp = (S.floorPlans || [])[k - 1];
     const pav = S.style === "pavilion" || !!(STYLES[S.style] && STYLES[S.style].district);
     if (STYLES[S.style] && (STYLES[S.style].district || STYLES[S.style].repeat)) return { own: false, style: S.style, rooms: S.rooms, seed: S.seed | 0, roomShape: S.roomShape || "rect" };
@@ -2936,17 +4220,198 @@ var PlannerCore = (() => {
   }
   var hangFrom = (S) => Math.max(1, (S.floors | 0) - 1 - ((S.seed | 0) >> 1 & 1));
   function floorLays(S, bump = []) {
-    const lays = [];
+    if (STYLES[S.style]?.tomb) return { lays: tombLays(S), noWell: false, rise: null, atriumCut: false };
+    if (STYLES[S.style]?.pyramid) {
+      const { lays: lays2, well: well2 } = STYLES[S.style].necropolis ? necropolisLays(S, bump) : pyramidLays(S, bump);
+      return { lays: detailMargin(S, { lays: lays2, rise: null }).lays, noWell: well2 === false, rise: null, atriumCut: false };
+    }
     const pad = S.floors > 1 && !STYLES[S.style]?.castle && !stairTowersOn(S) ? Math.max(0, Math.min(6, S.overhang | 0)) : 0;
+    let r = stack(S, bump, pad, null);
+    for (let it = 0; it < 3 && S.floors > 1 && !STYLES[S.style]?.castle && !STYLES[S.style]?.district; it++) {
+      const add = upperLines(r.lays, pad);
+      if (!add.length) break;
+      const lines2 = [...r.lines || [], ...add], next = stack(S, bump, pad, lines2);
+      if (sizeMiss(S, next.lays) >= sizeMiss(S, r.lays)) break;
+      r = next;
+      r.lines = lines2;
+    }
+    const { lays, well, rise, atriumCut } = r;
+    const st = detailMargin(S, addStairTowers(S, lays, rise));
+    return { lays: st.lays, noWell: well === false, rise: st.rise, atriumCut };
+  }
+  function tombLays(S) {
+    const top = generate({ ...S, tombLevel: 0 });
+    const geo = tombGeom(S, top.W, top.L), lays = [];
+    if (geo.ok) for (let j = geo.D; j >= 1; j--) lays.push({ ...generate({ ...S, tombLevel: j }), floor: geo.D - j });
+    lays.push({ ...top, floor: lays.length });
+    lays.tomb = geo;
+    return lays;
+  }
+  var floorToFloor = (S) => Math.max(3, S.storeyH | 0 || 6) + 1 + (S.service && (S.floors | 0) > 1 && !STYLES[S.style]?.castle && !STYLES[S.style]?.pyramid ? Math.max(2, Math.min(6, S.serviceH | 0 || 2)) + 1 : 0);
+  var pyramidInset = (S) => {
+    const plan = pyramidPlanOf(S), rise = floorToFloor(S);
+    if (plan === "true") return rise;
+    if (pyramidSteep(plan)) return Math.max(3, Math.ceil(rise / 2));
+    return Math.max(3, Math.min(12, S.terraceDepth | 0 || 6), pyramidTriple(S, plan) ? rise + 2 : 0);
+  };
+  function pyramidLays(S, bump) {
+    const all = (g2) => !g2.type.some((t, i) => t === OUT && i % g2.W > 0 && i % g2.W < g2.W - 1 && i >= g2.W && i < g2.W * (g2.L - 1));
+    let g = generate({ ...S });
+    if (!all(g)) g = generate({ ...S }, new Uint8Array(g.W * g.L).fill(1));
+    for (let i = 0; i < g.W * g.L; i++) if (g.type[i] === OUT) {
+      g.type[i] = WALL;
+      g.sid[i] = -1;
+    }
+    g.floor = 0;
+    const lays = [g], plan = pyramidPlanOf(S), inset = pyramidInset(S), least = floorToFloor(S) + 8;
+    let well = (S.floors | 0) > 1 && (S.atrium | 0) > 1 ? atriumVoid(g) || false : null, atrium = S.atrium | 0;
+    for (let k = 1; k < (S.floors | 0); k++) {
+      const n = k * inset, w = g.W - 2 * n, l = g.L - 2 * n;
+      if (Math.min(w, l) < least) break;
+      const fp = floorPlan(S, k);
+      const b = well && well.box, n2 = k + 1 < (S.floors | 0) && Math.min(w, l) - 2 * inset >= least ? n + inset : n;
+      if (b && (b.x0 - n2 < 9 || g.W - 1 - n2 - b.x1 < 9 || b.z0 - n2 < 9 || g.L - 1 - n2 - b.z1 < 9)) atrium = Math.min(atrium, k);
+      const rooms = Math.max(1, Math.round((S.rooms | 0) * w * l / (g.W * g.L)));
+      const at = (pr) => generateUpper(
+        { ...S, ...pr, rooms, roomShape: fp.roomShape, seed: fp.seed + 104729 * (bump[k] || 0), entrances: pr.entrances || ["N", "S", "E", "W"] },
+        lays[k - 1],
+        12,
+        { inset: n, atrium: well && k < atrium ? well.void : null }
+      );
+      let up = at({});
+      const need = pyramidStairSides(S, plan);
+      const last = k + 1 >= (S.floors | 0) || Math.min(w, l) - 2 * inset < least;
+      if (pyramidTempleRoom(S, plan) && last) up = at({ pyramidRooms: "chambers", templeRoom: plan === "ziggurat" ? "shrine" : true, entrances: need.length ? need : S.symmetric ? ["S", "N", "E", "W"] : (symAxes(S, g.W, g.L) || []).includes("z") ? ["S", "N"] : ["S"] });
+      else if (!up.spaces.some((s) => s.area > 0 && s.kind !== "corridor") || up.entrances.length < 2 || need.some((s) => !up.entrances.some((e) => e.side === s))) up = at({ pyramidRooms: "chambers" });
+      up.sideDoors = up.entrances;
+      up.entrances = [];
+      for (let z = n; z < g.L - n; z++) for (let x = n; x < g.W - n; x++) {
+        const i = x + z * g.W;
+        if (up.type[i] === OUT) {
+          up.type[i] = WALL;
+          up.sid[i] = -1;
+        }
+      }
+      up.floor = k;
+      lays.push(up);
+    }
+    lays.pyramid = { plan, inset, top: lays.length > 1 ? pyramidTopOf(S, plan) : pyramidFaced(plan) ? "capstone" : "flat", box: { x0: 0, z0: 0, x1: g.W - 1, z1: g.L - 1 } };
+    const stair = pyramidFront(S, plan) && lays.length > 1;
+    const pad = stair ? frontStairReach(lays.length, inset, floorToFloor(S), pyramidTriple(S, plan) ? TRIPLE_LAND : 0) + 1 : plan === "nubian" ? 8 : plan === "tombworld" ? 6 : S.pyramidEntrance ? 4 : 0;
+    if (pad) {
+      const out = lays.map((l) => ({ ...padLay(l, pad), floor: l.floor }));
+      out.pyramid = { ...lays.pyramid, pad, box: { x0: pad, z0: pad, x1: g.W - 1 + pad, z1: g.L - 1 + pad } };
+      if (well) well = { ...well, void: well.void && padMask(well.void, g.W, g.L, pad), box: well.box && { x0: well.box.x0 + pad, z0: well.box.z0 + pad, x1: well.box.x1 + pad, z1: well.box.z1 + pad } };
+      return { lays: out, well };
+    }
+    return { lays, well };
+  }
+  function necropolisLays(S, bump) {
+    let W2 = Math.max(48, Math.min(MAX_PLOT, S.width | 0)), L = Math.max(48, Math.min(MAX_PLOT, S.length | 0));
+    if (S.oddRooms) {
+      W2 = oddSize(W2);
+      L = oddSize(L);
+    }
+    const ring = S.enclosure === "double" ? 6 : S.enclosure === "single" ? 3 : 1;
+    let P = Math.round(Math.min(W2, L) * 0.5), core = null;
+    for (let t = 0; t < 4; t++) {
+      const pw = (W2 - P) % 2 ? P + 1 : P, pl = (L - P) % 2 ? P + 1 : P;
+      core = pyramidLays({ ...S, style: "pyramid", width: pw, length: pl, perimeterWall: false, mirrorAxis: "x" }, bump);
+      const CW2 = core.lays[0].W, CL2 = core.lays[0].L;
+      const over = Math.max(CW2 - (W2 - 2 * (ring + 8)), CL2 - (L - 2 * ring - 8 - 24));
+      if (over <= 0 || P <= 25) break;
+      P = Math.max(25, P - over - 1);
+    }
+    const g0 = core.lays[0], CW = g0.W, CL = g0.L, pad = core.lays.pyramid.pad | 0;
+    if ((W2 - CW) % 2) W2 += W2 < MAX_PLOT ? 1 : -1;
+    if ((L - CL) % 2) L += L < MAX_PLOT ? 1 : -1;
+    const ox = (W2 - CW) / 2, oz = S.necroPlace === "back" ? ring + 2 : Math.max(ring + 2, Math.round((L - CL) * 0.35));
+    const axes2 = symAxes({ ...S, style: "necropolis" }, W2, L) || [];
+    const plan = core.lays.pyramid.plan, side2 = plan === "tombworld" ? 2 : !S.symmetric && pad > 2 && (plan === "nubian" ? g0.entrances.some((e) => e.side === "S") : pyramidTriple(S, plan)) ? pad - 2 : 0;
+    const D = generate({
+      ...S,
+      width: W2,
+      length: L,
+      symmetric: false,
+      mirror: false,
+      roomShape: "rect",
+      necro: { core: { x0: ox + side2, z0: oz, x1: ox + CW - 1 - side2, z1: oz + CL - 1 }, axes: axes2 }
+    });
+    const nD = D.spaces.length;
+    const lays = core.lays.map((l, k) => {
+      const m = offsetLay(l, W2, L, ox, oz, k ? 0 : nD);
+      m.floor = l.floor;
+      if (k) return m;
+      const type = D.type.slice(), sid = D.sid.slice();
+      for (let i = 0; i < W2 * L; i++) if (m.type[i] !== OUT) {
+        type[i] = m.type[i];
+        sid[i] = m.sid[i];
+      }
+      return {
+        ...D,
+        type,
+        sid,
+        floor: 0,
+        noHalls: false,
+        spaces: [...D.spaces, ...m.spaces],
+        doors: [...D.doors, ...m.doors],
+        entrances: [...D.entrances, ...m.entrances],
+        courts: [...D.courts, ...m.courts],
+        unreachable: [...D.unreachable, ...m.unreachable],
+        warnings: [...D.warnings || [], ...m.warnings || []],
+        oddLeft: (D.oddLeft || 0) + (m.oddLeft || 0) || void 0
+      };
+    });
+    lays.pyramid = { ...core.lays.pyramid, box: { x0: ox + pad, z0: oz + pad, x1: ox + CW - 1 - pad, z1: oz + CL - 1 - pad }, necropolis: true };
+    let well = core.well;
+    if (well) well = { ...well, void: well.void && offMask(well.void, CW, CL, W2, L, ox, oz), box: well.box && { x0: well.box.x0 + ox, z0: well.box.z0 + oz, x1: well.box.x1 + ox, z1: well.box.z1 + oz } };
+    return { lays, well };
+  }
+  var offMask = (m, w, l, W2, L, ox, oz) => {
+    const out = new Uint8Array(W2 * L);
+    for (let i = 0; i < m.length; i++) out[i % w + ox + ((i / w | 0) + oz) * W2] = m[i];
+    return out;
+  };
+  var padMask = (m, W2, L, d) => {
+    const W22 = W2 + 2 * d, out = new Uint8Array(W22 * (L + 2 * d));
+    for (let i = 0; i < m.length; i++) out[i % W2 + d + ((i / W2 | 0) + d) * W22] = m[i];
+    return out;
+  };
+  var frontStairReach = (n, inset, rise, land = 0) => Math.max(0, -frontStairProfile(n, inset, rise, land).from);
+  function sizeMiss(S, lays) {
+    let n = 0;
+    lays.forEach((l, k) => {
+      if (k && l === lays[k - 1]) return;
+      for (const e of l.sizeShort || []) n += (e.want.w ? Math.abs(e.want.w - e.w) : 0) + (e.want.l ? Math.abs(e.want.l - e.l) : 0);
+      for (const name of Object.keys(roomSizes(S, k) || {})) if (!l.spaces.some((q) => q.area > 0 && ((q.origName || q.name) === name || q.name === name))) n += 1e3;
+    });
+    return n;
+  }
+  function upperLines(lays, pad) {
+    const out = [];
+    lays.forEach((l, k) => {
+      if (!k || l === lays[k - 1]) return;
+      for (const e of l.sizeShort || []) {
+        const s = l.spaces.find((q) => (q.origName || q.name) === e.name || q.name === e.name);
+        if (!s || !s.box) continue;
+        if (e.want.w > e.w) out.push({ ax: "x", lo: s.box.x0 - pad, hi: s.box.x1 - pad, k: e.want.w - e.w });
+        if (e.want.l > e.l) out.push({ ax: "z", lo: s.box.z0 - pad, hi: s.box.z1 - pad, k: e.want.l - e.l });
+      }
+    });
+    return out;
+  }
+  function stack(S, bump, pad, lines2) {
+    const lays = [];
     let well = null;
     const float = S.style === "pavilion" && S.floors > 1 && !!S.floatBridges;
-    const withHalls = float ? padLay(generate({ ...S }), pad) : null;
+    const grow = lines2 && lines2.length ? { growLines: lines2 } : {};
+    const withHalls = float ? padLay(generate({ ...S, roomSizes: roomSizes(S, 0), buildingSizes: buildingSizes(S), ...grow }), pad) : null;
     let rise = null;
     let atrium = S.atrium | 0, atriumCut = false;
     for (let k = 0; k < S.floors; k++) {
       const fp = k ? floorPlan(S, k) : null;
       if (k && S.style === "tower" && S.hangTurrets !== false && k === hangFrom(S)) {
-        const l2 = padLay(generate({ ...S, hang: 1 }), pad);
+        const l2 = padLay(generate({ ...S, hang: 1, roomSizes: roomSizes(S, k) }), pad);
         l2.floor = k;
         lays.push(l2);
         continue;
@@ -2964,8 +4429,8 @@ var PlannerCore = (() => {
       const opt = { ground: lays[0], overhang: pad, atrium: well && k < atrium ? well.void : null, keep: rise ? massMask(rise, lays[0].W, lays[0].L, k, pad) : null };
       const below = k === 1 && float ? withHalls : lays[k - 1];
       let l;
-      if (!k) l = padLay(generate({ ...S, noHalls: float }), pad);
-      else if (!opt.keep) l = generateUpper({ ...S, style: fp.style, rooms: fp.rooms, roomShape: fp.roomShape, seed: fp.seed + 104729 * (bump[k] || 0) }, below, 12, opt);
+      if (!k) l = padLay(generate({ ...S, noHalls: float, roomSizes: roomSizes(S, 0), buildingSizes: buildingSizes(S), ...grow }), pad);
+      else if (!opt.keep) l = generateUpper({ ...S, style: fp.style, rooms: fp.rooms, roomShape: fp.roomShape, seed: fp.seed + 104729 * (bump[k] || 0), roomSizes: roomSizes(S, k) }, below, 12, opt);
       else l = massFloor(S, fp, k, below, opt, rise, pad, bump, lays[0]);
       if (!k && S.floors > 1 && (S.atrium | 0) > 1) well = atriumVoid(l) || false;
       if (!k) rise = massRise(l, S);
@@ -2979,19 +4444,20 @@ var PlannerCore = (() => {
       l.floor = k;
       lays.push(l);
     }
-    const st = detailMargin(S, addStairTowers(S, lays, rise));
-    return { lays: st.lays, noWell: well === false, rise: st.rise, atriumCut };
+    return { lays, well, rise, atriumCut };
   }
   function detailMargin(S, { lays, rise }) {
-    const district2 = !!STYLES[S.style]?.district, grand = !!S.grandEntrance && !district2, wall = !!S.perimeterWall;
-    if (STYLES[S.style]?.castle || !(S.machicolations || S.bartizans || S.talus || grand || wall)) return { lays, rise };
-    const need = wall ? district2 ? 2 : 10 : grand ? 4 : S.bartizans ? 2 : 1;
+    const district2 = !!STYLES[S.style]?.district, grand = !!S.grandEntrance && !district2, wall = !!S.perimeterWall && !STYLES[S.style]?.necropolis;
+    const pairs = S.obelisks === "pairs" && !district2;
+    if (STYLES[S.style]?.castle || !(S.machicolations || S.bartizans || S.talus || S.taludTablero || grand || wall || pairs)) return { lays, rise };
+    const need = wall ? district2 ? 2 : 10 : grand ? 4 : pairs ? 3 : S.bartizans ? 2 : 1;
     let m = need;
     for (const l of new Set(lays)) for (let i = 0; i < l.W * l.L; i++) if (l.type[i] !== OUT) {
       const x = i % l.W, z = i / l.W | 0;
       m = Math.min(m, x, z, l.W - 1 - x, l.L - 1 - z);
     }
-    const d = Math.max(0, need - m);
+    const foot = wall && lays.pyramid?.pad && !district2 ? 6 - 1 : 0;
+    const d = Math.max(0, need - m, foot);
     let out = lays, pr = rise;
     if (d > 0) {
       const padded = /* @__PURE__ */ new Map();
@@ -3000,6 +4466,10 @@ var PlannerCore = (() => {
         return padded.get(l);
       });
       Object.assign(out, Object.fromEntries(Object.entries(lays).filter(([k]) => !/^\d+$/.test(k))));
+      if (out.pyramid?.box) {
+        const b = out.pyramid.box;
+        out.pyramid = { ...out.pyramid, box: { x0: b.x0 + d, z0: b.z0 + d, x1: b.x1 + d, z1: b.z1 + d } };
+      }
       if (rise) {
         const W0 = lays[0].W, W2 = W0 + 2 * d;
         pr = new Uint8Array(W2 * (lays[0].L + 2 * d));
@@ -3099,7 +4569,7 @@ var PlannerCore = (() => {
       const o = { ...opt, keep: massMask(rise, W2, L, j, pad) };
       const room2 = o.keep.reduce((a, v) => a + v, 0);
       const rooms = Math.max(1, Math.min(fp.rooms, Math.round(fp.rooms * room2 / groundArea)));
-      const up = (st, n = rooms, shape = fp.roomShape) => generateUpper({ ...S, style: st, rooms: n, roomShape: shape, seed: fp.seed + 104729 * (bump[k] || 0) }, below, 12, o);
+      const up = (st, n = rooms, shape = fp.roomShape) => generateUpper({ ...S, style: st, rooms: n, roomShape: shape, seed: fp.seed + 104729 * (bump[k] || 0), roomSizes: roomSizes(S, k) }, below, 12, o);
       let l = up(fp.style);
       for (const st of ["grid", "spine", "cross", 1]) {
         if (fill(l) >= room2 * 0.4) break;
@@ -3111,6 +4581,202 @@ var PlannerCore = (() => {
     }
     return best;
   }
+
+  // ../../docs/js/shapes.js
+  var SHAPE = {
+    roof: 0,
+    // Roof Tile: a 45° wedge
+    roofOuter: 1,
+    // Roof Outer Corner (hip)
+    roofInner: 2,
+    // Roof Inner Corner (valley)
+    pillar: 15,
+    // Round Pillar
+    bevelOuter: 18,
+    // Bevelled Outer Corner: a tetrahedron, where two edge slopes meet a cut corner
+    bevelInner: 19,
+    // Bevelled Inner Corner: a cube with one corner cut off on the diagonal
+    slab: 90,
+    roofGlow: 112,
+    // Roof Tile (Glow)
+    squareGlow: 113,
+    // Square (Glow): a full cube that gives light 15
+    slabGlow: 114
+  };
+  var GLOW_OF = { [SHAPE.roof]: SHAPE.roofGlow, [SHAPE.slab]: SHAPE.slabGlow };
+  var SHAPE_NAME = { 0: "slope", 1: "slope outer corner", 2: "slope inner corner", 15: "round pillar", 18: "bevelled outer corner", 19: "bevelled inner corner", 90: "slab" };
+  var LOCAL = {
+    [SHAPE.roof]: (x, y, z) => y < z,
+    [SHAPE.slab]: (x, y) => y < 0,
+    // the lower half
+    [SHAPE.roofOuter]: (x, y, z) => y < Math.min(z, -x),
+    [SHAPE.roofInner]: (x, y, z) => y < Math.max(z, -x),
+    // models/shape/bevelled_outer_corner.objson: corners (±0.5) at (0.5,-,0.5), (-0.5,-,0.5), (-0.5,-,-0.5)
+    // and (-0.5,0.5,0.5); the sloped face is the plane x + y - z = -0.5
+    [SHAPE.bevelOuter]: (x, y, z) => y < z - x - 0.5,
+    // models/shape/bevelled_inner_corner.objson: the cube less the corner at (0.5, 0.5, -0.5), cut by x + y - z = 0.5
+    [SHAPE.bevelInner]: (x, y, z) => x + y - z < 0.5,
+    // models/shape/cylinder_r6h16.objson: a cylinder of radius 6/16 standing on y (drawn as 24 sides)
+    [SHAPE.pillar]: (x, y, z) => x * x + z * z < 0.375 ** 2
+  };
+  var rot = (deg, i, j) => {
+    const r = deg * Math.PI / 180, s = Math.round(Math.sin(r)), c = Math.round(Math.cos(r));
+    const m = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    m[i][i] = c;
+    m[i][j] = -s;
+    m[j][i] = s;
+    m[j][j] = c;
+    return m;
+  };
+  var mul = (a, b) => a.map((row, i) => [0, 1, 2].map((j) => row[0] * b[0][j] + row[1] * b[1][j] + row[2] * b[2][j]));
+  var rotX = (d) => rot(d, 1, 2);
+  var rotY = (d) => rot(d, 2, 0);
+  var rotZ = (d) => rot(d, 0, 1);
+  var I = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  var TURN = [0, 90, 180, 270].map(rotY);
+  var SIDE = [I, rotX(180), rotX(90), mul(rotX(-90), rotY(180)), mul(rotZ(-90), rotY(90)), mul(rotZ(90), rotY(-90))];
+  var matrix = (side2, turn) => mul(SIDE[side2], TURN[turn]);
+  var PTS = [];
+  for (const a of [-0.4, -0.2, 0.03, 0.2, 0.4]) for (const b of [-0.4, -0.2, 0.03, 0.2, 0.4]) for (const c of [-0.4, -0.2, 0.03, 0.2, 0.4]) PTS.push([a, b, c]);
+  var cache = /* @__PURE__ */ new Map();
+  function orient(shape, key, want) {
+    const k = `${shape}|${key}`;
+    if (cache.has(k)) return cache.get(k);
+    const solid = LOCAL[shape];
+    let found = null;
+    for (let side2 = 0; side2 < 6 && !found; side2++) for (let turn = 0; turn < 4 && !found; turn++) {
+      const m = matrix(side2, turn);
+      if (PTS.every(([x, y, z]) => solid(m[0][0] * x + m[1][0] * y + m[2][0] * z, m[0][1] * x + m[1][1] * y + m[2][1] * z, m[0][2] * x + m[1][2] * y + m[2][2] * z) === want(x, y, z)))
+        found = { side: side2, turn };
+    }
+    if (!found) throw new Error(`no orientation of shape ${shape} matches ${key}`);
+    cache.set(k, found);
+    return found;
+  }
+  var DIRS = { E: [1, 0], W: [-1, 0], S: [0, 1], N: [0, -1] };
+  var dot = (x, z, d) => x * d[0] + z * d[1];
+  var wedgeUp = (d) => ({ shape: SHAPE.roof, ...orient(SHAPE.roof, `up${d}`, (x, y, z) => y < dot(x, z, DIRS[d])) });
+  var wedgeDown = (d) => ({ shape: SHAPE.roof, ...orient(SHAPE.roof, `down${d}`, (x, y, z) => y > -dot(x, z, DIRS[d])) });
+  var wedgeVertical = (a, b) => ({ shape: SHAPE.roof, ...orient(SHAPE.roof, `vert${a}${b}`, (x, y, z) => dot(x, z, DIRS[a]) + dot(x, z, DIRS[b]) > 0) });
+  var cornerOutUp = (a, b) => ({ shape: SHAPE.roofOuter, ...orient(SHAPE.roofOuter, `oup${a}${b}`, (x, y, z) => y < Math.min(dot(x, z, DIRS[a]), dot(x, z, DIRS[b]))) });
+  var cornerInUp = (a, b) => ({ shape: SHAPE.roofInner, ...orient(SHAPE.roofInner, `iup${a}${b}`, (x, y, z) => y < Math.max(dot(x, z, DIRS[a]), dot(x, z, DIRS[b]))) });
+  var cornerCap = (a, b) => ({ shape: SHAPE.bevelOuter, ...orient(SHAPE.bevelOuter, `cap${a}${b}`, (x, y, z) => y < dot(x, z, DIRS[a]) + dot(x, z, DIRS[b]) - 0.5) });
+  var cornerOutDown = (a, b) => ({ shape: SHAPE.roofOuter, ...orient(SHAPE.roofOuter, `odn${a}${b}`, (x, y, z) => y > -Math.min(dot(x, z, DIRS[a]), dot(x, z, DIRS[b]))) });
+  var cornerInDown = (a, b) => ({ shape: SHAPE.roofInner, ...orient(SHAPE.roofInner, `idn${a}${b}`, (x, y, z) => y > Math.min(-dot(x, z, DIRS[a]), -dot(x, z, DIRS[b]))) });
+  var bevelInDown = (a, b) => ({ shape: SHAPE.bevelInner, ...orient(SHAPE.bevelInner, `bidn${a}${b}`, (x, y, z) => dot(x, z, DIRS[a]) + dot(x, z, DIRS[b]) + y > -0.5) });
+  var bevelOutDown = (a, b) => ({ shape: SHAPE.bevelOuter, ...orient(SHAPE.bevelOuter, `bodn${a}${b}`, (x, y, z) => dot(x, z, DIRS[a]) + dot(x, z, DIRS[b]) + y > 0.5) });
+  var HANGING = (() => {
+    const out = [], P = [["N", "E"], ["E", "S"], ["S", "W"], ["W", "N"]];
+    for (const d of ["N", "E", "S", "W"]) out.push({ kind: "chamfer", a: d, sh: wedgeDown(d) });
+    for (const [a, b] of P) out.push(
+      { kind: "in", a, b, sh: cornerInDown(a, b) },
+      { kind: "out", a, b, sh: cornerOutDown(a, b) },
+      { kind: "bevelIn", a, b, sh: bevelInDown(a, b) },
+      { kind: "bevelOut", a, b, sh: bevelOutDown(a, b) }
+    );
+    return out;
+  })();
+  var FU = [-0.36, -0.12, 0.13, 0.37];
+  var FW = [-0.38, -0.14, 0.11, 0.35];
+  var faceCache = /* @__PURE__ */ new WeakMap();
+  var dirIndex = (d) => d[0] ? d[0] > 0 ? 0 : 1 : d[1] ? d[1] > 0 ? 2 : 3 : d[2] > 0 ? 4 : 5;
+  function faceMask(p, d, s = 1) {
+    if (!p) return 0;
+    if (p.shape == null) return 65535;
+    let t = faceCache.get(p);
+    if (!t) {
+      t = new Int32Array(12).fill(-1);
+      faceCache.set(p, t);
+    }
+    const k = dirIndex(d) * 2 + (s > 0 ? 0 : 1);
+    if (t[k] >= 0) return t[k];
+    let m = 0;
+    const ax = d.findIndex((c) => c !== 0), [u, w] = [0, 1, 2].filter((i2) => i2 !== ax);
+    let i = 0;
+    for (const a of FU) for (const b of FW) {
+      const q = [0, 0, 0];
+      q[ax] = d[ax] * 0.4999 * s;
+      q[u] = a;
+      q[w] = b;
+      if (solidAt(p, q[0], q[1], q[2])) m |= 1 << i;
+      i++;
+    }
+    return t[k] = m;
+  }
+  function seamBetween(pa, pb, d) {
+    const a = faceMask(pa, d, 1), b = faceMask(pb, d, -1);
+    if (a === b) return false;
+    const part = (m) => m !== 0 && m !== 65535;
+    return part(a) && !(pb && pb.shape == null) || part(b) && !(pa && pa.shape == null);
+  }
+  var PERP = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+  function faceSeam(P, x, y, z, d) {
+    const pa = P(x, y, z), pb = P(x + d[0], y + d[1], z + d[2]);
+    if (!seamBetween(pa, pb, d)) return false;
+    const flush = (cx, cy, cz, dd) => PERP.some((e) => {
+      if (e[0] * dd[0] + e[1] * dd[1] + e[2] * dd[2]) return false;
+      const n = P(cx + e[0], cy + e[1], cz + e[2]);
+      return n && n.shape == null && !P(cx + e[0] + dd[0], cy + e[1] + dd[1], cz + e[2] + dd[2]);
+    });
+    if (!pb) return !flush(x, y, z, d);
+    if (!pa) return !flush(x + d[0], y + d[1], z + d[2], d.map((c) => -c));
+    return true;
+  }
+  var FACE = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+  function slopeSeams(model) {
+    const { W: W2, L, H, vox, pal } = model;
+    const out = [];
+    const at = (x, y, z) => x < 0 || z < 0 || y < 0 || x >= W2 || z >= L || y >= H ? 0 : vox[x + W2 * (z + L * y)];
+    const P = (x, y, z) => {
+      const v = at(x, y, z);
+      return v ? pal[v] : null;
+    };
+    for (let y = 0; y < H; y++) for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
+      const v = vox[x + W2 * (z + L * y)];
+      if (!v || pal[v].shape == null) continue;
+      for (const d of FACE) {
+        const n = at(x + d[0], y + d[1], z + d[2]);
+        if (d[1] < 0 && (y === 0 || y === model.floorY && !n)) continue;
+        if (n && pal[n].shape != null && d[0] + d[1] + d[2] < 0) continue;
+        if (!faceSeam(P, x, y, z, d)) continue;
+        out.push({ x, y, z, d, kind: n ? "mismatch" : "open" });
+      }
+    }
+    return out;
+  }
+  function solidAt(p, x, y, z) {
+    const solid = LOCAL[p.shape];
+    if (!solid) return true;
+    const m = matrix(p.side | 0, p.turn | 0);
+    return solid(m[0][0] * x + m[1][0] * y + m[2][0] * z, m[0][1] * x + m[1][1] * y + m[2][1] * z, m[0][2] * x + m[1][2] * y + m[2][2] * z);
+  }
+
+  // ../../docs/js/check.js
+  function isMirrored(l, ax) {
+    const { W: W2, L, type } = l;
+    for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) if (type[x + z * W2] !== type[ax === "x" ? W2 - 1 - x + z * W2 : x + (L - 1 - z) * W2]) return false;
+    return true;
+  }
+  var isSymmetric = (l) => isMirrored(l, "x") && isMirrored(l, "z");
+  function problems(lays, model, stats, origin = [0, 64, 0], opts = {}) {
+    const out = [];
+    lays.forEach((l, k) => {
+      const name = `floor ${k + 1}`;
+      if (opts.symmetric && !lays.pyramid?.necropolis ? !isSymmetric(l) : (opts.mirror || opts.symmetric) && !isMirrored(l, "x") && !isMirrored(l, "z")) out.push(`${name} is not symmetric`);
+      if (l.unreachable.length) out.push(`${name}: ${l.unreachable.join(", ")} cannot be reached`);
+      const rooms = l.spaces.filter((s) => s.area > 0 && s.kind !== "corridor");
+      if (!rooms.length) out.push(`${name} has no rooms`);
+      for (const s of rooms) if (!usable(l, s)) out.push(`${name}: ${s.name} is too small to use`);
+    });
+    if (lays[0].spaces.filter((s) => s.area > 0 && s.kind !== "corridor").length < 2) out.push("the ground floor has fewer than two rooms");
+    for (const w of model.warnings) out.push(w);
+    if (model.ladders.length) out.push("a floor is reached only by ladder");
+    if (stats && stats.dark && !opts.noLights) out.push(`${stats.dark} floor spots are dark enough for mobs to spawn`);
+    const bottom = origin[1] - model.floorY, top = bottom + model.H - 1;
+    if (bottom < 1 || top > 255) out.push(`the build runs from Y ${bottom} to Y ${top}, outside the world's height`);
+    return out;
+  }
+  var isSeamWarning = (w) => /sloped edges don't line up/.test(w);
 
   // ../../docs/js/floors.js
   var FLOOR_DESIGNS = [
@@ -3213,8 +4879,8 @@ var PlannerCore = (() => {
   function axes(box, x, z, S) {
     const ax = Math.abs(2 * x - (box.x0 + box.x1)), bz = Math.abs(2 * z - (box.z0 + box.z1));
     const n = box.x1 - box.x0 + 1, m = box.z1 - box.z0 + 1;
-    const i = x - box.x0, j = z - box.z0, Lx = lines(n, S), Lz = lines(m, S);
-    const da = Math.min(...[...Lx].map((p) => Math.abs(p - i))), db = Math.min(...[...Lz].map((p) => Math.abs(p - j)));
+    const i = x - box.x0, j = z - box.z0, Lx = lineDist(n, S), Lz = lineDist(m, S);
+    const da = Lx[i] ?? toLine(n, S, i), db = Lz[j] ?? toLine(m, S, j);
     return {
       a: ax >> 1,
       b: bz >> 1,
@@ -3247,6 +4913,14 @@ var PlannerCore = (() => {
     }
     LINES.set(k, out);
     return out;
+  }
+  var toLine = (n, S, i) => Math.min(...[...lines(n, S)].map((p) => Math.abs(p - i)));
+  var DISTS = /* @__PURE__ */ new Map();
+  function lineDist(n, S) {
+    const k = `${n}|${S}`;
+    let d = DISTS.get(k);
+    if (!d) DISTS.set(k, d = Array.from({ length: n }, (_, i) => toLine(n, S, i)));
+    return d;
   }
   function isSlot(ax) {
     return ax.la && ax.lb;
@@ -3412,173 +5086,6 @@ var PlannerCore = (() => {
     return out;
   }
 
-  // ../../docs/js/shapes.js
-  var SHAPE = {
-    roof: 0,
-    // Roof Tile: a 45° wedge
-    roofOuter: 1,
-    // Roof Outer Corner (hip)
-    roofInner: 2,
-    // Roof Inner Corner (valley)
-    pillar: 15,
-    // Round Pillar
-    bevelOuter: 18,
-    // Bevelled Outer Corner: a tetrahedron, where two edge slopes meet a cut corner
-    bevelInner: 19,
-    // Bevelled Inner Corner: a cube with one corner cut off on the diagonal
-    slab: 90,
-    roofGlow: 112,
-    // Roof Tile (Glow)
-    squareGlow: 113,
-    // Square (Glow): a full cube that gives light 15
-    slabGlow: 114
-  };
-  var GLOW_OF = { [SHAPE.roof]: SHAPE.roofGlow, [SHAPE.slab]: SHAPE.slabGlow };
-  var SHAPE_NAME = { 0: "slope", 1: "slope outer corner", 2: "slope inner corner", 15: "round pillar", 18: "bevelled outer corner", 19: "bevelled inner corner", 90: "slab" };
-  var LOCAL = {
-    [SHAPE.roof]: (x, y, z) => y < z,
-    [SHAPE.roofOuter]: (x, y, z) => y < Math.min(z, -x),
-    [SHAPE.roofInner]: (x, y, z) => y < Math.max(z, -x),
-    // models/shape/bevelled_outer_corner.objson: corners (±0.5) at (0.5,-,0.5), (-0.5,-,0.5), (-0.5,-,-0.5)
-    // and (-0.5,0.5,0.5); the sloped face is the plane x + y - z = -0.5
-    [SHAPE.bevelOuter]: (x, y, z) => y < z - x - 0.5,
-    // models/shape/bevelled_inner_corner.objson: the cube less the corner at (0.5, 0.5, -0.5), cut by x + y - z = 0.5
-    [SHAPE.bevelInner]: (x, y, z) => x + y - z < 0.5,
-    // models/shape/cylinder_r6h16.objson: a cylinder of radius 6/16 standing on y (drawn as 24 sides)
-    [SHAPE.pillar]: (x, y, z) => x * x + z * z < 0.375 ** 2
-  };
-  var rot = (deg, i, j) => {
-    const r = deg * Math.PI / 180, s = Math.round(Math.sin(r)), c = Math.round(Math.cos(r));
-    const m = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-    m[i][i] = c;
-    m[i][j] = -s;
-    m[j][i] = s;
-    m[j][j] = c;
-    return m;
-  };
-  var mul = (a, b) => a.map((row, i) => [0, 1, 2].map((j) => row[0] * b[0][j] + row[1] * b[1][j] + row[2] * b[2][j]));
-  var rotX = (d) => rot(d, 1, 2);
-  var rotY = (d) => rot(d, 2, 0);
-  var rotZ = (d) => rot(d, 0, 1);
-  var I = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-  var TURN = [0, 90, 180, 270].map(rotY);
-  var SIDE = [I, rotX(180), rotX(90), mul(rotX(-90), rotY(180)), mul(rotZ(-90), rotY(90)), mul(rotZ(90), rotY(-90))];
-  var matrix = (side2, turn) => mul(SIDE[side2], TURN[turn]);
-  var PTS = [];
-  for (const a of [-0.4, -0.2, 0.03, 0.2, 0.4]) for (const b of [-0.4, -0.2, 0.03, 0.2, 0.4]) for (const c of [-0.4, -0.2, 0.03, 0.2, 0.4]) PTS.push([a, b, c]);
-  var cache = /* @__PURE__ */ new Map();
-  function orient(shape, key, want) {
-    const k = `${shape}|${key}`;
-    if (cache.has(k)) return cache.get(k);
-    const solid = LOCAL[shape];
-    let found = null;
-    for (let side2 = 0; side2 < 6 && !found; side2++) for (let turn = 0; turn < 4 && !found; turn++) {
-      const m = matrix(side2, turn);
-      if (PTS.every(([x, y, z]) => solid(m[0][0] * x + m[1][0] * y + m[2][0] * z, m[0][1] * x + m[1][1] * y + m[2][1] * z, m[0][2] * x + m[1][2] * y + m[2][2] * z) === want(x, y, z)))
-        found = { side: side2, turn };
-    }
-    if (!found) throw new Error(`no orientation of shape ${shape} matches ${key}`);
-    cache.set(k, found);
-    return found;
-  }
-  var DIRS = { E: [1, 0], W: [-1, 0], S: [0, 1], N: [0, -1] };
-  var dot = (x, z, d) => x * d[0] + z * d[1];
-  var wedgeUp = (d) => ({ shape: SHAPE.roof, ...orient(SHAPE.roof, `up${d}`, (x, y, z) => y < dot(x, z, DIRS[d])) });
-  var wedgeDown = (d) => ({ shape: SHAPE.roof, ...orient(SHAPE.roof, `down${d}`, (x, y, z) => y > -dot(x, z, DIRS[d])) });
-  var wedgeVertical = (a, b) => ({ shape: SHAPE.roof, ...orient(SHAPE.roof, `vert${a}${b}`, (x, y, z) => dot(x, z, DIRS[a]) + dot(x, z, DIRS[b]) > 0) });
-  var cornerOutUp = (a, b) => ({ shape: SHAPE.roofOuter, ...orient(SHAPE.roofOuter, `oup${a}${b}`, (x, y, z) => y < Math.min(dot(x, z, DIRS[a]), dot(x, z, DIRS[b]))) });
-  var cornerInUp = (a, b) => ({ shape: SHAPE.roofInner, ...orient(SHAPE.roofInner, `iup${a}${b}`, (x, y, z) => y < Math.max(dot(x, z, DIRS[a]), dot(x, z, DIRS[b]))) });
-  var cornerCap = (a, b) => ({ shape: SHAPE.bevelOuter, ...orient(SHAPE.bevelOuter, `cap${a}${b}`, (x, y, z) => y < dot(x, z, DIRS[a]) + dot(x, z, DIRS[b]) - 0.5) });
-  var cornerOutDown = (a, b) => ({ shape: SHAPE.roofOuter, ...orient(SHAPE.roofOuter, `odn${a}${b}`, (x, y, z) => y > -Math.min(dot(x, z, DIRS[a]), dot(x, z, DIRS[b]))) });
-  var cornerInDown = (a, b) => ({ shape: SHAPE.roofInner, ...orient(SHAPE.roofInner, `idn${a}${b}`, (x, y, z) => y > Math.min(-dot(x, z, DIRS[a]), -dot(x, z, DIRS[b]))) });
-  var bevelInDown = (a, b) => ({ shape: SHAPE.bevelInner, ...orient(SHAPE.bevelInner, `bidn${a}${b}`, (x, y, z) => dot(x, z, DIRS[a]) + dot(x, z, DIRS[b]) + y > -0.5) });
-  var bevelOutDown = (a, b) => ({ shape: SHAPE.bevelOuter, ...orient(SHAPE.bevelOuter, `bodn${a}${b}`, (x, y, z) => dot(x, z, DIRS[a]) + dot(x, z, DIRS[b]) + y > 0.5) });
-  var HANGING = (() => {
-    const out = [], P = [["N", "E"], ["E", "S"], ["S", "W"], ["W", "N"]];
-    for (const d of ["N", "E", "S", "W"]) out.push({ kind: "chamfer", a: d, sh: wedgeDown(d) });
-    for (const [a, b] of P) out.push(
-      { kind: "in", a, b, sh: cornerInDown(a, b) },
-      { kind: "out", a, b, sh: cornerOutDown(a, b) },
-      { kind: "bevelIn", a, b, sh: bevelInDown(a, b) },
-      { kind: "bevelOut", a, b, sh: bevelOutDown(a, b) }
-    );
-    return out;
-  })();
-  var FU = [-0.36, -0.12, 0.13, 0.37];
-  var FW = [-0.38, -0.14, 0.11, 0.35];
-  var faceCache = /* @__PURE__ */ new WeakMap();
-  var dirIndex = (d) => d[0] ? d[0] > 0 ? 0 : 1 : d[1] ? d[1] > 0 ? 2 : 3 : d[2] > 0 ? 4 : 5;
-  function faceMask(p, d, s = 1) {
-    if (!p) return 0;
-    if (p.shape == null) return 65535;
-    let t = faceCache.get(p);
-    if (!t) {
-      t = new Int32Array(12).fill(-1);
-      faceCache.set(p, t);
-    }
-    const k = dirIndex(d) * 2 + (s > 0 ? 0 : 1);
-    if (t[k] >= 0) return t[k];
-    let m = 0;
-    const ax = d.findIndex((c) => c !== 0), [u, w] = [0, 1, 2].filter((i2) => i2 !== ax);
-    let i = 0;
-    for (const a of FU) for (const b of FW) {
-      const q = [0, 0, 0];
-      q[ax] = d[ax] * 0.4999 * s;
-      q[u] = a;
-      q[w] = b;
-      if (solidAt(p, q[0], q[1], q[2])) m |= 1 << i;
-      i++;
-    }
-    return t[k] = m;
-  }
-  function seamBetween(pa, pb, d) {
-    const a = faceMask(pa, d, 1), b = faceMask(pb, d, -1);
-    if (a === b) return false;
-    const part = (m) => m !== 0 && m !== 65535;
-    return part(a) && !(pb && pb.shape == null) || part(b) && !(pa && pa.shape == null);
-  }
-  var PERP = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-  function faceSeam(P, x, y, z, d) {
-    const pa = P(x, y, z), pb = P(x + d[0], y + d[1], z + d[2]);
-    if (!seamBetween(pa, pb, d)) return false;
-    const flush = (cx, cy, cz, dd) => PERP.some((e) => {
-      if (e[0] * dd[0] + e[1] * dd[1] + e[2] * dd[2]) return false;
-      const n = P(cx + e[0], cy + e[1], cz + e[2]);
-      return n && n.shape == null && !P(cx + e[0] + dd[0], cy + e[1] + dd[1], cz + e[2] + dd[2]);
-    });
-    if (!pb) return !flush(x, y, z, d);
-    if (!pa) return !flush(x + d[0], y + d[1], z + d[2], d.map((c) => -c));
-    return true;
-  }
-  var FACE = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-  function slopeSeams(model) {
-    const { W: W2, L, H, vox, pal } = model;
-    const out = [];
-    const at = (x, y, z) => x < 0 || z < 0 || y < 0 || x >= W2 || z >= L || y >= H ? 0 : vox[x + W2 * (z + L * y)];
-    const P = (x, y, z) => {
-      const v = at(x, y, z);
-      return v ? pal[v] : null;
-    };
-    for (let y = 0; y < H; y++) for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
-      const v = vox[x + W2 * (z + L * y)];
-      if (!v || pal[v].shape == null) continue;
-      for (const d of FACE) {
-        if (y === 0 && d[1] < 0) continue;
-        const n = at(x + d[0], y + d[1], z + d[2]);
-        if (n && pal[n].shape != null && d[0] + d[1] + d[2] < 0) continue;
-        if (!faceSeam(P, x, y, z, d)) continue;
-        out.push({ x, y, z, d, kind: n ? "mismatch" : "open" });
-      }
-    }
-    return out;
-  }
-  function solidAt(p, x, y, z) {
-    const solid = LOCAL[p.shape];
-    if (!solid) return true;
-    const m = matrix(p.side | 0, p.turn | 0);
-    return solid(m[0][0] * x + m[1][0] * y + m[2][0] * z, m[0][1] * x + m[1][1] * y + m[2][1] * z, m[0][2] * x + m[1][2] * y + m[2][2] * z);
-  }
-
   // ../../docs/js/build.js
   var STYLES_SPIRAL = new Set(Object.keys(STYLES).filter((k) => STYLES[k].spiral));
   var ROLES = [
@@ -3616,7 +5123,8 @@ var PlannerCore = (() => {
     { key: "bridgeDeck", label: "Drawbridge deck", hint: "The boards of the drawbridge over a castle's moat", castle: "drawbridge" },
     { key: "bridgeFrame", label: "Drawbridge frame", hint: "The beams along the drawbridge's sides", castle: "drawbridge" },
     { key: "chain", label: "Drawbridge chains", hint: "The chains from the drawbridge's far end up to the gate's wall", castle: "drawbridge" },
-    { key: "spire", label: "Tower roofs", hint: "The spires over circular rooms with wizard tower roofs; left unset, each tower takes its room's accent colour", spire: true }
+    { key: "spire", label: "Tower roofs", hint: "The spires over circular rooms with wizard tower roofs, and pyramid roofs; left unset, each tower takes its room's accent colour", spire: true },
+    { key: "worn", label: "Worn blocks", hint: "The worn blocks Decay sets into a pyramid's faces and outside walls; left unset, the Base block", worn: true }
   ];
   var FALLBACK = {
     subFloor: "floor",
@@ -3636,6 +5144,7 @@ var PlannerCore = (() => {
     plaza: "floor",
     lampPost: "frame",
     streetLight: "light",
+    worn: "base",
     portcullis: "rail",
     bridgeDeck: "floor",
     bridgeFrame: "frame",
@@ -3695,7 +5204,7 @@ var PlannerCore = (() => {
     { key: "floor", label: "Floors", role: "floor", dirs: ["out", "floor", "across", "along"], flat: true, hint: "The main floor block of every room (the design's other blocks stay)" },
     { key: "ceiling", label: "Ceilings and roofs", role: "ceiling", dirs: ["out", "floor", "across", "along"], flat: true, hint: "Flat ceilings, which are also the roof" },
     { key: "dome", label: "Domes", role: "ceiling", dirs: ["each", "out"], hint: "The shells of domes over round rooms" },
-    { key: "spire", label: "Tower roofs", role: "spire", dirs: ["each"], hint: "The spires over round rooms with wizard tower roofs" }
+    { key: "spire", label: "Tower roofs", role: "spire", dirs: ["each"], hint: "The spires over round rooms with wizard tower roofs, and pyramid roofs" }
   ];
   var GRADIENT_DIRS = { up: "Up the whole build", outside: "Over the whole outside, ground to roof", storey: "Up each storey", floor: "One step per floor", each: "Up each one on its own", out: "Out from the middle of each room", across: "West to east", along: "North to south" };
   var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -3730,27 +5239,48 @@ var PlannerCore = (() => {
     const lay = lays[0];
     const { W: W2, L } = lay;
     const S = Math.max(2, cfg.lightSpacing | 0);
+    const pyrBody = Array.isArray(layIn) && layIn.pyramid || null, shell = !!pyrBody && pyramidFaced(pyrBody.plan);
+    const PT = pyrBody ? pyrBody.top : null, KF = !shell ? -1 : PT === "temple" || PT === "comb" ? N - 2 : N - 1;
+    const capped = !!pyrBody && !shell && (PT === "capstone" || PT === "platform");
+    const PB = pyrBody && pyrBody.box || null, inPB = (x, z) => !PB || x >= PB.x0 && x <= PB.x1 && z >= PB.z0 && z <= PB.z1;
+    const tomb = Array.isArray(layIn) && layIn.tomb || null;
+    const keep = tomb ? /* @__PURE__ */ new Set() : null;
     const topH = (s) => {
+      if (shell && KF === N - 1) return Math.max(3, cfg.storeyH | 0 || 6);
+      if (capped) return lays[N - 1].spaces.some((q) => q.temple && q.area) ? cfg.hubH : cfg.roomH;
+      if (s.pylon) return Math.min(40, (cfg.hubH | 0) + 8);
       const k = s.like || s.kind;
       return k === "hub" ? cfg.hubH : k === "corridor" ? cfg.corrH : cfg.roomH;
     };
     const maxTop = Math.max(...lays[N - 1].spaces.filter((s) => s.area > 0).map(topH), 3);
     const lowH = Math.max(3, cfg.storeyH | 0 || 6);
-    const BF = cfg.basement ? Math.max(2, cfg.basementH | 0) + 1 : 0;
+    const BF = cfg.basement && !tomb ? Math.max(2, cfg.basementH | 0) + 1 : 0;
+    const CN = tomb ? 0 : Math.max(0, Math.min(4, cfg.cryptLevels | 0)), CR = 6, CY = CN * CR;
     const MD = lay.moat && STYLES[cfg.style]?.castle ? 3 : 0;
-    const WD = cfg.water && (lay.ground || (lay.courts || []).length) ? 2 : 0;
-    const F2 = Math.max(BF, MD, WD);
-    const G2 = cfg.service && N > 1 && !STYLES[cfg.style]?.castle ? Math.max(2, Math.min(6, cfg.serviceH | 0 || 2)) + 1 : 0;
+    const WD = cfg.water && (lay.ground || (lay.courts || []).length) || lay.necro?.lake ? 2 : 0;
+    const HC = cfg.hiddenChamber && pyrBody && !cfg.basement && !CN ? 5 : 0;
+    const F2 = Math.max(BF + CY, MD, WD, HC);
+    const G2 = cfg.service && N > 1 && !STYLES[cfg.style]?.castle && !STYLES[cfg.style]?.pyramid && !tomb ? Math.max(2, Math.min(6, cfg.serviceH | 0 || 2)) + 1 : 0;
     const rise = lowH + 1 + G2;
     const storeys = [];
-    for (let k = 0, y = F2; k < N; k++, y += rise) storeys.push({ k, y, top: k === N - 1, h: k === N - 1 ? maxTop : lowH, lay: lays[k] });
-    const domes = cfg.roundRoof === "dome", spires = cfg.roundRoof === "spire";
+    const TC = tomb ? 2 : 0;
+    for (let k = 0, y = F2; k < N; k++, y += rise) storeys.push({ k, y: y + (k === N - 1 ? TC : 0), top: k === N - 1, h: k === N - 1 ? maxTop : lowH, lay: lays[k] });
+    const faceUp = (c) => !pyrBody ? 0 : Math.floor(c / pyrBody.inset) * rise + Math.ceil(c % pyrBody.inset * rise / pyrBody.inset);
+    const domes = cfg.roundRoof === "dome" && !shell && !capped, spires = cfg.roundRoof === "spire" && !shell && !capped;
     const domeRise = (sp) => Math.min(20, Math.round(sp.round.r + 0.5));
     const castleStyle = !!STYLES[cfg.style]?.castle;
     const roofSlopes = [];
+    const NO_SERDAB = "No room had a plain stretch of wall for a serdab: make the rooms larger.";
+    const coffin = /* @__PURE__ */ new Set();
+    const faceCells = /* @__PURE__ */ new Set();
+    const pyrLaid = [];
     const crest = new Uint8Array(W2 * L);
     const pointed = (sp) => castleStyle && cfg.towerRoof === "spire" && !!sp.tower && sp.area > 0;
     const flatTop = (sp) => castleStyle && cfg.towerRoof === "battlements" && !!sp.tower;
+    const tombPyr = !!tomb && tomb.entrance === "pyramid";
+    const pyrOn = cfg.pyramidRoof === "smooth" || cfg.pyramidRoof === "stepped" || tombPyr;
+    const pyr = (sp) => !!sp.satellite && sp.area > 0 || pyrOn && !shell && sp.area > 0 && !sp.round && (!!sp.tower || !!sp.stairTower || sp.kind === "hub") && (!tomb || !!sp.tombStairTop) && !(sp.temple && PT === "comb") && !(capped && (!PB || inPB(sp.box.x0, sp.box.z0)));
+    const pyrRise = (sp) => Math.ceil((Math.min(sp.box.x1 - sp.box.x0, sp.box.z1 - sp.box.z0) + 3) / 2) + 4;
     const rad = (sp) => sp.round ? sp.round.r : Math.min(sp.box.x1 - sp.box.x0 + 1, sp.box.z1 - sp.box.z0 + 1) / 2;
     const rDist = (sp, x, z) => {
       if (sp.round) return segDist(x, z, sp.round);
@@ -3758,8 +5288,19 @@ var PlannerCore = (() => {
       return sp.shape === "octagon" ? Math.max(dx, dz, 0.705 * (dx + dz)) : Math.max(dx, dz);
     };
     const spireRise = (sp) => Math.min(56, Math.round(rad(sp) * 3.2 + 3));
-    const maxRise = Math.max(0, ...lays.flatMap((l) => l.spaces.filter((s) => s.area > 0 && (s.round && (domes || spires) || pointed(s))).map((sp) => spires || pointed(sp) ? spireRise(sp) + 5 : domeRise(sp))), cfg.bartizans ? 4 : 0);
-    const H = storeys[N - 1].y + maxTop + 4 + maxRise;
+    const maxRise = Math.max(
+      0,
+      ...lays.flatMap((l) => l.spaces.filter((s) => s.area > 0 && (s.round && (domes || spires) || pointed(s) || pyr(s))).map((sp) => pyr(sp) ? pyrRise(sp) : spires || pointed(sp) ? spireRise(sp) + 5 : domeRise(sp))),
+      cfg.bartizans ? 4 : 0,
+      PT === "comb" || cfg.roofCombs ? 9 : 0,
+      // a temple's roof comb, or any roof's
+      capped ? Math.ceil((Math.min(PB.x1 - PB.x0, PB.z1 - PB.z0) + 1) / 2 - (N - 1) * pyrBody.inset) + 2 : 0
+    );
+    const H = Math.max(
+      storeys[N - 1].y + maxTop + 4 + maxRise,
+      // walls, roof, parapet and a merlon above it
+      shell ? storeys[0].y + lowH + 3 + faceUp(Math.ceil((Math.min(PB.x1 - PB.x0, PB.z1 - PB.z0) + 1) / 2)) + (pyrBody.plan === "tombworld" ? 6 : 0) : 0
+    );
     const vox = new Uint16Array(W2 * L * H);
     const pal = [null], palKey = /* @__PURE__ */ new Map();
     const idx = (x, y, z) => x + W2 * (z + L * y);
@@ -3786,8 +5327,13 @@ var PlannerCore = (() => {
     const at = (x, z) => x + z * W2;
     const matKey = (p) => `${p.id}|${p.meta | 0}`;
     const inb = (x, z) => x >= 0 && z >= 0 && x < W2 && z < L;
+    const plainRef = /* @__PURE__ */ new Map();
     const ref2 = (r, sh) => {
       if (!r) return 0;
+      if (!sh) {
+        const c = plainRef.get(r);
+        if (c !== void 0) return c;
+      }
       const shape = sh ? sh.shape : null;
       const glow = !noLights && !!r.glow && (shape == null || GLOW_OF[shape] != null);
       const k = `${r.id}|${r.meta | 0}|${glow ? 1 : 0}|${shape ?? ""}|${sh ? sh.side : ""}|${sh ? sh.turn : ""}|${sh && sh.cut || ""}`;
@@ -3807,6 +5353,7 @@ var PlannerCore = (() => {
         }
         pal.push(p);
       }
+      if (!sh) plainRef.set(r, palKey.get(k));
       return palKey.get(k);
     };
     const AC = cfg.shapes !== false;
@@ -3869,6 +5416,7 @@ var PlannerCore = (() => {
       wallTops[st.k] = storey(st);
     }
     curAcc = accs[0];
+    if (shell || capped && PT === "capstone") pyramidFaces();
     if (cfg.courtyard === "glass") {
       for (const st of storeys) {
         const up = plans[st.k + 1], wallTop = wallTops[st.k];
@@ -3900,15 +5448,20 @@ var PlannerCore = (() => {
     }) : [];
     curAcc = accs[0];
     const sub = BF ? basement() : null;
+    const under = new Int16Array(W2 * L).fill(BF ? CY : F2);
+    const crypt = HC ? hiddenChamber() : null;
+    if (crypt && !flight(0, F2, plans[0], plans[0], () => role("wall"), crypt, crypt.core) && !ladder(0, F2, plans[0], plans[0], crypt, crypt.core))
+      warnings.push("The hidden chamber has no way down: the core had no room for stairs or a ladder. Make the core larger.");
     const ladders = [];
     const unjoined = [];
-    if (BF && !flight(0, F2, plans[0], plans[0], () => role("subWall"), sub)) {
-      if (ladder(0, F2, plans[0], plans[0], sub)) {
+    if (BF && !flight(CY, F2 - CY, plans[0], plans[0], () => role("subWall"), sub)) {
+      if (ladder(CY, F2 - CY, plans[0], plans[0], sub)) {
         ladders.push(-1);
         warnings.push("No room had space for the basement stairs, so a ladder leads down instead. Make rooms larger or lower the basement for stairs.");
       } else warnings.push("There is no way into the basement. Make rooms larger or lower the basement.");
     }
-    for (let k = 0; k < N - 1; k++) {
+    if (tomb) tombStairs();
+    for (let k = 0; k < N - 1 && !tomb; k++) {
       curAcc = accs[k];
       if (storeys[k].lay.noHalls) {
         for (const grp of buildingsOf(storeys[k].lay)) {
@@ -3948,6 +5501,7 @@ var PlannerCore = (() => {
       }
     }
     curAcc = accs[0];
+    const crypts = CN ? digCrypts() : [];
     for (const sv of services) {
       const rail = ref2(palette2.rail || palette2.glass);
       for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
@@ -3980,9 +5534,12 @@ var PlannerCore = (() => {
     const supports = cfg.overhang > 0 ? pillars() : 0;
     const outdoor = lay.ground ? outdoors() : null;
     const moat = MD ? digMoat() : null;
-    if (cfg.talus) talus();
+    if (cfg.taludTablero) taludPlinth();
+    else if (cfg.talus) talus();
     if (cfg.grandEntrance && (!STYLES[cfg.style]?.district || castleStyle)) grandEntrance();
     if (lay.wall) perimeterWall();
+    if (lay.necro) necropolisGrounds();
+    const joined = cfg.districtCauseway && STYLES[cfg.style]?.district && !castleStyle && !lay.necro ? districtCauseway() : null;
     if (AC) for (const st of storeys) {
       curAcc = accs[st.k];
       shapes(st);
@@ -3992,13 +5549,55 @@ var PlannerCore = (() => {
       floorDesign(st);
     }
     curAcc = accs[0];
+    if (pyrBody) pyramidInside();
+    if (tomb) {
+      for (const st of storeys) if (!st.top) {
+        curAcc = accs[st.k];
+        const burial = cfg.sarcophagus && st.k === 0 ? plans[0].spaces.find((s) => s.area > 0 && s.name === "Burial Chamber") : null;
+        if (burial && !sarcophagus(st, burial)) warnings.push("The burial chamber has no room for a sarcophagus: make the plot larger, or its floor plain.");
+        tombPillars(st);
+        tombWells(st);
+        niches(st);
+        if (cfg.tombDetails) {
+          corbels(st);
+          falseDoors(st);
+        }
+      }
+      if (cfg.serdab && !storeys.some((st) => !st.top && (curAcc = accs[st.k], serdab(st)))) warnings.push(NO_SERDAB);
+      curAcc = accs[0];
+      tombWayBack();
+    }
+    if (cfg.corbelCeilings) {
+      for (const st of storeys) {
+        curAcc = accs[st.k];
+        corbels(st);
+      }
+      curAcc = accs[0];
+    }
+    if (cfg.wallNiches && !tomb && !(pyrBody && cfg.tombDetails)) {
+      for (const st of storeys) {
+        curAcc = accs[st.k];
+        niches(st, true);
+      }
+      curAcc = accs[0];
+    }
+    if (cfg.lightSlot && pyrBody && !pyramidFront(cfg, pyrBody.plan) && pyrBody.plan !== "nubian") lightSlots();
+    if (cfg.roofCombs) roofCombs();
     if (castle) gatehouse();
     if (roofSlopes.length) fixRoofEdges();
+    if (pyrLaid.length) {
+      fixPyramids();
+      if (roofSlopes.length) fixRoofEdges();
+    }
+    const chips = cfg.decay && pyrBody ? decay() : null;
     if (grads.length) gradients();
     const water = { pools: 0, fountains: 0, canals: 0, bridges: 0, courts: 0, moat: 0, cells: 0 };
-    if (WD) waterFeatures(water);
+    if (WD && cfg.water) waterFeatures(water);
     if (moat && cfg.moatWater) floodMoat(water);
-    const earth = cfg.groundFill && BF > 0 && !MD ? fillEarth() : moat ? moat.earth : 0;
+    if (lay.necro?.lake) sacredLake(water);
+    if (cfg.obelisks && cfg.obelisks !== "off") obelisks();
+    if (cfg.ridgeLines && !noLights) ridgeLines();
+    const earth = tomb ? tombEarth() + tombSurface() : cfg.groundFill && BF + CY > 0 && !MD ? fillEarth() : moat ? moat.earth : 0;
     if (noLights) unlight();
     let topY = H - 1;
     const layerEmpty = (y) => {
@@ -4013,7 +5612,8 @@ var PlannerCore = (() => {
       H: H2,
       vox: H2 === H ? vox : vox.slice(0, W2 * L * H2),
       pal,
-      floorY: F2,
+      floorY: tomb ? storeys[N - 1].y : F2,
+      tomb: tomb && { levels: N - 1, hall: tomb.hall, entrance: tomb.entrance },
       storeys,
       services,
       sub,
@@ -4032,11 +5632,19 @@ var PlannerCore = (() => {
       groundLights: outdoor ? outdoor.groundLights : 0,
       crest,
       sym: symAxes(cfg, W2, L) || [],
-      water
+      water,
+      causeway: joined,
+      subY: CY,
+      crypts,
+      wedges: shell ? wedges() : []
     };
     model.counts = new Uint32Array(pal.length);
-    for (const v of model.vox) model.counts[v]++;
-    model.seams = AC ? slopeSeams(model) : [];
+    {
+      const c = model.counts, vv = model.vox;
+      for (let i = 0; i < vv.length; i++) c[vv[i]]++;
+    }
+    const chipped = (s) => [[0, 0, 0], ...D4.map(([, dx, dz]) => [dx, 0, dz]), [0, 1, 0], [0, -1, 0]].some(([dx, dy, dz]) => chips.has(idx(s.x + dx, s.y + dy, s.z + dz)));
+    model.seams = AC ? slopeSeams(model).filter((s) => !chips || !chipped(s)) : [];
     if (model.seams.length) warnings.push(`${model.seams.length} place${model.seams.length > 1 ? "s" : ""} where sloped edges don't line up: a slope stops short in the air or meets another at a different angle. Turn on "Slope seams" in the Layers view to find them.`);
     return model;
     function outdoors() {
@@ -4132,13 +5740,14 @@ var PlannerCore = (() => {
       return { paved, poles: lamps ? poles.length : 0, poleSpots: poles, groundLights: hiddenAt.length };
     }
     function storey(st) {
-      const Y = st.y, ground = st.k === 0;
+      const Y = st.y, ground = st.k === 0, buried = !!tomb && !st.top;
+      const doorFloor = tomb ? st.top : ground;
       const P = plans[st.k], up = plans[st.k + 1];
       const { SID: SID2, owner, entrance, sid, spaces: spaces2 } = P, T2 = P.T;
       const wallTop = new Int16Array(W2 * L).fill(-1);
       const Tk = (x, z) => {
         const t = T2(x, z);
-        return !ground && t === DOOR && entrance[at(x, z)] ? WALL : t;
+        return !doorFloor && t === DOOR && entrance[at(x, z)] ? WALL : t;
       };
       const barCell = barSets[st.k] = wallBarCells(W2, L, S, Tk);
       const spaceH = (sp) => st.top ? topH(sp) : lowH;
@@ -4158,12 +5767,18 @@ var PlannerCore = (() => {
         return [...out];
       };
       const domeTop = new Int16Array(W2 * L).fill(-1), domeOf = new Int16Array(W2 * L).fill(-1), domed = /* @__PURE__ */ new Set();
-      const spireOf = new Int16Array(W2 * L).fill(-1), spired = [];
-      if (domes || spires || pointed({ tower: true, area: 1 })) for (const sp of spaces2) {
-        if (!sp.area || !(sp.round || pointed(sp)) || flatTop(sp)) continue;
+      const spireOf = new Int16Array(W2 * L).fill(-1), spired = [], pyramids = [];
+      if (domes || spires || pyrOn || pointed({ tower: true, area: 1 }) || spaces2.some((q) => q.satellite)) for (const sp of spaces2) {
+        if (!sp.area || !(sp.round || pointed(sp) || pyr(sp)) || flatTop(sp) && !pyr(sp)) continue;
         const cells = [];
         for (let i = 0; i < W2 * L; i++) if (sid[i] === sp.id && P.type[i] === FLOOR) cells.push(i);
         if (up && cells.some((i) => isB(up.type[i]) || up.type[i] === VOID)) continue;
+        if (pyr(sp)) {
+          for (const i of cells) spireOf[i] = sp.id;
+          pyramids.push(sp);
+          domed.add(sp.id);
+          continue;
+        }
         if (spires || pointed(sp)) {
           for (const i of cells) spireOf[i] = sp.id;
           spired.push(sp);
@@ -4244,9 +5859,9 @@ var PlannerCore = (() => {
         const h = hs.length ? Math.max(...hs) : spaceH({ kind: "room" });
         const own = near.length ? owner(near) : null;
         const n4 = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dz]) => Tk(x + dx, z + dz));
-        const exterior = n4.includes(OUT), court = n4.includes(COURT);
+        const exterior = n4.includes(OUT), court = n4.includes(COURT), lookOut = exterior && !buried;
         wallTop[at(x, z)] = Y + h + 1;
-        const open = st.top || !isB(up.type[at(x, z)]);
+        const open = !(shell && st.k <= KF) && !(capped && st.top) && !buried && (st.top || !isB(up.type[at(x, z)]));
         const ownM = near.length ? owner(near) : null;
         const roofEdge = (cfg.parapet || cren || !castleStyle && machi(ownM)) && open && !near.some((s) => domed.has(s));
         const cut = AC && cfg.roofSlope !== false ? outline(x, z) : null;
@@ -4291,7 +5906,7 @@ var PlannerCore = (() => {
         const lo = st.k > 0 ? plans[st.k - 1].type[at(x, z)] : OUT;
         const loCut = st.k > 0 && (lo === WALL || lo === DOOR) ? outline(x, z, plans[st.k - 1].T) : null;
         const sameBelow = loCut && loCut.side && cut && cut.side && loCut.side.side === cut.side.side && loCut.side.turn === cut.side.turn;
-        const slabCut = cut && cut.side && (lo === OUT || lo === COURT || lo === VOID || sameBelow);
+        const slabCut = cut && cut.side && (lo === OUT || lo === COURT || lo === VOID || sameBelow) && !(st.k === 0 && HC);
         set2(x, 0, z, slabCut ? shapedRole("base", own, cut.side) : role("base", own));
         if (exterior) outMark(x, Y, z, own);
         for (let y = 1; y <= h; y++) {
@@ -4309,10 +5924,10 @@ var PlannerCore = (() => {
           else if (trimOn && h >= 5 && y === h - 1) r = role("trim");
           else if (cfg.bands && h >= 6 && (y === 2 || y === h - 1)) r = role("accent", own);
           else if (court && !exterior && cfg.courtWindows && winCol && y >= 3 && y <= h - 2) r = role("glass", own);
-          else if (exterior && winCol && cfg.windows === "slots" && y >= mid - 1 && y <= mid + 2) r = role("window", own);
-          else if (exterior && winCol && cfg.windows === "tall" && y >= 3 && y <= h - 2) r = role("window", own);
-          else if (exterior && winCol && (cfg.windows === "arrow" || cfg.windows === "cross") && y >= mid - 1 && y <= mid + 1) r = role("window", own);
-          else if (exterior && crossArm && y === mid) r = role("window", own);
+          else if (lookOut && winCol && cfg.windows === "slots" && y >= mid - 1 && y <= mid + 2) r = role("window", own);
+          else if (lookOut && winCol && cfg.windows === "tall" && y >= 3 && y <= h - 2) r = role("window", own);
+          else if (lookOut && winCol && (cfg.windows === "arrow" || cfg.windows === "cross") && y >= mid - 1 && y <= mid + 1) r = role("window", own);
+          else if (lookOut && crossArm && y === mid) r = role("window", own);
           else r = role("wall", own);
           set2(x, y, z, r);
           if (r === role("wall", own)) mark(x, Y + y, z, wallPart(near.some((q) => spaces2[q].round), exterior), own);
@@ -4332,6 +5947,7 @@ var PlannerCore = (() => {
       }
       if (bartCorners.length) for (const c of bartCorners) cornerBartizan(c);
       for (const sp of spired) spire(sp);
+      for (const sp of pyramids) pyramid(sp);
       if (st.k > 0) {
         for (const sp of spaces2) if (sp.hanging && sp.round && sp.area) corbel(sp);
       }
@@ -4481,6 +6097,66 @@ var PlannerCore = (() => {
           setAbs(c.x, B2 + c.lo, c.z, hidden(roleBlock(palette2.spire ? "spire" : "accent", s)));
         }
       }
+      function pyramid(sp) {
+        const s = sp.id, B2 = Y + spaceH(sp) + 1, b = sp.box;
+        const roofB = palette2.spire || roleBlock("accent", s), roof = ref2(roofB);
+        const smooth = (tombPyr || (sp.satellite ? cfg.pyramidRoof === "smooth" || shell && cfg.pyramidFaces !== "stepped" && cfg.pyramidRoof !== "stepped" : cfg.pyramidRoof === "smooth")) && AC;
+        let course = /* @__PURE__ */ new Set();
+        for (let z = b.z0 - 1; z <= b.z1 + 1; z++) for (let x = b.x0 - 1; x <= b.x1 + 1; x++) {
+          if (!inb(x, z)) continue;
+          const i = at(x, z), t = Tk(x, z);
+          if (spireOf[i] === s || (t === WALL || t === DOOR) && adj(x, z).every((q) => q === s)) course.add(i);
+        }
+        const has = (x, z, c) => inb(x, z) && c.has(at(x, z));
+        let k = 0, top = null;
+        while (course.size && B2 + k < H) {
+          const c = course;
+          const inner = new Set([...c].filter((i) => D4.every(([, dx, dz]) => has(i % W2 + dx, (i / W2 | 0) + dz, c))));
+          for (const i of c) {
+            if (inner.has(i)) continue;
+            const x = i % W2, z = i / W2 | 0;
+            const outs = D4.filter(([, dx, dz]) => !has(x + dx, z + dz, c)).map(([d]) => d);
+            let sh = null;
+            const corner = outs.length === 2 && OPP[outs[0]] !== outs[1];
+            const below = k === 0 && vox[idx(x, B2 - 1, z)] ? pal[vox[idx(x, B2 - 1, z)]] : null;
+            if (k === 0 && spireOf[i] === s) sh = null;
+            else if (smooth && below && below.shape != null) sh = corner ? cornerCap(OPP[outs[0]], OPP[outs[1]]) : null;
+            else if (smooth && outs.length === 1) sh = wedgeUp(OPP[outs[0]]);
+            else if (smooth && corner) sh = cornerOutUp(OPP[outs[0]], OPP[outs[1]]);
+            if (sh) {
+              setAbs(x, B2 + k, z, ref2(roofB, { ...sh, cut: "spire" }));
+              pyrLaid.push([x, B2 + k, z, roof, s]);
+            } else {
+              setAbs(x, B2 + k, z, roof);
+              mark(x, B2 + k, z, "spire", s);
+            }
+          }
+          if (k === 0) for (const i of inner) {
+            const x = i % W2, z = i / W2 | 0;
+            if (spireOf[i] !== s) continue;
+            let edge = false;
+            for (let dz = -1; dz <= 1 && !edge; dz++) for (let dx = -1; dx <= 1; dx++) if (!inb(x + dx, z + dz) || spireOf[at(x + dx, z + dz)] !== s) {
+              edge = true;
+              break;
+            }
+            if (edge) {
+              setAbs(x, B2, z, roof);
+              mark(x, B2, z, "spire", s);
+            }
+          }
+          if (!inner.size) top = c;
+          course = inner;
+          k++;
+        }
+        if (top && top.size === 1) {
+          const i = [...top][0], x = i % W2, z = i / W2 | 0, y = B2 + k - 1;
+          setAbs(x, y, z, roof);
+          mark(x, y, z, "spire", s);
+          setAbs(x, y + 1, z, role("pillar", s));
+          setAbs(x, y + 2, z, role("pillar", s));
+          setAbs(x, y + 3, z, role("bar", s));
+        }
+      }
       function outline(x, z, TT = Tk) {
         const outside = (dx, dz) => TT(x + dx, z + dz) === OUT;
         const outs = D4.filter(([, dx, dz]) => outside(dx, dz)).map(([d]) => d);
@@ -4495,8 +6171,1138 @@ var PlannerCore = (() => {
         return null;
       }
     }
+    function wedges() {
+      return storeys.filter((st) => st.k > 0 && st.k <= KF).map((st) => {
+        const walk = new Uint8Array(W2 * L), P = plans[st.k], Pb = plans[st.k - 1];
+        for (let i = 0; i < W2 * L; i++) if (P.type[i] === OUT && Pb.type[i] === FLOOR && inPB(i % W2, i / W2 | 0)) walk[i] = 1;
+        return { y: st.y, walk };
+      });
+    }
+    function pyramidFaces() {
+      const P0 = plans[capped ? N - 1 : 0], B2 = capped ? storeys[N - 1].y + topH({}) + 1 : storeys[0].y + lowH + 1;
+      const up = capped ? (c) => c : faceUp, stop = !shell || PT === "capstone" ? Infinity : KF * pyrBody.inset;
+      const smooth = cfg.pyramidFaces !== "stepped" && AC;
+      const caseB = palette2.spire || palette2.slope || palette2.base, capB = (shell && pyrBody.plan === "tombworld" ? null : cfg.capstoneBlock === "gold" ? palette2.gold : cfg.capstoneBlock === "glass" ? palette2.window || palette2.glass : cfg.capstoneBlock === "accent" ? palette2.accent : null) || palette2.bar || caseB;
+      const cap = cfg.capstoneSize === "3" ? 2 : cfg.capstoneSize === "7" ? 4 : 3, bands = cfg.faceBands | 0;
+      const channels = shell && pyrBody.plan === "tombworld", ridgeB = channels ? palette2.bar || caseB : cfg.cornerRidges ? palette2.frame || palette2.base : null;
+      const courses = [];
+      let course = /* @__PURE__ */ new Set();
+      for (let i = 0; i < W2 * L; i++) if (P0.type[i] !== OUT && inPB(i % W2, i / W2 | 0)) course.add(i);
+      const has = (x, z, c) => inb(x, z) && c.has(at(x, z));
+      const inner = (c) => new Set([...c].filter((i) => D4.every(([, dx, dz]) => has(i % W2 + dx, (i / W2 | 0) + dz, c))));
+      while (course.size && B2 + up(courses.length) < H) {
+        courses.push(course);
+        course = inner(course);
+      }
+      const flat = channels && stop === Infinity && courses.length > 6 ? courses.length - 4 : Infinity;
+      courses.forEach((c, k0) => {
+        if (k0 > stop || k0 > flat) return;
+        const top = stop === Infinity && k0 >= courses.length - cap && flat === Infinity, ring = channels && k0 > 0 && k0 < flat && k0 % pyrBody.inset === 0;
+        const face = top ? capB : bands && k0 % bands === bands - 1 && palette2.accent || caseB, core = k0 + 1 < courses.length ? courses[k0 + 1] : /* @__PURE__ */ new Set();
+        const ka = up(k0), kb = k0 === stop ? ka : Math.max(ka, up(k0 + 1) - 1);
+        for (const i of c) {
+          const k = kb, x = i % W2, z = i / W2 | 0;
+          if (core.has(i)) {
+            if (k0 === flat) {
+              setAbs(x, B2 + k, z, ref2(caseB));
+              mark(x, B2 + k, z, "spire", -1);
+            }
+            continue;
+          }
+          const outs = D4.filter(([, dx, dz]) => !has(x + dx, z + dz, c)).map(([d]) => d);
+          const corner = outs.length === 2 && OPP[outs[0]] !== outs[1], ridge = !!ridgeB && corner && !top;
+          const blk = ridge ? ridgeB : ring ? palette2.bar || caseB : face, full = ref2(blk), low = ridge ? ridgeB : face, under2 = ref2(low);
+          const tint = (b) => b === caseB || top && b === capB;
+          for (let q = ka; q < kb; q++) {
+            setAbs(x, B2 + q, z, under2);
+            if (tint(low)) mark(x, B2 + q, z, "spire", -1);
+            faceCells.add(idx(x, B2 + q, z));
+          }
+          faceCells.add(idx(x, B2 + k, z));
+          const below = vox[idx(x, B2 + k - 1, z)] ? pal[vox[idx(x, B2 + k - 1, z)]] : null;
+          const sh = !smooth ? null : outs.length === 1 ? wedgeUp(OPP[outs[0]]) : corner ? below && below.shape != null ? cornerCap(OPP[outs[0]], OPP[outs[1]]) : cornerOutUp(OPP[outs[0]], OPP[outs[1]]) : null;
+          if (sh) {
+            setAbs(x, B2 + k, z, ref2(blk, { ...sh, cut: "spire" }));
+            pyrLaid.push([x, B2 + k, z, full, -1]);
+          } else {
+            setAbs(x, B2 + k, z, full);
+            if (tint(blk)) mark(x, B2 + k, z, "spire", -1);
+          }
+        }
+      });
+      if (flat < Infinity) {
+        const n = courses.length, y0 = B2 + Math.max(up(flat), up(flat + 1) - 1) + 1;
+        [n - 2, n - 2, n - 3, n - 3, n - 2, n - 2, n - 1, n - 1].forEach((q, j) => {
+          for (const i of courses[q]) setAbs(i % W2, y0 + j, i / W2 | 0, ref2(j ? capB : caseB));
+        });
+      }
+      if (noLights || capped) return;
+      for (const st of storeys) if (st.k > 0) {
+        const P = plans[st.k], Pb = plans[st.k - 1];
+        for (let z = 1; z < L - 1; z++) for (let x = 1; x < W2 - 1; x++) {
+          const t = P.type[at(x, z)];
+          if (t !== OUT || !isB(Pb.type[at(x, z)]) || Pb.type[at(x, z)] !== FLOOR) continue;
+          const d = D4.find(([, dx, dz]) => {
+            const u = P.type[at(x + dx, z + dz)];
+            return u === WALL || u === DOOR;
+          });
+          if (!d) continue;
+          const along = d[1] ? z - (PB ? (PB.z0 + PB.z1) / 2 : (L - 1) / 2) : x - (PB ? (PB.x0 + PB.x1) / 2 : (W2 - 1) / 2);
+          if (Math.round(Math.abs(along)) % S) continue;
+          const s = Pb.sid[at(x, z)], v = vox[idx(x, st.y, z)];
+          if (v && !emits(v)) setAbs(x, st.y, z, hidden(roleBlock("ceiling", s)));
+        }
+      }
+    }
+    function stairRef(asc, hung) {
+      const stb = palette2.stairs || palette2.frame;
+      const meta = /stairs/i.test(stb.id) ? (stb.meta | 0) & ~7 | asc | (hung ? 4 : 0) : stb.meta | 0;
+      const v = ref2({ ...stb, meta });
+      pal[v].fixed = true;
+      return v;
+    }
+    function ascOf(d) {
+      return { E: 0, W: 1, S: 2, N: 3 }[d];
+    }
+    function southWall() {
+      if (PB) return PB.z1;
+      let z = L - 1;
+      const x = W2 >> 1;
+      while (z > 0 && plans[0].T(x, z) === OUT) z--;
+      return z;
+    }
+    function clearH(st, sp) {
+      return st.top && sp ? topH(sp) : lowH;
+    }
+    function airAt(x, y, z) {
+      return y >= 0 && y < H && !vox[idx(x, y, z)];
+    }
+    function pyrEnts() {
+      return (plans[0].lay.entrances || []).filter((e) => e.cells.every(([x, z]) => inPB(x, z)));
+    }
+    function pyramidInside() {
+      if (pyrBody.plan === "true" && cfg.pyramidGallery && N > 1) grandGallery();
+      if (cfg.tombDetails) {
+        for (const st of storeys) {
+          curAcc = accs[st.k];
+          corbels(st);
+          niches(st);
+          falseDoors(st);
+        }
+        curAcc = accs[0];
+      }
+      if (pyramidFront(cfg, pyrBody.plan) && N > 1) {
+        const sides = pyramidStairSides(cfg, pyrBody.plan), covered = /* @__PURE__ */ new Set();
+        for (const s of sides) frontStair(s, covered);
+        const ents = pyrEnts();
+        if (ents.length && ents.every((e) => covered.has(e))) {
+          if (sides.length > 1) warnings.push("The stairs up the sides cover every doorway of the ground floor: add an outside entrance on a side without one (Plan, Outside entrances).");
+          else warnings.push("The stair up the front covers the ground floor's only doorway: add another outside entrance (Plan, Outside entrances).");
+        }
+      } else if (pyrBody.plan === "nubian") pylonChapels();
+      else if (pyrBody.plan === "tombworld") {
+        portals();
+        cornerFins();
+      } else if (cfg.pyramidEntrance) entrancePassage();
+      if (pyrBody.plan === "temple") taludTablero();
+      if (pyrBody.plan === "ziggurat") buttresses();
+      if (PT === "comb" && N > 1) roofComb();
+      if (PT === "platform" && N > 1) landingPlatform();
+      if (shell && KF === N - 1 && cfg.pyramidShafts) shafts();
+      if (shell && PT === "capstone" && cfg.relievingChambers) relieving();
+      if (cfg.sarcophagus && !storeys.slice().reverse().some((st) => {
+        const sp = plans[st.k].spaces.find((s) => s.area > 0 && s.kind === "hub" && inPB(s.box.x0, s.box.z0));
+        curAcc = accs[st.k];
+        const done = !!sp && sarcophagus(st, sp);
+        curAcc = accs[0];
+        return done;
+      }))
+        warnings.push("No core of the pyramid has room for a sarcophagus: make the core larger, or its floor plain.");
+      if (cfg.serdab && !serdab(storeys[0])) warnings.push(NO_SERDAB);
+    }
+    function onPad(st, x, z) {
+      return pads.some((p) => p.k === st.k && x >= p.x && x < p.x + p.w && z >= p.z && z < p.z + p.l);
+    }
+    function sarcophagus(st, sp) {
+      const P = plans[st.k], b = sp.box, w = b.x1 - b.x0 + 1, l = b.z1 - b.z0 + 1, occ = used.get(st.y);
+      const clear = (x, z, up) => {
+        if (P.T(x, z) !== FLOOR || P.SID(x, z) !== sp.id || !vox[idx(x, st.y, z)] || onPad(st, x, z) || occ && occ[at(x, z)]) return false;
+        for (let y = 1; y <= up; y++) if (!airAt(x, st.y + y, z)) return false;
+        return true;
+      };
+      for (const long of [5, 3]) for (const alongX of w > l ? [true, false] : [false, true]) {
+        const size = (n, k) => (n - k) % 2 ? k + 1 : k, cross = (n) => n % 2 ? 3 : 2;
+        const sx = alongX ? size(w, long) : cross(w), sz = alongX ? cross(l) : size(l, long);
+        const x0 = b.x0 + (w - sx) / 2, z0 = b.z0 + (l - sz) / 2, x1 = x0 + sx - 1, z1 = z0 + sz - 1;
+        let ok = lowH >= 3;
+        for (let z = z0 - 1; z <= z1 + 1 && ok; z++) for (let x = x0 - 1; x <= x1 + 1 && ok; x++) ok = clear(x, z, x >= x0 && x <= x1 && z >= z0 && z <= z1 ? 3 : 2);
+        if (!ok) continue;
+        for (let z = z0 - 1; z <= z1 + 1; z++) for (let x = x0 - 1; x <= x1 + 1; x++) {
+          coffin.add(at(x, z) + W2 * L * st.k);
+          if (x < x0 || x > x1 || z < z0 || z > z1) continue;
+          const end = alongX ? x === x0 || x === x1 : z === z0 || z === z1, mid = Math.abs(alongX ? 2 * z - z0 - z1 : 2 * x - x0 - x1) <= 1;
+          setAbs(x, st.y + 1, z, role("frame", sp.id));
+          setAbs(x, st.y + 2, z, end ? role("frame", sp.id) : mid && !noLights ? role("bar", sp.id) : role("accent", sp.id));
+        }
+        return true;
+      }
+      return false;
+    }
+    function serdab(st) {
+      const P = plans[st.k], occ = used.get(st.y), ax = (symAxes(cfg, W2, L) || []).filter((a) => isMirrored(P.lay, a));
+      const fits = ([x, z, dx, dz]) => {
+        const id = P.SID(x, z), tx = dz ? 1 : 0, tz = dx ? 1 : 0;
+        for (let t = -2; t <= 2; t++) for (let j = -1; j <= 3; j++) {
+          const cx2 = x + tx * t - dx * j, cz2 = z + tz * t - dz * j, T2 = P.T(cx2, cz2);
+          if (T2 === DOOR) return false;
+          if (Math.abs(t) === 2) continue;
+          if (j < 0) {
+            if (T2 !== WALL) return false;
+            continue;
+          }
+          if (T2 !== FLOOR || P.SID(cx2, cz2) !== id || onPad(st, cx2, cz2) || occ && occ[at(cx2, cz2)] || !vox[idx(cx2, st.y, cz2)] || coffin.has(at(cx2, cz2) + W2 * L * st.k)) return false;
+          for (let y = 1; y <= (j < 2 ? 3 : 2); y++) if (!airAt(cx2, st.y + y, cz2)) return false;
+        }
+        return true;
+      };
+      const images = (c) => {
+        let all = [c];
+        if (ax.includes("x")) all = [...all, ...all.map(([x, z, dx, dz]) => [W2 - 1 - x, z, -dx, dz])];
+        if (ax.includes("z")) all = [...all, ...all.map(([x, z, dx, dz]) => [x, L - 1 - z, dx, -dz])];
+        return [...new Map(all.map((q) => [q.join(), q])).values()];
+      };
+      const apart = (all) => all.every((a, i) => all.slice(i + 1).every((b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])) > 5));
+      const rooms = P.spaces.filter((s) => s.area > 0 && (s.kind === "room" || s.kind === "hub") && (tomb || inPB(s.box.x0, s.box.z0))).sort((a, b) => (a.kind === "hub") - (b.kind === "hub") || b.area - a.area || a.id - b.id);
+      for (const sp of rooms) {
+        const b = sp.box, mx = (b.x0 + b.x1) / 2, mz = (b.z0 + b.z1) / 2, spots = [];
+        for (let z = b.z0; z <= b.z1; z++) for (let x = b.x0; x <= b.x1; x++) if (P.SID(x, z) === sp.id && P.T(x, z) === FLOOR) {
+          for (const [, dx, dz] of D4) if (P.T(x + dx, z + dz) === WALL) spots.push([x, z, dx, dz, dx ? Math.abs(z - mz) : Math.abs(x - mx)]);
+        }
+        spots.sort((a, c) => a[4] - c[4]);
+        for (const s of spots) {
+          const all = images(s.slice(0, 4));
+          if (!apart(all) || !all.every(fits)) continue;
+          for (const [x, z, dx, dz] of all) for (let t = -1; t <= 1; t++) for (let j = 0; j < 2; j++) {
+            const cx2 = x + (dz ? t : 0) - dx * j, cz2 = z + (dx ? t : 0) - dz * j, statue = !t && !j, slit = !t && j === 1;
+            setAbs(cx2, st.y + 1, cz2, statue ? role("pillar", sp.id) : role("wall", sp.id));
+            setAbs(cx2, st.y + 2, cz2, statue ? noLights ? role("pillar", sp.id) : role("bar", sp.id) : slit ? 0 : role("wall", sp.id));
+            setAbs(cx2, st.y + 3, cz2, role("frame", sp.id));
+          }
+          return true;
+        }
+      }
+      return false;
+    }
+    function lightSlots() {
+      const P = plans[0], y = storeys[0].y + Math.max(2, Math.min(cfg.doorH | 0 || 7, lowH - 1)) + 1;
+      const core = P.spaces.find((s) => s.area > 0 && s.kind === "hub" && inPB(s.box.x0, s.box.z0));
+      let made = 0;
+      const front = chapelSides(cfg).map((s) => pyrEnts().find((f) => f.side === s)).filter(Boolean);
+      for (const e of front.length ? front : pyrEnts().slice(0, 1)) {
+        const [ox, oz] = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] }[e.side], ts = e.cells.map(([x, z]) => oz ? x : z).sort((a, b) => a - b), n = ts.length;
+        const [wx, wz] = e.cells[0], cell = (t, j) => oz ? [t, wz + oz * j] : [wx + ox * j, t];
+        const mids = n % 2 ? [ts[(n - 1) / 2]] : [ts[n / 2 - 1], ts[n / 2]], cuts = [];
+        let ok = !!core;
+        for (const t of mids) {
+          let j = 0, met = false, thick = 0;
+          for (; ok; j--) {
+            const [x, z] = cell(t, j), T2 = P.T(x, z), wall = T2 === WALL || T2 === DOOR;
+            if (!inPB(x, z) || !inb(x, z)) {
+              ok = false;
+              break;
+            }
+            if (T2 === FLOOR && P.SID(x, z) === core.id) met = true;
+            const v = wall ? 0 : vox[idx(x, y, z)];
+            if (v) {
+              const solid = pal[v].shape == null;
+              if (solid && met) break;
+              if (solid && (++thick > 3 || /stairs/i.test(pal[v].id) && !(pal[v].meta & 4) || emits(v))) {
+                ok = false;
+                break;
+              }
+              cuts.push([x, z, "glass"]);
+            } else thick = 0;
+            if (wall && met) {
+              cuts.push([x, z, "lamp"]);
+              break;
+            }
+            if (wall) cuts.push([x, z, j ? "open" : "glass"]);
+          }
+          for (let q = 1; q <= 4; q++) {
+            const [x, z] = cell(t, q), v = inb(x, z) ? vox[idx(x, y, z)] : 0;
+            if (v && pal[v].shape == null && P.T(x, z) === OUT) cuts.push([x, z, "open"]);
+          }
+        }
+        if (!ok) continue;
+        for (const [x, z, what] of cuts) setAbs(x, y, z, what === "open" ? 0 : what === "glass" ? ref2(palette2.window || palette2.glass) : noLights ? role("frame") : role("light"));
+        made++;
+      }
+      if (!made) warnings.push("The way from the front doorway to the core is not clear, so there is no light slot: use the pyramid chambers floor plan, or try another seed.");
+    }
+    function frontStair(s = "S", covered = /* @__PURE__ */ new Set()) {
+      const NAME = { S: "south", N: "north", E: "east", W: "west" }, IN = { S: "N", N: "S", E: "W", W: "E" }[s];
+      const doorOn = (k) => (k ? plans[k].lay.sideDoors || [] : pyrEnts()).find((e) => e.side === s) || null;
+      const door = doorOn(N - 1);
+      if (!door) {
+        if (s === "S") warnings.push("The top floor has no doorway on its south side, so the pyramid has no stair up the front.");
+        else warnings.push(`The top floor has no doorway on its ${NAME[s]} side, so the pyramid has no stair up that side.`);
+        return;
+      }
+      const ns = s === "S" || s === "N", span = (e) => {
+        const ts = e.cells.map((c) => ns ? c[0] : c[1]);
+        return [Math.min(...ts), Math.max(...ts)];
+      };
+      const wallAt = () => {
+        if (PB) return { S: PB.z1, N: PB.z0, E: PB.x1, W: PB.x0 }[s];
+        const m = ns ? W2 >> 1 : L >> 1, T2 = (q2) => ns ? plans[0].T(m, q2) : plans[0].T(q2, m), n = ns ? L : W2;
+        if (s === "S" || s === "E") {
+          let q2 = n - 1;
+          while (q2 > 0 && T2(q2) === OUT) q2--;
+          return q2;
+        }
+        let q = 0;
+        while (q < n - 1 && T2(q) === OUT) q++;
+        return q;
+      };
+      const sg = s === "S" || s === "E" ? -1 : 1, w0 = wallAt();
+      const cell = (t, d) => ns ? [t, w0 + sg * d] : [w0 + sg * d, t];
+      const [x0, x1] = span(door), y0 = storeys[0].y;
+      const triple = pyramidTriple(cfg, pyrBody.plan), land = triple ? TRIPLE_LAND : 0;
+      const { h, surf, top, from } = frontStairProfile(N, pyrBody.inset, rise, land);
+      const fill = role("base"), step = stairRef(ascOf(IN), false), lamp = noLights ? fill : role("light");
+      for (let d = from; d < top; d++) {
+        const hd = h.get(d), sd = surf(d), prev = d > from ? h.get(d - 1) : 0, next = h.get(d + 1), yTop = y0 + hd;
+        for (let t = x0 - 1; t <= x1 + 1; t++) {
+          const [x, z] = cell(t, d), bal = t < x0 || t > x1;
+          for (let y = d < 0 ? y0 : y0 + sd + 1; y < yTop; y++) setAbs(x, y, z, fill);
+          if (hd > sd || d < 0 || prev < hd || bal) setAbs(x, yTop, z, !bal && prev < hd ? step : fill);
+          for (let y = yTop + 1; y <= yTop + 4; y++) setAbs(x, y, z, 0);
+          if (bal && next > hd && AC) setAbs(x, yTop, z, shapedRole("base", null, wedgeUp(IN)));
+          if (bal && next === hd && prev === hd && (d - from) % 4 === 2 && !(triple && hd === sd)) setAbs(x, yTop + 1, z, lamp);
+        }
+      }
+      if (triple) sideFlights();
+      if (pyrBody.plan === "temple") for (const t of [x0 - 1, x1 + 1]) {
+        const [x, z] = cell(t, from - 1);
+        if (inb(x, z) && airAt(x, y0 + 1, z)) setAbs(x, y0 + 1, z, noLights ? fill : ref2(palette2.bar || palette2.base));
+      }
+      function sideFlights() {
+        const [lo, hi] = ns ? ["W", "E"] : ["N", "S"], out = -land - 1;
+        for (const [t0, dt, asc] of [[x0 - 1, -1, hi], [x1 + 1, 1, lo]]) {
+          const up = stairRef(ascOf(asc), false);
+          for (let j = 0; j < rise; j++) for (let d = j ? out : -land; d < 0; d++) {
+            const [x, z] = cell(t0 + dt * j, d), hj = rise - j, bal = d === out;
+            if (!inb(x, z)) continue;
+            for (let y = y0; y < y0 + hj; y++) setAbs(x, y, z, fill);
+            setAbs(x, y0 + hj, z, !bal ? up : AC ? shapedRole("base", null, wedgeUp(asc)) : fill);
+            for (let y = y0 + hj + 1; y <= y0 + hj + 4; y++) setAbs(x, y, z, 0);
+          }
+        }
+        const pier = role("pillar"), lintel = role("frame"), yR = y0 + rise + 5;
+        for (let t = x0 - 1; t <= x1 + 1; t++) for (let d = out; d <= 0; d++) {
+          const [x, z] = cell(t, d), edgeT = t < x0 || t > x1, edgeD = d === out || d === 0;
+          if (edgeT && edgeD) for (let y = y0 + rise - (d < 0 ? 1 : 0); y < yR; y++) setAbs(x, y, z, pier);
+          const mid = Math.abs(2 * t - x0 - x1) <= 1 && 2 * d === out;
+          setAbs(x, yR, z, mid && !noLights ? role("light") : edgeT || edgeD ? lintel : fill);
+          if (edgeT && edgeD) setAbs(x, yR + 1, z, fill);
+        }
+      }
+      function tunnel(e, a, b) {
+        if (triple) return false;
+        if (pyramidStairSides(cfg, pyrBody.plan).length < 2) return false;
+        const [cx2, cz2] = e.cells[0];
+        let dh = 0;
+        while (dh < lowH && airAt(cx2, y0 + 1 + dh, cz2)) dh++;
+        if (dh < 2 || !(h.get(-1) >= dh + 1)) return false;
+        for (let t = Math.min(a, x0 - 1); t <= Math.max(b, x1 + 1); t++) {
+          const [x, z] = cell(t, -1);
+          for (let y = y0 + 1; y <= y0 + dh; y++) setAbs(x, y, z, 0);
+          if (!vox[idx(x, y0, z)]) setAbs(x, y0, z, fill);
+          const v = vox[idx(x, y0 + h.get(-1), z)];
+          if ((t < x0 || t > x1) && v && pal[v].shape != null) setAbs(x, y0 + h.get(-1), z, fill);
+        }
+        for (const t of [Math.min(a, x0 - 1) - 1, Math.max(b, x1 + 1) + 1]) {
+          const [x, z] = cell(t, -1);
+          if (inb(x, z)) for (let y = y0 + 1; y <= y0 + dh; y++) {
+            const v = vox[idx(x, y, z)];
+            if (v && pal[v].shape != null) setAbs(x, y, z, fill);
+          }
+        }
+        return true;
+      }
+      for (let k = 0; k < N - 1; k++) {
+        const e = doorOn(k), d = k * pyrBody.inset - 1;
+        if (!e || !(h.get(d) > surf(d))) continue;
+        const [a, b] = span(e), wide = triple && !k ? rise : 1;
+        if (b < x0 - wide || a > x1 + wide) continue;
+        if (!k && tunnel(e, a, b)) continue;
+        for (const [x, z] of e.cells) for (let y = storeys[k].y + 1; y <= storeys[k].y + lowH; y++) if (airAt(x, y, z)) setAbs(x, y, z, role("wall"));
+        if (!k) covered.add(e);
+      }
+    }
+    function taludTablero() {
+      const frame = ref2(palette2.frame || palette2.base), fill = role("base");
+      for (const st of storeys) {
+        if (!st.k) continue;
+        const P = plans[st.k], y1 = st.y + 1;
+        const yTop = st.y + clearH(st, st.top ? P.spaces.find((s) => s.kind === "hub" && s.area) : null);
+        const runs2 = /* @__PURE__ */ new Map();
+        for (let z = 1; z < L - 1; z++) for (let x = 1; x < W2 - 1; x++) {
+          if (P.T(x, z) !== WALL) continue;
+          const outs = D4.filter(([, dx2, dz2]) => P.T(x + dx2, z + dz2) === OUT);
+          if (outs.length !== 1) continue;
+          const [d, dx, dz] = outs[0], nx = x + dx, nz = z + dz;
+          let ok = !!vox[idx(nx, st.y, nz)] && !emits(vox[idx(nx, st.y, nz)]);
+          for (let y = y1; y <= yTop && ok; y++) if (!vox[idx(x, y, z)] || !airAt(nx, y, nz)) ok = false;
+          if (ok) runs2.set(at(nx, nz), d);
+        }
+        const along = (i, d) => d === "E" || d === "W" ? [i - W2, i + W2] : [i - 1, i + 1];
+        for (const [i, d] of [...runs2]) if (along(i, d).some((j) => runs2.get(j) !== d && [...Array(yTop - st.y + 1).keys()].some((t) => vox[idx(j % W2, y1 + t, j / W2 | 0)]))) runs2.delete(i);
+        for (const [i, d] of runs2) {
+          const x = i % W2, z = i / W2 | 0, tx = d === "E" || d === "W" ? 0 : 1, tz = 1 - tx;
+          const post = [-1, 1].some((s) => runs2.get(at(x + s * tx, z + s * tz)) !== d);
+          for (let y = y1; y <= yTop; y++) {
+            if (post) setAbs(x, y, z, y === yTop || y === y1 + 1 ? frame : fill);
+            else if (y === y1) setAbs(x, y, z, AC ? shapedRole("base", null, wedgeUp(OPP[d])) : stairRef(ascOf(OPP[d]), false));
+            else if (y === y1 + 1 || y === yTop) setAbs(x, y, z, frame);
+          }
+        }
+      }
+    }
+    function buttresses() {
+      const fill = role("base"), cap = role("frame");
+      for (const st of storeys) {
+        if (st.top) continue;
+        const P = plans[st.k], y1 = st.y + 1, yTop = st.y + lowH, cells = [];
+        for (let z = 1; z < L - 1; z++) for (let x = 1; x < W2 - 1; x++) {
+          if (P.T(x, z) !== WALL || !inPB(x, z)) continue;
+          const outs = D4.filter(([, dx2, dz2]) => P.T(x + dx2, z + dz2) === OUT);
+          if (outs.length !== 1) continue;
+          const [, dx, dz] = outs[0], nx = x + dx, nz = z + dz;
+          const m = Math.abs(dx ? 2 * z - PB.z0 - PB.z1 : 2 * x - PB.x0 - PB.x1);
+          if (![5, 6, 7, 8].includes(m % 12)) continue;
+          let ok = !st.k || !!vox[idx(nx, st.y, nz)];
+          for (const o of [-1, 0, 1]) if (P.T(x + (dx ? 0 : o), z + (dx ? o : 0)) === DOOR) ok = false;
+          for (let y = y1; y <= yTop && ok; y++) {
+            const v = vox[idx(x, y, z)];
+            if (!v || pal[v].flags & 1 || [-1, 0, 1].some((o) => !airAt(nx + (dx ? 0 : o), y, nz + (dx ? o : 0)))) ok = false;
+          }
+          if (ok) cells.push([nx, nz]);
+        }
+        for (const [x, z] of cells) {
+          if (!st.k && !vox[idx(x, st.y, z)]) setAbs(x, st.y, z, fill);
+          for (let y = y1; y <= yTop; y++) setAbs(x, y, z, y === yTop ? cap : fill);
+        }
+      }
+    }
+    function landingPlatform() {
+      const st = storeys[N - 1], P = plans[N - 1], ceil = st.y + topH({}) + 1;
+      let x0 = W2, x1 = 0, z0 = L, z1 = 0;
+      for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) if (P.T(x, z) !== OUT) {
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        z0 = Math.min(z0, z);
+        z1 = Math.max(z1, z);
+      }
+      const bar = noLights ? role("accent") : ref2(palette2.bar || palette2.accent), R3 = Math.min(x1 - x0, z1 - z0) / 2 - 3;
+      for (let z = z0 + 1; z < z1; z++) for (let x = x0 + 1; x < x1; x++) {
+        const v = vox[idx(x, ceil, z)], dx = Math.abs(x - (x0 + x1) / 2), dz = Math.abs(z - (z0 + z1) / 2);
+        if (!v || emits(v) || pal[v].shape != null || pal[v].flags & 1 || !airAt(x, ceil + 1, z)) continue;
+        const corner = Math.min(x - x0, x1 - x) === 2 && Math.min(z - z0, z1 - z) === 2;
+        const cross = Math.min(dx, dz) < 1 && Math.max(dx, dz) < 3;
+        if (corner || cross) setAbs(x, ceil, z, bar);
+        else if (Math.abs(Math.hypot(dx, dz) - R3) < 0.55) setAbs(x, ceil, z, role("accent"));
+      }
+      const occ = used.get(st.y), full = (x, y, z) => {
+        const v = vox[idx(x, y, z)];
+        return !!v && !pal[v].fixed && pal[v].shape == null;
+      };
+      const clear = (x, z, id, trim2 = false) => {
+        if (P.T(x, z) !== FLOOR || P.SID(x, z) !== id || occ?.[at(x, z)] || !full(x, st.y, z) || !full(x, ceil, z)) return false;
+        for (let y = st.y + 1; y < ceil; y++) {
+          const v = vox[idx(x, y, z)];
+          if (v && !(trim2 && pal[v].shape != null)) return false;
+        }
+        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (P.T(x + dx, z + dz) === DOOR || P.T(x + dx, z + dz) === VOID) return false;
+        return !pads.some((p) => p.k === N - 1 && x >= p.x - 1 && x <= p.x + p.w && z >= p.z - 1 && z <= p.z + p.l);
+      };
+      const live = P.spaces.filter((s) => s.area > 0 && s.box).sort((a, b) => (b.kind === "hub") - (a.kind === "hub") || (a.kind === "corridor") - (b.kind === "corridor") || b.area - a.area);
+      for (const free of [false, true]) for (const sp of live) for (let z = sp.box.z0; z <= sp.box.z1; z++) for (let x = sp.box.x0; x <= sp.box.x1; x++) {
+        if (!clear(x, z, sp.id, !free) || pal[vox[idx(x, ceil, z)]].flags & 1) continue;
+        for (const [dx, dz, meta] of [[0, 1, 2], [0, -1, 3], [1, 0, 4], [-1, 0, 5]]) {
+          const lx = x - dx, lz = z - dz;
+          if (!free && [-2, -1, 1, 2].some((o) => P.T(x + (dz ? o : 0), z + (dx ? o : 0)) !== FLOOR || P.T(x + dx + (dz ? o : 0), z + dz + (dx ? o : 0)) !== WALL)) continue;
+          if ((free ? P.T(x + dx, z + dz) !== FLOOR : P.T(x + dx, z + dz) !== WALL) || !clear(lx, lz, sp.id) || P.T(lx - dx, lz - dz) !== FLOOR || !airAt(lx - dx, st.y + 1, lz - dz) || !airAt(lx, ceil + 1, lz)) continue;
+          const lv = ref2({ id: "minecraft:ladder", meta, label: "Ladder", color: "8a6a3e", flags: 1 | 4 });
+          pal[lv].fixed = true;
+          for (let y = st.y + 1; y < ceil; y++) setAbs(x, y, z, role("pillar", sp.id));
+          if (emits(vox[idx(x, ceil, z)])) setAbs(x, ceil, z, role("ceiling", sp.id));
+          for (let y = st.y + 1; y <= ceil; y++) setAbs(lx, y, lz, lv);
+          return;
+        }
+      }
+      warnings.push("The top floor had no room for a ladder up to the landing platform.");
+    }
+    function ridgeLines() {
+      const glowOf = (v) => {
+        const p = pal[v];
+        if (!p || p.glow || p.light || p.shape == null && p.flags & 1 || p.id === "minecraft:water") return v;
+        return p.shape == null ? ref2({ ...p, glow: true, label: `Glowing ${p.label || p.id}` }) : ref2({ ...p, glow: true }, { shape: p.shape, side: p.side, turn: p.turn, cut: p.cut });
+      };
+      const lit = new Uint8Array(W2 * L * H);
+      const glowAt = (x, y, z) => {
+        const i = idx(x, y, z);
+        if (!lit[i] && vox[i]) {
+          vox[i] = glowOf(vox[i]);
+          lit[i] = 1;
+        }
+      };
+      const curvy = (P, x, z) => {
+        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+          const s = P.SID(x + dx, z + dz);
+          if (s >= 0 && P.spaces[s] && (P.spaces[s].round || P.spaces[s].shape === "octagon")) return true;
+        }
+        return false;
+      };
+      const colTop = (x, z, y0) => {
+        let y = H - 1;
+        while (y > y0 && !vox[idx(x, y, z)]) y--;
+        return y;
+      };
+      for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
+        let kTop = -1;
+        for (let k = 0; k < N; k++) if (plans[k].T(x, z) !== OUT) kTop = k;
+        if (kTop < 0) continue;
+        for (let k = 0; k <= kTop; k++) {
+          const P = plans[k], t = P.T(x, z);
+          if (t !== WALL) continue;
+          const outs = D4.filter(([, dx, dz]) => !inb(x + dx, z + dz) || P.T(x + dx, z + dz) === OUT).map(([d]) => d);
+          const y0 = storeys[k].y, y1 = k < kTop ? storeys[k + 1].y - 1 : colTop(x, z, y0);
+          if (outs.length === 2 && OPP[outs[0]] !== outs[1] && !curvy(P, x, z)) for (let y = y0; y <= y1; y++) glowAt(x, y, z);
+          if (k === kTop && outs.length) glowAt(x, y1, z);
+        }
+      }
+    }
+    function roofCombs() {
+      const wallB = role("wall"), cap = noLights ? wallB : ref2(palette2.bar || palette2.wall);
+      const district2 = lays.some((l) => l.spaces.some((s) => s.bld != null));
+      const flat = (sp) => sp.box && sp.area > 0 && !sp.round && !pyr(sp) && !pointed(sp) && sp.kind !== "corridor" && !sp.temple && !(PT && PT !== "flat" && inPB(sp.box.x0, sp.box.z0));
+      const done = /* @__PURE__ */ new Set();
+      let made = 0;
+      for (let k = N - 1; k >= 0; k--) {
+        const P = plans[k], groups = /* @__PURE__ */ new Map();
+        for (const sp of P.spaces) if (sp.box && sp.area > 0 && sp.kind !== "corridor") {
+          const g = district2 && sp.bld != null ? `b${sp.bld}` : district2 ? `s${sp.id}` : "all";
+          if (!groups.has(g)) groups.set(g, []);
+          groups.get(g).push(sp);
+        }
+        for (const [g, list] of groups) {
+          if (done.has(g)) continue;
+          done.add(g);
+          const hubs = list.filter((s) => s.kind === "hub"), top = Math.max(...list.map((s) => s.area));
+          for (const sp of hubs.length ? hubs : list.filter((s) => s.area === top)) {
+            if (!flat(sp)) continue;
+            const b = sp.box;
+            let over = false;
+            for (let kk = k + 1; kk < N && !over; kk++) for (let z = b.z0; z <= b.z1 && !over; z++) for (let x = b.x0; x <= b.x1; x++) if (plans[kk].T(x, z) !== OUT) {
+              over = true;
+              break;
+            }
+            if (over) continue;
+            const alongX = b.x1 - b.x0 >= b.z1 - b.z0;
+            const a0 = alongX ? b.x0 : b.z0, a1 = alongX ? b.x1 : b.z1, c0 = alongX ? b.z0 : b.x0, c1 = alongX ? b.z1 : b.x1;
+            if (a1 - a0 < 6 || c1 - c0 < 2) continue;
+            const rows = (c0 + c1) % 2 ? [(c0 + c1 - 1) / 2, (c0 + c1 + 1) / 2] : [(c0 + c1) / 2];
+            const xz = (a, c) => alongX ? [a, c] : [c, a];
+            const roofAt = (a, c) => {
+              const [x, z] = xz(a, c);
+              let y = H - 1;
+              while (y > storeys[k].y && !vox[idx(x, y, z)]) y--;
+              return y;
+            };
+            let y0 = 0;
+            for (const c of rows) for (let a = a0 + 1; a <= a1 - 1; a++) y0 = Math.max(y0, roofAt(a, c));
+            if (y0 + 4 >= H) continue;
+            for (const c of rows) for (let a = a0 + 1; a <= a1 - 1; a++) {
+              const [x, z] = xz(a, c);
+              for (let y = roofAt(a, c) + 1; y <= y0; y++) setAbs(x, y, z, wallB);
+            }
+            for (let t = 0; t < 3; t++) {
+              const p0 = a0 + 1 + 2 * t, p1 = a1 - 1 - 2 * t, ya = y0 + 1 + 3 * t;
+              if (p1 - p0 < 2 || ya + 2 >= H) break;
+              for (const c of rows) for (let a = p0; a <= p1; a++) for (let y = ya; y < ya + 3; y++) {
+                const [x, z] = xz(a, c);
+                const hole = y === ya + 1 && p1 - p0 >= 4 && Math.min(a - p0, p1 - a) % 2 === 1;
+                setAbs(x, y, z, hole ? 0 : y === ya + 2 ? cap : wallB);
+              }
+            }
+            made++;
+          }
+        }
+      }
+      if (!made) warnings.push("No building had a flat roof over its core or largest room for a roof comb (round rooms and pyramid roofs get none).");
+    }
+    function roofComb() {
+      const st = storeys[N - 1], P = plans[N - 1], sp = P.spaces.find((s) => s.kind === "hub" && s.area);
+      if (!sp) return;
+      const b = sp.box, zc = b.z0 + b.z1 >> 1, xc = (b.x0 + b.x1) / 2;
+      let y0 = H - 1;
+      while (y0 > st.y && !vox[idx(Math.round(xc), y0, zc)]) y0--;
+      const wallB = role("wall"), cap = noLights ? wallB : ref2(palette2.bar || palette2.wall);
+      const roofAt = (x) => {
+        let y = y0;
+        while (y > st.y && !vox[idx(x, y, zc)]) y--;
+        return y;
+      };
+      for (let x = b.x0 + 1; x <= b.x1 - 1; x++) for (let y = roofAt(x) + 1; y <= y0; y++) setAbs(x, y, zc, wallB);
+      for (let t = 0; t < 3; t++) {
+        const x0 = b.x0 + 1 + 2 * t, x1 = b.x1 - 1 - 2 * t, ya = y0 + 1 + 3 * t;
+        if (x1 - x0 < 2 || ya + 2 >= H) break;
+        for (let x = x0; x <= x1; x++) for (let y = ya; y < ya + 3; y++) {
+          const hole = y === ya + 1 && x1 - x0 >= 4 && Math.min(x - x0, x1 - x) % 2 === 1;
+          setAbs(x, y, zc, hole ? 0 : y === ya + 2 ? cap : wallB);
+        }
+      }
+    }
+    function pylonChapels() {
+      const ents = pyrEnts(), sides = chapelSides(cfg), done = [];
+      for (const s of sides) {
+        const e = ents.find((f) => f.side === s);
+        if (e) done.push(e);
+      }
+      if (!done.length && ents.length) done.push(ents[0]);
+      if (!done.length) warnings.push("The ground floor has no outside doorway, so the pyramid has no chapel.");
+      for (const e of done) {
+        const [ox, oz] = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] }[e.side], tx = oz ? 1 : 0, tz = ox ? 1 : 0;
+        const ts = e.cells.map(([x, z]) => x * tx + z * tz), t0 = Math.min(...ts), t1 = Math.max(...ts), [wx, wz] = e.cells[0], y0 = storeys[0].y;
+        const cell = (t, j) => [tx ? t : wx + ox * j, tz ? t : wz + oz * j];
+        const dh = Math.max(2, Math.min(cfg.doorH | 0 || 7, lowH - 1)), yR = y0 + dh + 1;
+        let ok = true;
+        for (let j = 1; j <= 7; j++) for (let t = t0 - 4; t <= t1 + 4; t++) {
+          const [x, z] = cell(t, j);
+          if (!inb(x, z) || plans[0].T(x, z) !== OUT) ok = false;
+        }
+        if (!ok) {
+          warnings.push("There is no room in front of the pyramid for its chapel.");
+          continue;
+        }
+        const wallB = role("wall"), base = role("base"), frame = role("frame"), lamp = noLights ? wallB : role("light");
+        for (let j = 1; j <= 7; j++) for (let t = t0 - 4; t <= t1 + 4; t++) {
+          const [x, z] = cell(t, j), off = t < t0 ? t0 - t : t > t1 ? t - t1 : 0, tower = j > 5;
+          if (!tower && off > 2) continue;
+          const wall = tower ? off > 0 : off === 2;
+          setAbs(x, y0, z, wall ? base : role("floor"));
+          for (let y = y0 + 1; y <= yR + 4; y++) setAbs(x, y, z, 0);
+          if (tower) {
+            for (let y = y0 + 1; y <= (wall ? yR + 3 : yR + 1); y++) if (wall || y >= yR) setAbs(x, y, z, y === yR + 3 || !wall ? frame : off === 1 || off === 4 ? base : wallB);
+            if (wall && j === 7 && (off === 2 || off === 3)) setAbs(x, y0 + Math.min(4, dh), z, off === 2 ? lamp : wallB);
+          } else {
+            for (let y = y0 + 1; y < yR; y++) if (wall) setAbs(x, y, z, j === 3 && y === y0 + 2 ? lamp : wallB);
+            setAbs(x, yR, z, wall ? frame : !noLights && j === 3 && Math.abs(2 * t - t0 - t1) <= 1 ? role("light") : role("ceiling"));
+          }
+        }
+      }
+    }
+    function portals() {
+      const ents = pyrEnts(), done = chapelSides(cfg).map((s) => ents.find((f) => f.side === s)).filter(Boolean);
+      if (!done.length && ents.length) done.push(ents[0]);
+      if (!done.length) warnings.push("The ground floor has no outside doorway, so the pyramid has no portal.");
+      for (const e of done) {
+        const [ox, oz] = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] }[e.side], tx = oz ? 1 : 0, tz = ox ? 1 : 0;
+        const ts = e.cells.map(([x, z]) => x * tx + z * tz), t0 = Math.min(...ts), t1 = Math.max(...ts), [wx, wz] = e.cells[0], y0 = storeys[0].y;
+        const cell = (t, j) => [tx ? t : wx + ox * j, tz ? t : wz + oz * j];
+        const dh = Math.max(2, Math.min(cfg.doorH | 0 || 7, lowH - 1)), roof = y0 + dh + 4;
+        let ok = true;
+        for (let j = 1; j <= 4; j++) for (let t = t0 - 5; t <= t1 + 5; t++) {
+          const [x, z] = cell(t, j);
+          if (!inb(x, z) || plans[0].T(x, z) !== OUT) ok = false;
+        }
+        if (!ok) {
+          warnings.push("There is no room in front of the pyramid for its portal.");
+          continue;
+        }
+        const body = role("base"), glow = noLights ? body : role("bar");
+        for (let j = 1; j <= 4; j++) for (let t = t0 - 5; t <= t1 + 5; t++) {
+          const [x, z] = cell(t, j), off = t < t0 ? t0 - t : t > t1 ? t - t1 : 0, wide = j - 1, high = y0 + dh + Math.min(2, j - 1);
+          const open = off <= wide, horn = off >= 4;
+          setAbs(x, y0, z, open ? role("floor") : body);
+          const top = j === 1 ? Math.min(roof, y0 + lowH + 1) : horn && j < 4 ? roof + 3 : roof;
+          for (let y = y0 + 1; y <= roof + 3; y++) {
+            if (open && y <= high) setAbs(x, y, z, 0);
+            else if (y <= top) setAbs(x, y, z, j === 4 && (off === 4 && y < roof || y === high + 1 && off < 4) || horn && y === top && top > roof ? glow : body);
+          }
+        }
+      }
+    }
+    function cornerFins() {
+      const y0 = storeys[0].y, body = role("base"), glow = noLights ? body : role("bar"), h = [0, lowH + 5, lowH + 2, Math.max(2, lowH - 2)];
+      for (const [x0, sx] of [[PB.x0, -1], [PB.x1, 1]]) for (const [z0, sz] of [[PB.z0, -1], [PB.z1, 1]]) {
+        const cells = [];
+        for (let a = 0; a <= 3; a++) for (let b = 0; b <= 3; b++) if (a + b && Math.abs(a - b) <= 1) cells.push([x0 + sx * a, z0 + sz * b, Math.max(a, b), a === b]);
+        if (cells.some(([x, z]) => !inb(x, z) || plans[0].T(x, z) !== OUT || !airAt(x, y0 + 1, z))) continue;
+        for (const [x, z, d, edge] of cells) for (let y = y0; y <= y0 + h[d]; y++) setAbs(x, y, z, edge && y > y0 + (h[d + 1] || 0) ? glow : body);
+        for (let y = y0 + 1; y <= y0 + lowH + 1; y++) {
+          const v = vox[idx(x0, y, z0)];
+          if (v && pal[v].shape != null) setAbs(x0, y, z0, body);
+        }
+      }
+    }
+    function decay() {
+      const ax = symAxes(cfg, W2, L) || [], gone = /* @__PURE__ */ new Set();
+      const fx = (x) => ax.includes("x") ? Math.min(x, W2 - 1 - x) : x, fz = (z) => ax.includes("z") ? Math.min(z, L - 1 - z) : z;
+      const hash = (x, y, z, n) => {
+        let v = Math.imul(cfg.seed | 0, 2654435761) ^ Math.imul(n, 668265263);
+        for (const c of [x, y, z]) {
+          v = Math.imul(v ^ c, 1540483477);
+          v ^= v >>> 15;
+        }
+        return ((v ^ v >>> 13) >>> 0) % 1e3;
+      };
+      const wear = (x, y, z) => hash(fx(x) >> 2, y >> 1, fz(z) >> 2, 1) < 260 ? 380 : 40;
+      const picks = ["worn", "pillar", "frame", "wall"].map((n) => roleBlock(n)).filter(Boolean);
+      const old = (i) => {
+        const p = pal[vox[i]], worn = picks.find((b) => matKey(b) !== matKey(p)) || picks[0];
+        vox[i] = p.shape == null ? ref2(worn) : ref2(worn, { shape: p.shape, side: p.side, turn: p.turn, cut: p.cut });
+      };
+      const plain = (p) => p && !p.glow && !p.light && (p.shape != null || !p.fixed && !(p.flags & 1));
+      const caseK = matKey(palette2.spire || palette2.slope || palette2.base), wallK = matKey(palette2.wall);
+      for (const i of faceCells) {
+        const x = i % W2, z = (i / W2 | 0) % L, y = i / (W2 * L) | 0, p = pal[vox[i]];
+        if (!plain(p) || matKey(p) !== caseK) continue;
+        const lower = pal[vox[i - W2 * L]], r = hash(fx(x), y, fz(z), 2), w = wear(x, y, z);
+        if (p.shape != null && r < w / 6 && lower && lower.shape == null && matKey(lower) === caseK && faceCells.has(i - W2 * L)) {
+          vox[i] = 0;
+          gone.add(i);
+        } else if (r < w) old(i);
+      }
+      for (const st of storeys) {
+        if (shell && st.k > 0 && st.k <= KF) continue;
+        const P = plans[st.k];
+        for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
+          if (P.T(x, z) !== WALL || !inPB(x, z) || !D4.some(([, dx, dz]) => P.T(x + dx, z + dz) === OUT)) continue;
+          for (let y = st.y + 1; y <= st.y + (st.top ? maxTop : lowH); y++) {
+            const i = idx(x, y, z), p = pal[vox[i]];
+            if (plain(p) && p.shape == null && matKey(p) === wallK && hash(fx(x), y, fz(z), 3) < wear(x, y, z)) old(i);
+          }
+        }
+      }
+      return gone;
+    }
+    function entrancePassage() {
+      const ents = pyrEnts(), e = ents.find((f) => f.side === "S") || ents[0];
+      if (!e) {
+        warnings.push("The ground floor has no outside doorway, so it has no entrance passage.");
+        return;
+      }
+      const OUTV = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] }, [ox, oz] = OUTV[e.side], tx = oz ? 1 : 0, tz = ox ? 1 : 0;
+      const ts = e.cells.map(([x, z]) => x * tx + z * tz), t0 = Math.min(...ts), t1 = Math.max(...ts), w = t1 - t0 + 1;
+      const [wx, wz] = e.cells[0], y0 = storeys[0].y;
+      const cell = (t, j) => [tx ? t : wx + ox * j, tz ? t : wz + oz * j];
+      const dh = Math.max(2, Math.min(cfg.doorH | 0 || 7, lowH - 1));
+      for (let j = 1; j <= 3; j++) for (const t of [t0 - 1, t1 + 1]) {
+        const [x, z] = cell(t, j);
+        if (!inb(x, z) || plans[0].T(x, z) !== OUT) return;
+      }
+      const wallB = role("wall"), base = role("base"), plug = role("pillar"), lamp = noLights ? wallB : role("light");
+      const lowSide = tx ? "W" : "N", highSide = tx ? "E" : "S";
+      for (let j = 1; j <= 3; j++) for (let t = t0 - 1; t <= t1 + 1; t++) {
+        const [x, z] = cell(t, j), side2 = t < t0 || t > t1, u = t - t0, m = Math.min(u, w - 1 - u);
+        setAbs(x, y0, z, side2 ? base : role("floor"));
+        for (let y = y0 + 1; y <= y0 + dh; y++) setAbs(x, y, z, side2 ? j === 2 && y === y0 + 2 ? lamp : wallB : 0);
+        if (!side2 && j !== 2) setAbs(x, y0 + dh, z, plug);
+        let c = 1;
+        for (; c <= Math.ceil(w / 2); c++) {
+          const y = y0 + dh + c;
+          if (side2 || m < c - 1) setAbs(x, y, z, base);
+          else if (m === c - 1) setAbs(x, y, z, u === w - 1 - u ? base : stairRef(ascOf(u < w - 1 - u ? lowSide : highSide), true));
+        }
+        setAbs(x, y0 + dh + c, z, base);
+      }
+    }
+    function grandGallery() {
+      let made = 0;
+      const zS = southWall(), gx0 = W2 % 2 ? (W2 - 3) / 2 : W2 / 2 - 1, gx1 = W2 % 2 ? gx0 + 2 : gx0 + 1;
+      const wallish = (t) => t === WALL || t === DOOR;
+      for (let k = 0; k < N - 1; k++) {
+        const P = plans[k], Q = plans[k + 1], st = storeys[k], zD = zS - k * rise, ceil = st.y + lowH + 1;
+        let ok = true;
+        for (let x = gx0; x <= gx1; x++) if (!wallish(P.T(x, zD)) || !wallish(Q.T(x, zD - rise)) || Q.T(x, zD - rise - 1) !== FLOOR) ok = false;
+        for (let i = 1; i < rise && ok; i++) for (let x = gx0; x <= gx1; x++) {
+          const z = zD - i;
+          if (P.T(x, z) !== FLOOR) ok = false;
+          for (let y = st.y + 1; y < ceil && ok; y++) {
+            const v = vox[idx(x, y, z)];
+            if (v && pal[v].fixed && pal[v].shape == null) ok = false;
+          }
+        }
+        if (!ok) continue;
+        const step = stairRef(ascOf("N"), false), rail = ref2(palette2.rail || palette2.glass), hole = [], cleared = [];
+        for (let x = gx0; x <= gx1; x++) for (let i = 1; i <= 3; i++) {
+          setAbs(x, st.y + i, zD, 0);
+          setAbs(x, storeys[k + 1].y + i, zD - rise, 0);
+        }
+        for (let i = 1; i < rise; i++) for (let x = gx0; x <= gx1; x++) {
+          const z = zD - i, y = st.y + i;
+          for (let yy = st.y + 1; yy < y; yy++) setAbs(x, yy, z, role("wall"));
+          setAbs(x, y, z, step);
+          for (let yy = y + 1; yy <= y + 3; yy++) {
+            if (yy === ceil && vox[idx(x, yy, z)]) hole.push([x, z]);
+            if (vox[idx(x, yy, z)]) cleared.push([x, yy, z]);
+            setAbs(x, yy, z, 0);
+          }
+        }
+        const inHole = new Set(hole.map(([x, z]) => at(x, z)));
+        for (const [x, z] of hole) for (const [, dx, dz] of D4) {
+          const nx = x + dx, nz = z + dz;
+          if (!inb(nx, nz) || inHole.has(at(nx, nz)) || dz < 0) continue;
+          if (vox[idx(nx, ceil, nz)] && airAt(nx, ceil + 1, nz) && plans[k + 1].T(nx, nz) === OUT) setAbs(nx, ceil + 1, nz, rail);
+        }
+        const Pv = (x, y, z) => {
+          if (!inb(x, z) || y < 0 || y >= H) return null;
+          const v = vox[idx(x, y, z)];
+          return v ? pal[v] : null;
+        };
+        for (const [x, y, z] of cleared) for (const d of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]]) {
+          const nx = x - d[0], ny = y - d[1], nz = z - d[2], p = Pv(nx, ny, nz);
+          if (p && p.shape != null && faceSeam(Pv, nx, ny, nz, d)) setAbs(nx, ny, nz, role("base"));
+        }
+        made++;
+      }
+      if (made < N - 1) warnings.push(`The Grand Gallery fits ${made ? `only ${made} of the ${N - 1} flights` : "none of its flights"}: it needs open floor (a passage) running in from the middle of each floor's south wall, clear of other stairs.`);
+    }
+    function corbels(st) {
+      const P = plans[st.k], base = role("base");
+      const wallish = (t) => t === WALL || t === DOOR || t === OUT;
+      for (let z = 1; z < L - 1; z++) for (let x = 1; x < W2 - 1; x++) {
+        const s = P.SID(x, z);
+        if (P.T(x, z) !== FLOOR || s < 0 || P.spaces[s].kind !== "corridor") continue;
+        const ceil = st.y + clearH(st, P.spaces[s]) + 1;
+        if (!vox[idx(x, ceil, z)] || clearH(st, P.spaces[s]) < 4) continue;
+        let stair = false;
+        for (let y = st.y + 1; y < ceil; y++) {
+          const v = vox[idx(x, y, z)];
+          if (v && pal[v].fixed && pal[v].shape == null) stair = true;
+        }
+        if (stair) continue;
+        const walls = D4.filter(([, dx, dz]) => wallish(P.T(x + dx, z + dz))).map(([d]) => d);
+        const second = D4.filter(([d, dx, dz]) => !walls.length && P.T(x + dx, z + dz) === FLOOR && wallish(P.T(x + 2 * dx, z + 2 * dz))).map(([d]) => d);
+        const put = (y, v) => {
+          if (airAt(x, y, z)) setAbs(x, y, z, v);
+        };
+        if (walls.length === 1) {
+          put(ceil - 2, stairRef(ascOf(walls[0]), true));
+          put(ceil - 1, base);
+        } else if (walls.length > 1 && !(walls.length === 2 && OPP[walls[0]] === walls[1])) {
+          put(ceil - 2, base);
+          put(ceil - 1, base);
+        } else if (second.length === 1) put(ceil - 1, stairRef(ascOf(second[0]), true));
+      }
+    }
+    function niches(st, plain = false) {
+      if (noLights) return;
+      const P = plans[st.k], lamp = role("light"), frame = role("frame");
+      const walls = plain ? new Set(P.spaces.map((s) => role("wall", s.id)).concat(role("wall"))) : null;
+      const even = (t, M) => Math.abs(2 * t - (M - 1)) % 8 === (M - 1) % 2;
+      for (let z = 1; z < L - 1; z++) for (let x = 1; x < W2 - 1; x++) {
+        if (P.T(x, z) !== WALL) continue;
+        const pass2 = D4.find(([, dx, dz]) => {
+          const s = P.SID(x + dx, z + dz);
+          return P.T(x + dx, z + dz) === FLOOR && s >= 0 && P.spaces[s].kind === "corridor";
+        });
+        if (!pass2) continue;
+        const alongX = !pass2[1];
+        if (alongX ? !(P.T(x - 1, z) === WALL && P.T(x + 1, z) === WALL) : !(P.T(x, z - 1) === WALL && P.T(x, z + 1) === WALL)) continue;
+        let door = false;
+        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (P.T(x + dx, z + dz) === DOOR) door = true;
+        if (door || !(alongX ? even(x, W2) : even(z, L))) continue;
+        const y = st.y + (plain ? 3 : 2);
+        if (!vox[idx(x, y, z)] || pal[vox[idx(x, y, z)]].shape != null) continue;
+        if (plain && (!walls.has(vox[idx(x, y, z)]) || !walls.has(vox[idx(x, y + 1, z)]) || clearH(st, P.spaces[P.SID(x + pass2[1], z + pass2[2])]) < 5)) continue;
+        setAbs(x, y, z, lamp);
+        setAbs(x, y + 1, z, frame);
+      }
+    }
+    function falseDoors(st) {
+      const P = plans[st.k];
+      if (lowH < 5) return;
+      for (const sp of P.spaces) {
+        if (!sp.area || sp.kind !== "room") continue;
+        for (const [side2, dx, dz] of D4) {
+          const cells = [];
+          for (let z = 1; z < L - 1; z++) for (let x = 1; x < W2 - 1; x++)
+            if (P.T(x, z) === WALL && P.T(x - dx, z - dz) === FLOOR && P.SID(x - dx, z - dz) === sp.id && P.T(x + dx, z + dz) === OUT) cells.push([x, z]);
+          if (cells.length < 7) continue;
+          const ts = cells.map(([x, z]) => dx ? z : x).sort((p, q) => p - q);
+          if (ts[ts.length - 1] - ts[0] + 1 !== ts.length) continue;
+          const w = ts.length % 2 ? 3 : 4, t0 = ts[0] + (ts.length - w >> 1), line = dx ? cells[0][0] : cells[0][1];
+          for (let t = t0; t < t0 + w; t++) {
+            const [x, z] = dx ? [line, t] : [t, line], edge = t === t0 || t === t0 + w - 1;
+            for (let y = st.y + 1; y <= st.y + 4; y++) setAbs(x, y, z, edge || y === st.y + 4 ? role("frame", sp.id) : role("accent", sp.id));
+          }
+          void side2;
+        }
+      }
+    }
+    function hiddenChamber() {
+      const P0 = plans[0], live = P0.spaces.filter((s) => s.area > 0 && s.kind !== "corridor");
+      const core = live.find((s) => s.kind === "hub") || live.sort((a, b) => b.area - a.area)[0];
+      if (!core) return null;
+      const sub2 = new Uint8Array(W2 * L);
+      for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) if (P0.T(x, z) === FLOOR && P0.SID(x, z) === core.id) sub2[at(x, z)] = 1;
+      for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
+        const i = at(x, z);
+        if (sub2[i]) {
+          setAbs(x, 0, z, !noLights && onGrid(x, z) ? role("light") : role("floor", core.id));
+          continue;
+        }
+        let near = false;
+        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (inb(x + dx, z + dz) && sub2[at(x + dx, z + dz)]) near = true;
+        if (near) for (let y = 0; y < F2; y++) setAbs(x, y, z, role("subWall"));
+      }
+      sub2.core = core.id;
+      return sub2;
+    }
+    function shafts() {
+      const st = storeys[N - 1], P = plans[N - 1], y = st.y + 4, caseB = palette2.spire || palette2.slope || palette2.base;
+      const xs = W2 % 2 ? [(W2 - 1) / 2] : [W2 / 2 - 1, W2 / 2];
+      for (const dz of [-1, 1]) for (const x of xs) {
+        let z = dz > 0 ? L - 1 : 0;
+        while (z > 0 && z < L - 1 && P.T(x, z) === OUT) z -= dz;
+        if (P.T(x, z) !== WALL && P.T(x, z) !== DOOR) continue;
+        if (!noLights) setAbs(x, y, z, role("light"));
+        for (z += dz; inb(x, z) && airAt(x, y, z); z += dz) {
+          for (const [ox, oy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) if (!xs.includes(x + ox) || oy) {
+            if (airAt(x + ox, y + oy, z)) setAbs(x + ox, y + oy, z, ref2(caseB));
+          }
+        }
+        const v = inb(x, z) ? vox[idx(x, y, z)] : 0;
+        if (v && pal[v].shape != null && !noLights) {
+          const p = pal[v];
+          setAbs(x, y, z, ref2({ ...caseB, glow: true }, { shape: p.shape, side: p.side, turn: p.turn, cut: p.cut }));
+        }
+      }
+    }
+    function relieving() {
+      const st = storeys[N - 1], P = plans[N - 1], live = P.spaces.filter((s) => s.area > 0 && s.kind !== "corridor");
+      const core = live.find((s) => s.kind === "hub") || live.sort((a, b2) => b2.area - a.area)[0];
+      if (!core) return;
+      const b = core.box, yr = st.y + lowH + 1, beam = role("pillar"), wallB = role("wall"), roofB = palette2.base;
+      const inside = (x, z) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1;
+      const hid = (x, y2, z) => {
+        if (!airAt(x, y2, z)) return false;
+        for (let yy = y2 + 1; yy < H; yy++) if (vox[idx(x, yy, z)]) return true;
+        return false;
+      };
+      const clear = (y2) => {
+        for (let z = b.z0 - 1; z <= b.z1 + 1; z++) for (let x = b.x0 - 1; x <= b.x1 + 1; x++) if (!hid(x, y2, z)) return false;
+        return true;
+      };
+      let y = yr + 1;
+      for (let c = 0; c < 3 && clear(y) && clear(y + 1); c++, y += 2) {
+        for (let z = b.z0 - 1; z <= b.z1 + 1; z++) for (let x = b.x0 - 1; x <= b.x1 + 1; x++) {
+          if (!inside(x, z)) setAbs(x, y, z, wallB);
+          setAbs(x, y + 1, z, beam);
+        }
+      }
+      const half = Math.ceil((b.x1 - b.x0 + 3) / 2);
+      for (let j = 0; j < half; j++) {
+        const yy = y + j, xa = b.x0 - 1 + j, xb = b.x1 + 1 - j;
+        let ok = true;
+        for (let z = b.z0 - 1; z <= b.z1 + 1; z++) for (const x of /* @__PURE__ */ new Set([xa, xb])) if (!hid(x, yy, z)) ok = false;
+        if (!ok) break;
+        for (let z = b.z0 - 1; z <= b.z1 + 1; z++) {
+          if (xa === xb) setAbs(xa, yy, z, ref2(roofB));
+          else {
+            setAbs(xa, yy, z, AC ? ref2(roofB, { ...wedgeUp("E"), cut: "base" }) : ref2(roofB));
+            setAbs(xb, yy, z, AC ? ref2(roofB, { ...wedgeUp("W"), cut: "base" }) : ref2(roofB));
+            for (let x = xa + 1; x < xb; x++) setAbs(x, yy, z, ref2(roofB));
+          }
+        }
+      }
+    }
+    function keepAir(x, y, z) {
+      if (keep) keep.add(idx(x, y, z));
+    }
+    function tombStairs() {
+      for (let k = 0; k < N - 1; k++) {
+        curAcc = accs[k];
+        const sp = plans[k].spaces.find((s) => s.tombStair && s.area);
+        const y = storeys[k].y, n = storeys[k + 1].y - y;
+        if (k === N - 2) {
+          for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) if (plans[k].type[at(x, z)] !== OUT && plans[k + 1].type[at(x, z)] !== OUT) {
+            for (let yy = y + lowH + 2; yy < y + n; yy++) if (!vox[idx(x, yy, z)]) setAbs(x, yy, z, role("subWall"));
+          }
+        }
+        if (sp && tomb.hall && flight(y, n, plans[k], plans[k + 1], (s2) => role("wall", s2.id), null, sp.id, tomb.horiz ? ["N", "S"] : ["W", "E"])) continue;
+        if (sp && flight(y, n, plans[k], plans[k + 1], (s2) => role("wall", s2.id), null, sp.id)) continue;
+        if (sp && n === rise && spiral2(y, n, plans[k], plans[k + 1], sp.id, `tomb${k}`)) continue;
+        if (sp && ladder(y, n, plans[k], plans[k + 1], null, sp.id)) {
+          ladders.push(k);
+          warnings.push(`The stair hall on level ${N - 1 - k} had no space for stairs, so a ladder leads up from it.`);
+          continue;
+        }
+        unjoined.push(k);
+        warnings.push(`Level ${N - 1 - k} of the tomb has no way up to the level above.`);
+      }
+      curAcc = accs[0];
+    }
+    function tombPillars(st) {
+      const P = plans[st.k];
+      for (const sp of P.spaces) {
+        if (!sp.pillared || !sp.area) continue;
+        const b = sp.box, ceil = st.y + clearH(st, sp) + 1;
+        const line = (a0, a1) => {
+          const span = a1 - a0 - 4;
+          if (span < 4) return [];
+          const n = Math.floor(span / 4) + 1, s0 = a0 + 2 + (span - (n - 1) * 4 >> 1);
+          return Array.from({ length: n }, (_, i) => s0 + 4 * i);
+        };
+        for (const z of line(b.z0, b.z1)) for (const x of line(b.x0, b.x1)) {
+          let ok = P.T(x, z) === FLOOR && P.SID(x, z) === sp.id && !onPad(st, x, z) && !coffin.has(at(x, z) + W2 * L * st.k);
+          for (let dz = -2; dz <= 2 && ok; dz++) for (let dx = -2; dx <= 2; dx++) {
+            const t = P.T(x + dx, z + dz);
+            if (t === DOOR || Math.abs(dx) < 2 && Math.abs(dz) < 2 && t !== FLOOR) ok = false;
+          }
+          for (let y = st.y + 1; y < ceil && ok; y++) if (vox[idx(x, y, z)]) ok = false;
+          if (!ok || !vox[idx(x, ceil, z)] || emits(vox[idx(x, ceil, z)])) continue;
+          for (let y = st.y + 1; y < ceil; y++) setAbs(x, y, z, role(y === st.y + 1 || y === ceil - 1 ? "base" : "pillar", sp.id));
+        }
+      }
+    }
+    function tombWells(st) {
+      const P = plans[st.k];
+      for (const sp of P.spaces) {
+        if (!sp.well || !sp.area) continue;
+        const alongX = !!tomb.horiz, w0 = sp.well, mid = alongX ? (w0.z0 + w0.z1) / 2 : (w0.x0 + w0.x1) / 2;
+        const shift = (t) => alongX ? { ...w0, x0: w0.x0 + t, x1: w0.x1 + t } : { ...w0, z0: w0.z0 + t, z1: w0.z1 + t };
+        const fits = (q) => {
+          for (let z = q.z0; z <= q.z1; z++) for (let x = q.x0; x <= q.x1; x++) {
+            if (P.T(x, z) !== FLOOR || P.SID(x, z) !== sp.id) return false;
+            if (D4.some(([, dx, dz]) => P.T(x + dx, z + dz) === DOOR)) return false;
+          }
+          return true;
+        };
+        let r = null;
+        for (let t = 0; t < 40 && !r; t++) for (const u of t ? [t, -t] : [0]) if (!r && fits(shift(u))) r = shift(u);
+        if (!r) continue;
+        const walk = (x, z) => Math.abs((alongX ? z : x) - mid) < 1;
+        const pit = (x, z) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
+        for (let z = r.z0; z <= r.z1; z++) for (let x = r.x0; x <= r.x1; x++) {
+          if (!pit(x, z)) continue;
+          for (let y = st.y - 4; y <= st.y; y++) {
+            if (y === st.y && walk(x, z)) {
+              setAbs(x, y, z, role("frame"));
+              continue;
+            }
+            if (y === st.y - 4) {
+              setAbs(x, y, z, !noLights && walk(x, z) ? role("light") : role("subFloor"));
+              continue;
+            }
+            setAbs(x, y, z, 0);
+            keepAir(x, y, z);
+          }
+          for (const [, dx, dz] of D4) {
+            const nx = x + dx, nz = z + dz;
+            if (pit(nx, nz)) continue;
+            for (let y = st.y - 3; y < st.y; y++) setAbs(nx, y, nz, role("subWall"));
+          }
+        }
+      }
+    }
+    function tombWayBack() {
+      const P = plans[0], sp = P.spaces.find((s) => s.wayBack && s.area);
+      if (!sp) return;
+      const b = sp.box, cx2 = b.x0 + b.x1 >> 1, cz2 = b.z0 + b.z1 >> 1, y0 = storeys[0].y, gY = storeys[N - 1].y;
+      if (b.x1 - b.x0 !== 2 || b.z1 - b.z0 !== 2) return;
+      let foot = 0;
+      RING.forEach(([dx, dz], i) => {
+        if (D4.some(([, ex2, ez2]) => P.T(cx2 + dx + ex2, cz2 + dz + ez2) === DOOR)) foot = i;
+      });
+      const n = gY - y0, top = gY + 4;
+      const wall = role("wall"), lamp = noLights ? role("pillar") : role("light");
+      for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
+        const ring = Math.max(Math.abs(dx), Math.abs(dz)) === 2, x = cx2 + dx, z = cz2 + dz;
+        if (ring) for (let y = y0 + lowH + 1; y <= top; y++) setAbs(x, y, z, (dx === 0 || dz === 0) && y < gY && (y - y0) % 6 === 3 ? lamp : wall);
+        setAbs(x, top + 1, z, role("base"));
+      }
+      for (let y = y0 + 1; y <= top; y++) {
+        setAbs(cx2, y, cz2, (y - y0) % 4 === 3 ? lamp : role("pillar"));
+        for (const [dx, dz] of RING) {
+          setAbs(cx2 + dx, y, cz2 + dz, 0);
+          keepAir(cx2 + dx, y, cz2 + dz);
+        }
+      }
+      for (let i = 0; i < n; i++) {
+        const [dx, dz] = RING[(foot + 1 + i) % 8], [nx, nz] = RING[(foot + 2 + i) % 8];
+        const d = nx > dx ? "E" : nx < dx ? "W" : nz > dz ? "S" : "N";
+        setAbs(cx2 + dx, y0 + 1 + i, cz2 + dz, stairRef(ascOf(d), false));
+      }
+      const [lx, lz] = RING[(foot + 1 + n) % 8];
+      setAbs(cx2 + lx, gY, cz2 + lz, role("floor"));
+      const ex = cx2 + (lx ? 2 * lx : 0), ez = cz2 + (lx ? lz : 2 * lz);
+      for (let y = gY + 1; y <= gY + 3; y++) {
+        setAbs(ex, y, ez, 0);
+        keepAir(ex, y, ez);
+      }
+      setAbs(ex, gY, ez, role("floor"));
+    }
+    function tombEarth() {
+      const dirt = ref2(palette2.fillDirt || SOIL.dirt), grass = ref2(palette2.fillGrass || SOIL.grass), gY = storeys[N - 1].y;
+      let n = 0;
+      for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
+        const c = at(x, z);
+        for (let y = 0; y <= gY; y++) {
+          const i = idx(x, y, z);
+          if (vox[i] || keep.has(i)) continue;
+          let inside = false;
+          for (let k = 0; k < N && !inside; k++) if (plans[k].type[c] !== OUT && y >= storeys[k].y && (k === N - 1 || y <= (plans[k + 1].type[c] !== OUT ? storeys[k + 1].y : storeys[k].y + lowH + 1))) inside = true;
+          if (inside) continue;
+          vox[i] = y === gY ? grass : dirt;
+          n++;
+        }
+      }
+      return n;
+    }
+    function tombSurface() {
+      const top = storeys[N - 1], P = plans[N - 1], gY = top.y;
+      if (tomb.entrance === "mastaba") {
+        talus(P, gY + 1);
+        return 0;
+      }
+      if (tomb.entrance !== "rock") return 0;
+      const dirt = ref2(palette2.fillDirt || SOIL.dirt), grass = ref2(palette2.fillGrass || SOIL.grass);
+      const cells = [];
+      for (let i = 0; i < W2 * L; i++) if (P.type[i] !== OUT) cells.push(i);
+      if (!cells.length) return 0;
+      const front = tomb.horiz ? Math.max(...cells.map((i) => i % W2)) : Math.max(...cells.map((i) => i / W2 | 0));
+      let roofY = gY;
+      for (const i of cells) {
+        let y = H - 1;
+        while (y > gY && !vox[i + W2 * L * y]) y--;
+        roofY = Math.max(roofY, y);
+      }
+      const xs = cells.map((i) => i % W2), zs = cells.map((i) => i / W2 | 0), m = roofY - gY + 1;
+      const bx0 = Math.max(0, Math.min(...xs) - m), bx1 = Math.min(W2 - 1, Math.max(...xs) + m), bz0 = Math.max(0, Math.min(...zs) - m), bz1 = Math.min(L - 1, Math.max(...zs) + m);
+      let n = 0;
+      for (let z = bz0; z <= bz1; z++) for (let x = bx0; x <= bx1; x++) {
+        if ((tomb.horiz ? x : z) >= front) continue;
+        let d = 99;
+        for (const i of cells) d = Math.min(d, Math.max(Math.abs(i % W2 - x), Math.abs((i / W2 | 0) - z)));
+        const h = P.type[at(x, z)] !== OUT ? roofY + 1 : roofY + 1 - d;
+        let y0 = H - 1;
+        while (y0 > gY && !vox[idx(x, y0, z)]) y0--;
+        for (let y = y0 + 1; y <= h; y++) {
+          const i = idx(x, y, z);
+          if (!vox[i] && !keep.has(i)) {
+            vox[i] = y === h ? grass : dirt;
+            n++;
+          }
+        }
+      }
+      return n;
+    }
     function floorDesign(st) {
-      const Y = st.y, P = plans[st.k], padCells = /* @__PURE__ */ new Set();
+      const Y = st.y, P = plans[st.k], padCells = /* @__PURE__ */ new Set(), seenPad = /* @__PURE__ */ new Set();
       const nearVoid = (x, z) => {
         for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (P.T(x + dx, z + dz) === VOID) return true;
         return false;
@@ -4533,6 +7339,40 @@ var PlannerCore = (() => {
           if (part === "floor" && v === role("floor", s)) mark(x, Y, z, "floor", s);
           if (key === "pads" && part === "aisle") padCells.add(c);
         }
+        if (key === "pads" && (sp.rects?.length > 1 || pyrBody) && !sp.round && !sp.octCut) for (const c0 of [...padCells]) {
+          if (!padCells.has(c0) || seenPad.has(c0)) continue;
+          const own = [c0];
+          let x0 = W2, x1 = 0, z0 = L, z1 = 0;
+          seenPad.add(c0);
+          for (const c of own) {
+            const x = c % W2, z = c / W2 | 0;
+            x0 = Math.min(x0, x);
+            x1 = Math.max(x1, x);
+            z0 = Math.min(z0, z);
+            z1 = Math.max(z1, z);
+            for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+              const n = at(x + dx, z + dz);
+              if (inb(x + dx, z + dz) && padCells.has(n) && !seenPad.has(n)) {
+                seenPad.add(n);
+                own.push(n);
+              }
+            }
+          }
+          let clear = true;
+          const e = 1 + EDGE;
+          for (let z = z0 - e; z <= z1 + e && clear; z++) for (let x = x0 - e; x <= x1 + e; x++) if (!inb(x, z) || P.sid[at(x, z)] !== s || P.type[at(x, z)] !== FLOOR) {
+            clear = false;
+            break;
+          }
+          if (clear) continue;
+          for (const c of own) padCells.delete(c);
+          for (let z = z0 - 1; z <= z1 + 1; z++) for (let x = x0 - 1; x <= x1 + 1; x++) {
+            if (!inb(x, z) || P.sid[at(x, z)] !== s || P.type[at(x, z)] !== FLOOR || !mine.has(vox[idx(x, Y, z)]) && !emits(vox[idx(x, Y, z)])) continue;
+            vox[idx(x, Y, z)] = emits(vox[idx(x, Y, z)]) ? hidden(roleBlock("floor", s)) : role("floor", s);
+            if (!emits(vox[idx(x, Y, z)])) mark(x, Y, z, "floor", s);
+          }
+        }
+        seenPad.clear();
         if (key === "pads") for (const c of padCells) {
           const x = c % W2, z = c / W2 | 0;
           if (padCells.has(c - 1) && x > 0 || padCells.has(c - W2)) continue;
@@ -4547,7 +7387,7 @@ var PlannerCore = (() => {
     function gradients() {
       const ax = symAxes(cfg, W2, L) || [];
       const fx = (x) => ax.includes("x") ? Math.min(x, W2 - 1 - x) : x, fz = (z) => ax.includes("z") ? Math.min(z, L - 1 - z) : z;
-      const storeyOf = (y) => {
+      const floorAt = (y) => {
         let k = 0;
         for (const st of storeys) if (y >= st.y) k = st.k;
         return k;
@@ -4555,6 +7395,7 @@ var PlannerCore = (() => {
       const seed = (cfg.seed | 0) * 2654435761;
       for (const [key, g] of grads) {
         const P = PART[key], part = GRADIENT_PARTS[P - 1];
+        const storeyOf = (y) => floorAt(key === "ceiling" ? y - 1 : y);
         const steps = g.steps.map((b) => ref2(b)), n = steps.length;
         const cells = [];
         for (let i = 0; i < vox.length; i++) if (partOf2[i] === P && vox[i] === tagV[i] && vox[i]) cells.push(i);
@@ -5149,6 +7990,25 @@ var PlannerCore = (() => {
         for (const [x, y, z, own] of bad) setAbs(x, y, z, role("base", own));
       }
     }
+    function fixPyramids() {
+      const Pv = (x, y, z) => {
+        if (!inb(x, z) || y < 0 || y >= H) return null;
+        const v = vox[idx(x, y, z)];
+        return v ? pal[v] : null;
+      };
+      const D6 = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]];
+      for (let pass2 = 0; pass2 < 6; pass2++) {
+        const bad = pyrLaid.filter(([x, y, z]) => {
+          const p = Pv(x, y, z);
+          return p && p.shape != null && p.cut === "spire" && D6.some((d) => faceSeam(Pv, x, y, z, d));
+        });
+        if (!bad.length) break;
+        for (const [x, y, z, roof, s] of bad) {
+          setAbs(x, y, z, roof);
+          mark(x, y, z, "spire", s);
+        }
+      }
+    }
     function grandEntrance() {
       const OUTV = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] };
       const nameOf = (e) => (lay.spaces.find((s) => s.id === e.space) || {}).name || "";
@@ -5199,18 +8059,30 @@ var PlannerCore = (() => {
       }
     }
     function perimeterWall() {
-      const gate = new Set(lay.wall.gate), lamp = noLights ? role("base") : role("light");
+      const gate = new Set(lay.wall.gate), lamp = noLights ? role("base") : role("light"), panels = !!cfg.panelledWall, doors = [];
       const edge = (x, z) => !x || !z || x === W2 - 1 || z === L - 1;
       const t = (x, z) => !z || z === L - 1 ? x : z;
       const corner = (x, z) => (!x || x === W2 - 1) && (!z || z === L - 1);
-      const byGate = (x, z) => D4.some(([, dx, dz]) => gate.has(at(x + dx, z + dz)));
+      const byGate = (x, z) => D4.some(([, dx, dz]) => inb(x + dx, z + dz) && gate.has(at(x + dx, z + dz)));
       for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
         if (!edge(x, z) || gate.has(at(x, z)) || plans[0].T(x, z) !== OUT) continue;
-        const gp = byGate(x, z), post = gp || corner(x, z) || t(x, z) % 8 === 0;
+        const gp = byGate(x, z), n = (!z || z === L - 1 ? W2 : L) - 1, d = Math.floor(Math.abs(t(x, z) - n / 2));
+        const post = gp || corner(x, z) || (panels ? d % 4 === 0 : t(x, z) % 8 === 0);
         const top = F2 + (gp ? 7 : post ? 6 : 5);
         for (let y = F2 + 1; y < top; y++) setAbs(x, y, z, y === F2 + 1 ? role("skirting") : role(post ? "pillar" : "wall"));
-        setAbs(x, top, z, post ? lamp : role("base"));
+        setAbs(x, top, z, post && !(panels && !gp && !corner(x, z) && d % 8) ? lamp : role("base"));
         if (gp) setAbs(x, top + 1, z, role("base"));
+        if (panels && !post && d % 16 > 8 && d % 16 < 12) doors.push([x, z, d]);
+      }
+      const plainAt = new Map(doors.map((c) => [at(c[0], c[1]), c]));
+      for (const [x, z, d] of doors) {
+        if (d % 16 !== 10) continue;
+        const along = !z || z === L - 1 ? [1, 0] : [0, 1];
+        const cells2 = [-1, 0, 1].map((s) => plainAt.get(at(x + s * along[0], z + s * along[1])));
+        if (!cells2.every(Boolean)) continue;
+        cells2.forEach(([cx2, cz2], j) => {
+          for (let y = F2 + 2; y <= F2 + 4; y++) setAbs(cx2, y, cz2, role(j === 1 && y < F2 + 4 ? "accent" : "frame"));
+        });
       }
       const cells = lay.wall.gate.map((i) => [i % W2, i / W2 | 0]);
       for (const [x, z] of cells) for (let y = F2 + 1; y <= F2 + 6; y++) setAbs(x, y, z, 0);
@@ -5223,8 +8095,454 @@ var PlannerCore = (() => {
         setAbs(x, F2 + 8, z, role("base"));
       }
     }
-    function talus() {
-      const T2 = plans[0].T;
+    function districtCauseway() {
+      const P0 = plans[0], g = lay.ground, G3 = GROUND, V = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] };
+      const none = () => {
+        warnings.push("No two buildings had open ground between their doorways for a causeway.");
+        return null;
+      };
+      const street = (i) => g[i] === G3.ROAD || g[i] === G3.LINE || g[i] === G3.WALK || g[i] === G3.PATH;
+      const areaOf = /* @__PURE__ */ new Map();
+      const bld = (e) => {
+        const s = lay.spaces.find((q) => q.id === e.space);
+        return !s ? `s${e.space}` : s.bld != null ? `b${s.bld}` : `s${s.id}`;
+      };
+      for (const s of lay.spaces) if (s.area > 0) {
+        const b = s.bld != null ? `b${s.bld}` : `s${s.id}`;
+        areaOf.set(b, (areaOf.get(b) || 0) + s.area);
+      }
+      const poles = new Set((outdoor ? outdoor.poleSpots : []).map(([x, z]) => at(x, z)));
+      const free = new Uint8Array(W2 * L);
+      if (g) for (let z = 2; z < L - 2; z++) for (let x = 2; x < W2 - 2; x++) {
+        const i = at(x, z);
+        if (!g[i] || g[i] === G3.MOAT || P0.T(x, z) !== OUT || !vox[idx(x, F2, z)]) continue;
+        let ok = true;
+        if (!poles.has(i)) {
+          for (let y = F2 + 1; y <= F2 + 6 && ok; y++) if (vox[idx(x, y, z)]) ok = false;
+        }
+        if (ok) free[i] = 1;
+      }
+      const ends = (lay.entrances || []).map((e) => {
+        const [ox, oz] = V[e.side], tx = oz ? 1 : 0, ts = e.cells.map(([x, z]) => tx ? x : z), t0 = Math.min(...ts), n = ts.length;
+        const w = Math.max(3, Math.min(5, n)), a = t0 + (n - w >> 1), [wx, wz] = e.cells[0];
+        return { e, b: bld(e), w, ox, oz, x: tx ? a : ox > 0 ? wx + 1 : wx - w, z: tx ? oz > 0 ? wz + 1 : wz - w : a, t0, t1: t0 + n - 1 };
+      });
+      const front = new Int16Array(W2 * L).fill(-1);
+      ends.forEach((q, k) => {
+        for (const [cx2, cz2] of q.e.cells) for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) if (inb(cx2 + dx, cz2 + dz)) front[at(cx2 + dx, cz2 + dz)] = k;
+      });
+      const DIR = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      const route = (p, q, pi, qi) => {
+        const w = p.w, okAt = new Int8Array(W2 * L).fill(-1);
+        const fits = (x, z) => {
+          if (x < 2 || z < 2 || x + w > W2 - 2 || z + w > L - 2) return false;
+          const i = at(x, z);
+          if (okAt[i] < 0) {
+            okAt[i] = 1;
+            for (let dz = -1; dz <= w && okAt[i]; dz++) for (let dx = -1; dx <= w; dx++) {
+              const j = at(x + dx, z + dz), f = front[j], deck = dx >= 0 && dz >= 0 && dx < w && dz < w;
+              if (f >= 0 && f !== pi && f !== qi || deck && !free[j]) {
+                okAt[i] = 0;
+                break;
+              }
+            }
+          }
+          return okAt[i] === 1;
+        };
+        const d0 = DIR.findIndex((d) => d[0] === p.ox && d[1] === p.oz), d1 = DIR.findIndex((d) => d[0] === -q.ox && d[1] === -q.oz);
+        const MAX = 130, cost = /* @__PURE__ */ new Map(), from = /* @__PURE__ */ new Map(), B2 = Array.from({ length: MAX + 1 }, () => []);
+        const s = at(p.x, p.z) * 4 + d0, goal = at(q.x, q.z) * 4 + d1;
+        if (!fits(p.x, p.z) || !fits(q.x, q.z)) return null;
+        cost.set(s, 0);
+        B2[0].push(s);
+        for (let c = 0; c <= MAX; c++) for (let k = 0; k < B2[c].length; k++) {
+          const u = B2[c][k];
+          if (cost.get(u) !== c) continue;
+          if (u === goal) {
+            const out = [u >> 2];
+            for (let v = u; from.has(v); ) {
+              v = from.get(v);
+              out.push(v >> 2);
+            }
+            return { cells: [...new Set(out)].reverse(), c };
+          }
+          const d = u % 4, x = (u >> 2) % W2, z = (u >> 2) / W2 | 0;
+          for (let n = 0; n < 4; n++) {
+            if (n === (d ^ 1)) continue;
+            const nx = x + DIR[n][0], nz = z + DIR[n][1], nc = c + 1 + (n !== d ? 4 : 0) + (inb(nx, nz) && street(at(nx, nz)) ? 1 : 0);
+            if (nc > MAX || !fits(nx, nz)) continue;
+            const v = at(nx, nz) * 4 + n;
+            if (cost.has(v) && cost.get(v) <= nc) continue;
+            cost.set(v, nc);
+            from.set(v, u);
+            B2[nc].push(v);
+          }
+        }
+        return null;
+      };
+      const pairs = [];
+      for (let i = 0; i < ends.length; i++) for (let j = i + 1; j < ends.length; j++) {
+        const p = ends[i], q = ends[j], far = Math.abs(p.x - q.x) + Math.abs(p.z - q.z);
+        if (p.b === q.b || p.w !== q.w || far < 7 || far > 60) continue;
+        pairs.push({ i, j, s: areaOf.get(p.b) + areaOf.get(q.b) - 6 * far });
+      }
+      pairs.sort((a, b) => b.s - a.s || a.i - b.i || a.j - b.j);
+      const reach = (wall) => {
+        const seen = new Uint8Array(W2 * L), q = [];
+        const go = (x, z) => {
+          if (!inb(x, z)) return;
+          const i = at(x, z);
+          if (seen[i] || wall[i] || P0.T(x, z) !== OUT || vox[idx(x, F2 + 1, z)] && vox[idx(x, F2 + 2, z)]) return;
+          seen[i] = 1;
+          q.push(i);
+        };
+        for (let x = 0; x < W2; x++) {
+          go(x, 0);
+          go(x, L - 1);
+        }
+        for (let z = 0; z < L; z++) {
+          go(0, z);
+          go(W2 - 1, z);
+        }
+        if (lay.wall) for (const i of lay.wall.gate) go(i % W2, i / W2 | 0);
+        while (q.length) {
+          const i = q.pop(), x = i % W2, z = i / W2 | 0;
+          for (const [dx, dz] of DIR) go(x + dx, z + dz);
+        }
+        return seen;
+      };
+      const before = pairs.length ? reach(new Uint8Array(W2 * L)) : null;
+      const axes2 = symAxes(cfg, W2, L) || [];
+      let best = null;
+      for (const { i, j } of pairs.slice(0, 40)) {
+        const p = ends[i], q = ends[j], r = route(p, q, i, j);
+        if (!r) continue;
+        const w = p.w, kind = new Uint8Array(W2 * L), up = /* @__PURE__ */ new Map();
+        for (const c of r.cells) for (let dz = 0; dz < w; dz++) for (let dx = 0; dx < w; dx++) kind[c + dx + dz * W2] = 1;
+        for (const e of [p, q]) for (let d = 0; d < 3; d++) for (let t = 0; t < w; t++) {
+          const x = e.ox ? e.ox > 0 ? e.x + d : e.x + w - 1 - d : e.x + t, z = e.oz ? e.oz > 0 ? e.z + d : e.z + w - 1 - d : e.z + t;
+          kind[at(x, z)] = d < 2 ? 2 : 3;
+          if (d === 2) up.set(at(x, z), e.ox ? e.ox > 0 ? "E" : "W" : e.oz > 0 ? "S" : "N");
+        }
+        const list = () => {
+          const o = [];
+          for (let c = 0; c < W2 * L; c++) if (kind[c]) o.push([c, kind[c], up.get(c)]);
+          return o;
+        };
+        for (const ax of axes2) for (const [c, k, u] of list()) {
+          const x = c % W2, z = c / W2 | 0, m = ax === "x" ? at(W2 - 1 - x, z) : at(x, L - 1 - z);
+          if (kind[m] !== 1) kind[m] = k;
+          if (u && !up.has(m)) up.set(m, (ax === "x" ? { E: "W", W: "E" } : { N: "S", S: "N" })[u] || u);
+        }
+        const all = list();
+        if (all.some(([c]) => !free[c]) || all.filter(([, k]) => k === 1).length < 2 * w) continue;
+        const side2 = /* @__PURE__ */ new Map(), wall = new Uint8Array(W2 * L);
+        for (const [c, k] of all) {
+          if (k === 2) continue;
+          const x = c % W2, z = c / W2 | 0;
+          for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+            const n = at(x + dx, z + dz);
+            if (kind[n] || side2.has(n) || P0.T(x + dx, z + dz) !== OUT) continue;
+            const to = DIR.findIndex(([ax, az]) => kind[at(x + dx + ax, z + dz + az)] === 1);
+            const cross = street(n) && to >= 0 && k === 1;
+            side2.set(n, cross ? "EWSN"[to] : "");
+          }
+        }
+        for (const [n, s] of side2) if (!free[n]) side2.delete(n);
+        else if (!s) wall[n] = 1;
+        const after = reach(wall);
+        let ok = true;
+        for (let c = 0; c < W2 * L && ok; c++) if (before[c] && !after[c] && !wall[c]) ok = false;
+        if (!ok) continue;
+        const steps = [...side2.values()].filter(Boolean).length, open = steps / side2.size;
+        if (!best || open < best.open) best = { open, p, q, r, w, kind, up, all, side: side2 };
+        if (open <= 0.5) break;
+      }
+      if (!best) return none();
+      {
+        const { p, q, r, w, kind, up, all, side: side2 } = best;
+        const deck = role("plaza"), lamp = noLights ? role("base") : role("light");
+        const order = [...r.cells];
+        const step = (c) => {
+          let best2 = 0, bd = 1e9;
+          const x = c % W2, z = c / W2 | 0;
+          order.forEach((o, n) => {
+            const d = Math.abs(o % W2 + (w >> 1) - x) + Math.abs((o / W2 | 0) + (w >> 1) - z);
+            if (d < bd) {
+              bd = d;
+              best2 = n;
+            }
+          });
+          return best2;
+        };
+        const img = (c) => {
+          const x = c % W2, z = c / W2 | 0, o = [c];
+          for (const ax of axes2) for (const m of o.slice()) o.push(ax === "x" ? at(W2 - 1 - m % W2, m / W2 | 0) : at(m % W2, L - 1 - (m / W2 | 0)));
+          return o;
+        };
+        const gone = (i) => side2.has(i) || kind[i] > 0;
+        for (const i of poles) if (gone(i)) for (let y = F2 + 1; y <= F2 + 8; y++) setAbs(i % W2, y, i / W2 | 0, 0);
+        if (outdoor) {
+          outdoor.poleSpots = outdoor.poleSpots.filter(([x, z]) => !gone(at(x, z)));
+          if (outdoor.poles) outdoor.poles = outdoor.poleSpots.length;
+        }
+        const lampAt = /* @__PURE__ */ new Set();
+        for (const [n, s] of side2) if (!s && step(n) % 6 === 3) for (const m of img(n)) lampAt.add(m);
+        for (const [c, k] of all) if (k === 1) setAbs(c % W2, F2 + 1, c / W2 | 0, deck);
+        else if (k === 3) setAbs(c % W2, F2 + 1, c / W2 | 0, stairRef(ascOf(up.get(c)), false));
+        for (const [n, s] of side2) {
+          const x = n % W2, z = n / W2 | 0;
+          if (s) {
+            setAbs(x, F2 + 1, z, stairRef(ascOf(s), false));
+            continue;
+          }
+          setAbs(x, F2 + 1, z, role("skirting"));
+          setAbs(x, F2 + 2, z, lampAt.has(n) ? lamp : role("wall"));
+          setAbs(x, F2 + 3, z, role("base"));
+        }
+        return { from: p.e.cells[0], to: q.e.cells[0], width: w, deck: all.filter(([, k]) => k === 1).map(([c]) => c), walls: [...side2].filter(([, s]) => !s).map(([n]) => n), steps: [...side2].filter(([, s]) => s).map(([n]) => n) };
+      }
+    }
+    function necropolisGrounds() {
+      const g = lay.necro, T2 = plans[0].T, lamp = noLights ? role("base") : role("light"), tip = noLights ? role("pillar") : ref2(palette2.bar || palette2.base);
+      const free = (x, z) => inb(x, z) && T2(x, z) === OUT, solid = (x, z) => (g.solids || []).some((s) => x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1);
+      solids();
+      const SOLID = { "Mortuary Temple": "mortuary", "Valley Temple": "valley" };
+      const has = (name) => lay.spaces.some((s) => s.area > 0 && s.name === name) || (g.solids || []).some((s) => s.kind === SOLID[name]);
+      if (!has("Mortuary Temple")) warnings.push("There is no room for the temples south of the pyramid: make the plot longer.");
+      else if (!has("Valley Temple")) warnings.push("There is no room for the valley temple at the south edge: make the plot longer.");
+      if ((cfg.necroSats | 0) > (g.sats | 0)) warnings.push(`There is room for only ${g.sats | 0} of the ${cfg.necroSats | 0} satellite pyramids: make the plot wider.`);
+      if (cfg.sacredLake && !g.lake) warnings.push("There is no room for the sacred lake: make the plot longer.");
+      if (g.enclosure) {
+        const gate = /* @__PURE__ */ new Set(), mid = (W2 - 1) / 2;
+        if (!has("Valley Temple")) {
+          const half = g.causeway ? (g.causeway.x1 - g.causeway.x0 + 2) / 2 : 2.5;
+          for (let x = 0; x < W2; x++) if (Math.abs(x - mid) < half) for (const r of g.enclosure.rings) gate.add(at(x, L - 1 - r));
+        }
+        for (const r of g.enclosure.rings) {
+          const x0 = r, z0 = r, x1 = W2 - 1 - r, z1 = L - 1 - r;
+          for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+            if (x !== x0 && x !== x1 && z !== z0 && z !== z1) continue;
+            if (!free(x, z) || gate.has(at(x, z)) || solid(x, z)) continue;
+            const ns = z === z0 || z === z1, t = ns ? x - x0 : z - z0, n = ns ? x1 - x0 : z1 - z0, corner = (x === x0 || x === x1) && (z === z0 || z === z1);
+            const post = corner || Math.floor(Math.abs(t - n / 2)) % 4 === 0 || D4.some(([, dx, dz]) => gate.has(at(x + dx, z + dz)) || inb(x + dx, z + dz) && (!free(x + dx, z + dz) || solid(x + dx, z + dz)));
+            const top = F2 + (post ? 6 : 5);
+            for (let y = F2 + 1; y < top; y++) setAbs(x, y, z, y === F2 + 1 ? role("skirting") : role(post ? "pillar" : "wall"));
+            setAbs(x, top, z, role("base"));
+          }
+          if (r !== g.enclosure.rings[0]) continue;
+          const sides = [[x0, z0, 1, 0, 0, -1, x1 - x0], [x0, z1, 1, 0, 0, 1, x1 - x0], [x0, z0, 0, 1, -1, 0, z1 - z0], [x1, z0, 0, 1, 1, 0, z1 - z0]];
+          for (const [sx, sz, tx, tz, ox, oz, n] of sides) {
+            const ts = [];
+            for (let off = 8; off <= n / 2 - 8; off += 16) ts.push(Math.floor(n / 2 - off), Math.ceil(n / 2 + off));
+            for (const t of ts) {
+              const cells = [t - 1, t, t + 1].map((u) => [sx + tx * u, sz + tz * u]);
+              if (!cells.every(([x, z]) => free(x, z) && !gate.has(at(x, z)) && vox[idx(x, F2 + 2, z)]) || !cells.every(([x, z]) => !inb(x + ox, z + oz) || free(x + ox, z + oz))) continue;
+              cells.forEach(([x, z], j) => {
+                for (let y = F2 + 2; y <= F2 + 4; y++) setAbs(x, y, z, j !== 1 || y === F2 + 4 ? role("frame") : role("wall"));
+              });
+            }
+          }
+        }
+      }
+      const cw = g.causeway;
+      if (cw && g.causewayWalls) for (const x of [cw.x0 - 1, cw.x1 + 1]) for (let z = cw.z0; z <= cw.z1; z++) {
+        if (!free(x, z)) continue;
+        for (let y = F2 + 1; y <= F2 + 3; y++) setAbs(x, y, z, y === F2 + 3 ? role("base") : (z - cw.z0) % 6 === 3 && y === F2 + 2 ? lamp : role("wall"));
+      }
+      for (const [x, z, h] of g.avenue) {
+        if (!free(x, z) || vox[idx(x, F2 + 1, z)]) continue;
+        setAbs(x, F2 + 1, z, role("base"));
+        if (g.avenueKind !== "statues") {
+          for (let y = F2 + 2; y < F2 + (h || 7); y++) setAbs(x, y, z, role("pillar"));
+          setAbs(x, F2 + (h || 7), z, tip);
+        } else {
+          setAbs(x, F2 + 2, z, role("pillar"));
+          setAbs(x, F2 + 3, z, role("pillar"));
+          setAbs(x, F2 + 4, z, tip);
+        }
+      }
+    }
+    function solids() {
+      const lamp = noLights ? null : role("light"), caseB = palette2.spire || palette2.slope || palette2.base, tip = noLights ? caseB : palette2.bar || caseB;
+      const smooth = AC && (shell ? cfg.pyramidFaces !== "stepped" : cfg.pyramidRoof === "smooth");
+      for (const s of lay.necro.solids || []) {
+        const mid2 = [s.x0 + s.x1, s.z0 + s.z1], y1 = F2 + 1;
+        const each = (d, f) => {
+          for (let z = s.z0 + d; z <= s.z1 - d; z++) for (let x = s.x0 + d; x <= s.x1 - d; x++) f(x, z);
+        };
+        const falseDoor = (z, h2) => {
+          for (let x = s.x0 + 1; x < s.x1; x++) {
+            const m = Math.abs(2 * x - mid2[0]);
+            if (m > (mid2[0] % 2 ? 3 : 2)) continue;
+            for (let y = y1; y < y1 + h2; y++) setAbs(x, y, z, m < 2 && y < y1 + h2 - 1 ? role("accent") : role("frame"));
+          }
+        };
+        if (s.kind === "satellite") {
+          each(0, (x, z) => setAbs(x, y1, z, role("base")));
+          const n = Math.floor(Math.min(s.x1 - s.x0, s.z1 - s.z0) / 2) + 1;
+          for (let d = 0; d < n; d++) each(d, (x, z) => {
+            const blk = d >= n - 2 ? tip : caseB, outs = [x === s.x0 + d && "W", x === s.x1 - d && "E", z === s.z0 + d && "N", z === s.z1 - d && "S"].filter(Boolean);
+            const sh = !smooth || !outs.length || outs.length > 2 || OPP[outs[0]] === outs[1] ? null : outs.length === 1 ? wedgeUp(OPP[outs[0]]) : cornerOutUp(OPP[outs[0]], OPP[outs[1]]);
+            setAbs(x, y1 + 1 + d, z, ref2(blk, sh && { ...sh, cut: "spire" }));
+            if (sh) pyrLaid.push([x, y1 + 1 + d, z, ref2(blk), -1]);
+          });
+          continue;
+        }
+        const h = s.kind === "mastaba" ? 3 : s.kind === "valley" ? 8 : 6;
+        const inGate = (x) => s.gate && x >= s.gate[0] && x <= s.gate[1];
+        each(0, (x, z) => {
+          const edge = x === s.x0 || x === s.x1 || z === s.z0 || z === s.z1;
+          const lit = lamp && !edge && Math.floor(Math.abs(2 * x - mid2[0]) / 2) % 5 === 0 && Math.floor(Math.abs(2 * z - mid2[1]) / 2) % 5 === 0;
+          for (let y = 0; y < h; y++) setAbs(x, y1 + y, z, inGate(x) && y < 5 ? 0 : y === h - 1 ? lit ? lamp : role("frame") : inGate(x) && y === 5 && lit ? lamp : role(y ? "wall" : "base"));
+          if (inGate(x)) setAbs(x, F2, z, role("path"));
+        });
+        if (s.kind === "mastaba") falseDoor(s.z1, 2);
+      }
+    }
+    function obelisks() {
+      const kind = cfg.obelisks, g = lay.ground, P0 = plans[0], tip = noLights ? role("pillar") : ref2(palette2.bar || palette2.base);
+      const clearUp = (x, z, h) => {
+        for (let y = F2 + 1; y <= F2 + h + 1; y++) if (y < H && vox[idx(x, y, z)]) return false;
+        return true;
+      };
+      const nearDoor = (x, z, r) => {
+        for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) if (P0.T(x + dx, z + dz) === DOOR) return true;
+        return false;
+      };
+      let made = 0;
+      const one = (x, z, h) => {
+        setAbs(x, F2 + 1, z, role("base"));
+        for (let y = F2 + 2; y < F2 + h; y++) setAbs(x, y, z, role("pillar"));
+        setAbs(x, F2 + h, z, tip);
+        made++;
+      };
+      if (kind === "pairs") {
+        const OUTV = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] };
+        for (const e of lay.entrances || []) {
+          const [ox, oz] = OUTV[e.side], tx = oz ? 1 : 0, tz = ox ? 1 : 0;
+          const ts = e.cells.map(([x, z]) => x * tx + z * tz), t0 = Math.min(...ts), t1 = Math.max(...ts), [wx, wz] = e.cells[0];
+          const cell = (t, d) => [tx ? t : wx + ox * d, tz ? t : wz + oz * d];
+          const ok2 = ([x, z]) => inb(x, z) && !(g && g[at(x, z)] === GROUND.MOAT) && storeys.every((st) => plans[st.k].T(x, z) === OUT) && clearUp(x, z, 7) && !(g && (g[at(x, z)] === GROUND.ROAD || g[at(x, z)] === GROUND.LINE));
+          for (let d = 2; d <= 2 + Math.max(0, cfg.overhang | 0); d++) {
+            const spots = [cell(t0 - 2, d), cell(t1 + 2, d)];
+            if (spots.every(ok2)) {
+              for (const [x, z] of spots) one(x, z, 7);
+              break;
+            }
+          }
+        }
+        if (!made && (lay.entrances || []).length) warnings.push("No outside doorway had room for a pair of obelisks before it.");
+        return;
+      }
+      const OPEN = /* @__PURE__ */ new Set([GROUND.PLAZA, GROUND.GREEN, GROUND.YARD]);
+      const tall = kind === "threes" ? 9 : 7;
+      const ground = (x, z) => inb(x, z) && (P0.T(x, z) === COURT || P0.T(x, z) === OUT && g && OPEN.has(g[at(x, z)])) && storeys.every((st) => {
+        const t = plans[st.k].T(x, z);
+        return t === OUT || t === COURT;
+      });
+      const ok = new Uint8Array(W2 * L);
+      for (let z = 1; z < L - 1; z++) for (let x = 1; x < W2 - 1; x++) {
+        if (!ground(x, z) || !vox[idx(x, F2, z)] || pal[vox[idx(x, F2, z)]].id === "minecraft:water" || nearDoor(x, z, 3) || !clearUp(x, z, tall)) continue;
+        let good = true;
+        for (let dz = -1; dz <= 1 && good; dz++) for (let dx = -1; dx <= 1 && good; dx++) if (!ground(x + dx, z + dz) || vox[idx(x + dx, F2 + 1, z + dz)] || !vox[idx(x + dx, F2, z + dz)]) good = false;
+        if (good) ok[at(x, z)] = 1;
+      }
+      const around = (c) => Math.abs(c - Math.round(c)) < 0.25 ? [Math.round(c)] : [Math.floor(c) - 1, Math.ceil(c) + 1];
+      const seen = new Uint8Array(W2 * L);
+      for (let i = 0; i < W2 * L; i++) {
+        if (!ok[i] || seen[i]) continue;
+        const q = [i], cells = [];
+        seen[i] = 1;
+        while (q.length) {
+          const c = q.pop();
+          cells.push(c);
+          const x = c % W2, z = c / W2 | 0;
+          for (const [, dx, dz] of D4) {
+            const j = at(x + dx, z + dz);
+            if (inb(x + dx, z + dz) && ok[j] && !seen[j]) {
+              seen[j] = 1;
+              q.push(j);
+            }
+          }
+        }
+        if (cells.length < 9) continue;
+        let sx = 0, sz = 0, x0 = W2, x1 = 0, z0 = L, z1 = 0;
+        for (const c of cells) {
+          const x = c % W2, z = c / W2 | 0;
+          sx += x;
+          sz += z;
+          x0 = Math.min(x0, x);
+          x1 = Math.max(x1, x);
+          z0 = Math.min(z0, z);
+          z1 = Math.max(z1, z);
+        }
+        const cx2 = sx / cells.length, cz2 = sz / cells.length, xs = around(cx2), zs = around(cz2);
+        let spots = [];
+        if (kind === "threes") {
+          const alongX = x1 - x0 >= z1 - z0 && xs.length === 1 || zs.length > 1;
+          const row = alongX ? xs : zs;
+          if (row.length > 1) continue;
+          for (const o of alongX ? zs : xs) for (const d of [-3, 0, 3]) spots.push(alongX ? [row[0] + d, o, d ? 7 : 9] : [o, row[0] + d, d ? 7 : 9]);
+        } else for (const x of xs) for (const z of zs) spots.push([x, z, 7]);
+        if (!spots.every(([x, z]) => inb(x, z) && ok[at(x, z)])) continue;
+        for (const [x, z, h] of spots) one(x, z, h);
+      }
+      if (!made) warnings.push("No plaza, lawn, yard or open courtyard had room for an obelisk: it needs open ground 3 across, clear of doorways.");
+    }
+    function sacredLake(out) {
+      const r = lay.necro.lake, cells = [];
+      for (let z = r.z0; z <= r.z1; z++) for (let x = r.x0; x <= r.x1; x++) if (plans[0].T(x, z) === OUT && !vox[idx(x, F2 + 1, z)]) cells.push([x, z]);
+      const laid = pour(cells, F2 - 1, F2, out);
+      if (!laid.length) return;
+      out.pools++;
+      out.lake = laid.length;
+    }
+    function taludPlinth() {
+      const P0 = plans[0], T2 = P0.T, y1 = F2 + 1, yTop = F2 + 4;
+      const frame = ref2(palette2.frame || palette2.base), fill = role("base");
+      const outer = new Uint8Array(W2 * L), q = [];
+      for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) if ((x === 0 || z === 0 || x === W2 - 1 || z === L - 1) && T2(x, z) === OUT) {
+        outer[at(x, z)] = 1;
+        q.push(at(x, z));
+      }
+      while (q.length) {
+        const i = q.pop(), x = i % W2, z = i / W2 | 0;
+        for (const [, dx, dz] of D4) {
+          const nx = x + dx, nz = z + dz;
+          if (inb(nx, nz) && !outer[at(nx, nz)] && T2(nx, nz) === OUT) {
+            outer[at(nx, nz)] = 1;
+            q.push(at(nx, nz));
+          }
+        }
+      }
+      const plain = (v) => !!v && pal[v].shape == null;
+      const runs2 = /* @__PURE__ */ new Map();
+      for (let z = 1; z < L - 1; z++) for (let x = 1; x < W2 - 1; x++) {
+        if (T2(x, z) !== WALL) continue;
+        const outs = D4.filter(([, dx2, dz2]) => T2(x + dx2, z + dz2) === OUT);
+        if (outs.length !== 1) continue;
+        const [d, dx, dz] = outs[0], nx = x + dx, nz = z + dz;
+        if (!outer[at(nx, nz)]) continue;
+        let ok = !emits(vox[idx(nx, F2, nz)]) && !(lay.ground && lay.ground[at(nx, nz)] === GROUND.MOAT);
+        for (let y = y1; y <= yTop && ok; y++) if (!plain(vox[idx(x, y, z)]) || !airAt(nx, y, nz)) ok = false;
+        if (ok) runs2.set(at(nx, nz), d);
+      }
+      const along = (i, d) => d === "E" || d === "W" ? [i - W2, i + W2] : [i - 1, i + 1];
+      for (const [i, d] of [...runs2]) if (along(i, d).some((j) => runs2.get(j) !== d && [0, 1, 2, 3].some((t) => vox[idx(j % W2, y1 + t, j / W2 | 0)]))) runs2.delete(i);
+      for (const [i, d] of runs2) {
+        const x = i % W2, z = i / W2 | 0, tx = d === "E" || d === "W" ? 0 : 1, tz = 1 - tx;
+        const post = [-1, 1].some((s) => runs2.get(at(x + s * tx, z + s * tz)) !== d);
+        for (let y = y1; y <= yTop; y++) {
+          if (post) setAbs(x, y, z, y === yTop || y === y1 + 1 ? frame : fill);
+          else if (y === y1) setAbs(x, y, z, AC ? shapedRole("base", null, wedgeUp(OPP[d])) : stairRef(ascOf(OPP[d]), false));
+          else if (y === y1 + 1 || y === yTop) setAbs(x, y, z, frame);
+        }
+        outMark(x, y1, z, null);
+      }
+    }
+    function talus(P0 = plans[0], y1 = F2 + 1) {
+      const T2 = P0.T;
       const outer = new Uint8Array(W2 * L), q = [];
       for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) if ((x === 0 || z === 0 || x === W2 - 1 || z === L - 1) && T2(x, z) === OUT) {
         outer[at(x, z)] = 1;
@@ -5243,7 +8561,7 @@ var PlannerCore = (() => {
       const wl = (x, z) => T2(x, z) === WALL;
       const stb = palette2.stairs || palette2.frame, laid = [];
       for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
-        if (!outer[at(x, z)] || vox[idx(x, F2 + 1, z)]) continue;
+        if (!outer[at(x, z)] || vox[idx(x, y1, z)]) continue;
         if (D4.some(([, dx, dz]) => T2(x + dx, z + dz) === DOOR) || [[1, 1], [1, -1], [-1, 1], [-1, -1]].some(([dx, dz]) => T2(x + dx, z + dz) === DOOR)) continue;
         const walls = D4.filter(([, dx, dz]) => wl(x + dx, z + dz)).map(([d]) => d);
         let sh = null, d0 = walls[0];
@@ -5256,16 +8574,16 @@ var PlannerCore = (() => {
           sh = cornerOutUp(a, b2);
           d0 = a;
         } else continue;
-        if (AC) setAbs(x, F2 + 1, z, shapedRole("base", null, sh));
+        if (AC) setAbs(x, y1, z, shapedRole("base", null, sh));
         else if (/stairs/i.test(stb.id)) {
           const meta = (stb.meta | 0) & ~7 | { E: 0, W: 1, S: 2, N: 3 }[d0];
           const sv = ref2({ ...stb, meta });
           pal[sv].fixed = true;
-          setAbs(x, F2 + 1, z, sv);
+          setAbs(x, y1, z, sv);
           laid.push([x, z]);
           continue;
-        } else setAbs(x, F2 + 1, z, role("base"));
-        outMark(x, F2 + 1, z, null);
+        } else setAbs(x, y1, z, role("base"));
+        outMark(x, y1, z, null);
         laid.push([x, z]);
       }
       if (!AC) return;
@@ -5274,8 +8592,8 @@ var PlannerCore = (() => {
         const v = vox[idx(x, y, z)];
         return v ? pal[v] : null;
       };
-      const bad = laid.filter(([x, z]) => [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]].some((d) => faceSeam(Pv, x, F2 + 1, z, d)));
-      for (const [x, z] of bad) setAbs(x, F2 + 1, z, role("base"));
+      const bad = laid.filter(([x, z]) => [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]].some((d) => faceSeam(Pv, x, y1, z, d)));
+      for (const [x, z] of bad) setAbs(x, y1, z, role("base"));
     }
     function digMoat() {
       const g = lay.ground, P0 = plans[0], yb = F2 - MD, dirt = ref2(palette2.fillDirt || SOIL.dirt);
@@ -5285,7 +8603,6 @@ var PlannerCore = (() => {
       let earth2 = 0;
       for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
         const i = at(x, z);
-        if (sub && sub[i]) continue;
         if (ditch(i)) {
           const mid = Math.min(x, z, W2 - 1 - x, L - 1 - z) === 1 + (lay.moat.width >> 1);
           setAbs(x, yb, z, mid && !noLights && (x + z) % 8 === 0 ? role("light") : role("yard"));
@@ -5297,7 +8614,8 @@ var PlannerCore = (() => {
           continue;
         }
         const bank = D4.some(([, dx, dz]) => inb(x + dx, z + dz) && ditch(at(x + dx, z + dz)));
-        for (let y = 0; y < F2; y++) if (!vox[idx(x, y, z)]) {
+        const top = isB(P0.T(x, z)) ? under[i] : F2;
+        for (let y = 0; y < top; y++) if (!vox[idx(x, y, z)]) {
           if (bank && y > yb) setAbs(x, y, z, role("base"));
           else {
             setAbs(x, y, z, dirt);
@@ -5552,8 +8870,8 @@ var PlannerCore = (() => {
       const dirt = ref2(palette2.fillDirt || SOIL.dirt), grass = ref2(palette2.fillGrass || SOIL.grass);
       let n = 0;
       for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
-        if (isB(plans[0].T(x, z)) || sub && sub[at(x, z)]) continue;
-        for (let y = 0; y <= F2; y++) if (!vox[idx(x, y, z)]) {
+        const top = isB(plans[0].T(x, z)) ? under[at(x, z)] - 1 : F2;
+        for (let y = 0; y <= top; y++) if (!vox[idx(x, y, z)]) {
           vox[idx(x, y, z)] = y === F2 ? grass : dirt;
           n++;
         }
@@ -5561,7 +8879,7 @@ var PlannerCore = (() => {
       return n;
     }
     function basement() {
-      const bh = F2 - 1;
+      const bh = F2 - 1, y0 = CY;
       const sub2 = new Uint8Array(W2 * L);
       const isB2 = (x, z) => {
         const t = T(x, z);
@@ -5574,19 +8892,171 @@ var PlannerCore = (() => {
         const t = T(x, z);
         if (out) {
           const lamp = out === 1 && (((x - cx) % S + S) % S === 0 || ((z - cz) % S + S) % S === 0);
-          for (let y = 0; y <= bh; y++) setAbs(x, y, z, lamp && y === bh ? role("light") : role("subWall"));
+          for (let y = y0; y <= bh; y++) setAbs(x, y, z, lamp && y === bh ? role("light") : role("subWall"));
           continue;
         }
         if (t === WALL && (wl(T(x + 1, z)) || wl(T(x - 1, z))) && (wl(T(x, z + 1)) || wl(T(x, z - 1)))) {
-          for (let y = 0; y <= bh; y++) setAbs(x, y, z, role("subWall"));
+          for (let y = y0; y <= bh; y++) setAbs(x, y, z, role("subWall"));
           continue;
         }
         const s = SID(x, z);
         const corr = t === FLOOR && s >= 0 && spaces[s].kind === "corridor";
-        setAbs(x, 0, z, cfg.floorLights && onGrid(x, z) ? role("light") : role(corr ? "aisle" : "subFloor"));
+        setAbs(x, y0, z, cfg.floorLights && onGrid(x, z) ? role("light") : role(corr ? "aisle" : "subFloor"));
         sub2[at(x, z)] = 1;
       }
       return sub2;
+    }
+    function digCrypts() {
+      const { T: T2, SID: SID2 } = plans[0], isB0 = (x, z) => isB(T2(x, z)), out = [];
+      const comp = new Int32Array(W2 * L).fill(-1), comps = [];
+      for (let s = 0; s < W2 * L; s++) {
+        if (comp[s] >= 0 || !isB0(s % W2, s / W2 | 0)) continue;
+        const cells = [s];
+        comp[s] = comps.length;
+        for (let k = 0; k < cells.length; k++) for (const [, dx, dz] of D4) {
+          const x = cells[k] % W2 + dx, z = (cells[k] / W2 | 0) + dz;
+          if (inb(x, z) && isB0(x, z) && comp[at(x, z)] < 0) {
+            comp[at(x, z)] = comps.length;
+            cells.push(at(x, z));
+          }
+        }
+        comps.push(cells);
+      }
+      const lvl = Array.from({ length: CN }, (_, k) => ({ y: CY - (k + 1) * CR, h: CR - 1, walk: new Uint8Array(W2 * L), cells: 0 }));
+      let deepest = 0;
+      for (const cells of comps) {
+        if (BF && !(used.get(CY) && cells.some((i) => used.get(CY)[i]))) continue;
+        const ids = new Set(cells.map((i) => SID2(i % W2, i / W2 | 0)));
+        const order = spaces.filter((s) => s.box && s.area > 0 && s.kind !== "corridor" && ids.has(s.id)).sort((a, b) => (b.kind === "hub") - (a.kind === "hub") || b.area - a.area);
+        for (let k = 0; k < CN; k++) {
+          const { y, walk } = lvl[k];
+          for (const i of cells) {
+            const x = i % W2, z = i / W2 | 0, edge = D4.filter(([, dx, dz]) => !isB0(x + dx, z + dz)).length;
+            if (!edge) {
+              walk[i] = 1;
+              setAbs(x, y, z, role("subFloor"));
+              continue;
+            }
+            const lamp = edge === 1 && (((x - cx) % S + S) % S === 0 || ((z - cz) % S + S) % S === 0);
+            for (let yy = y; yy < y + CR; yy++) setAbs(x, yy, z, lamp && yy === y + 4 ? role("light") : role("subWall"));
+          }
+          if (!order.some((s) => flight(y, CR, plans[0], plans[0], () => role("subWall"), walk, s.id))) {
+            for (const i of cells) {
+              walk[i] = 0;
+              for (let yy = y; yy < y + CR; yy++) setAbs(i % W2, yy, i / W2 | 0, 0);
+            }
+            break;
+          }
+          for (const i of cells) under[i] = y;
+          deepest = Math.max(deepest, k + 1);
+        }
+      }
+      if (deepest < CN) warnings.push(deepest ? `There was room for the stairs of only ${deepest} of the ${CN} crypt levels: make the rooms larger.` : "There was no room for stairs down to the crypt levels: make the rooms larger.");
+      for (const v of lvl) if (v.walk.some(Boolean)) {
+        cryptRows(v);
+        out.push(v);
+      }
+      return out;
+    }
+    function cryptRows(v) {
+      const { y, walk } = v, occ = used.get(y), alongX = W2 >= L, N1 = alongX ? W2 : L, N2 = alongX ? L : W2;
+      const free = (i) => walk[i] && !(occ && occ[i]);
+      const outer = (i) => {
+        const x = i % W2, z = i / W2 | 0;
+        return !walk[i] && under[i] <= y && isB(plans[0].T(x, z)) && D4.some(([, dx, dz]) => !isB(plans[0].T(x + dx, z + dz)));
+      };
+      const taken = new Uint8Array(W2 * L);
+      const fit = (x, z, ax, az, dx, dz) => {
+        const walls = [], room2 = [], lane = [];
+        for (let j = -2; j < 5; j++) for (let i = 0; i < 5; i++) {
+          const px = x + ax * i + dx * j, pz = z + az * i + dz * j, c = at(px, pz);
+          if (!inb(px, pz)) return null;
+          if (j < 0) {
+            if (!walk[c] || taken[c] === 1 || taken[c] === 2) return null;
+            lane.push(c);
+            continue;
+          }
+          const kind = j === 0 ? i === 2 ? "door" : i === 1 || i === 3 ? "jamb" : "wall" : j === 4 ? i === 2 ? "lamp" : "wall" : i === 0 || i === 4 ? "wall" : null;
+          const solid2 = kind && kind !== "door";
+          if (solid2 ? taken[c] > 1 || !(free(c) || (j === 4 || i === 0 || i === 4) && outer(c)) : taken[c] || !free(c)) return null;
+          if (kind) walls.push([c, kind]);
+          else room2.push(c);
+        }
+        return { walls, room: room2, lane, on: true };
+      };
+      const mods = [];
+      const take = (m) => {
+        for (const c of m.lane) taken[c] = 3;
+        for (const [c, k] of m.walls) taken[c] = k === "door" ? 2 : 1;
+        for (const c of m.room) taken[c] = 2;
+        mods.push(m);
+      };
+      const from = (n, s, d) => s > 0 ? Math.ceil((n - 1) / 2) + d : Math.floor((n - 1) / 2) - d;
+      for (let a = 2; a < N1 / 2; a += 16) for (let q = 0; q < 3; q++) for (let b = 2; b < N2 / 2; b += 12) for (const row of [0, 1]) for (const su of [1, -1]) for (const sw of [1, -1]) {
+        const u = from(N1, su, a + q * 4), w = from(N2, sw, row ? b + 8 : b), d = row ? -sw : sw;
+        const m = alongX ? fit(u, w, su, 0, 0, d) : fit(w, u, 0, su, d, 0);
+        if (m) take(m);
+      }
+      const back = (m) => m.walls.slice(-5).every(([c]) => outer(c));
+      for (const [ax, az] of [[1, 0], [0, 1]]) for (let e = 0; e < Math.max(W2, L); e++) for (let f = 0; f < Math.max(W2, L); f++) for (const dd of [1, -1]) for (const sx of [1, -1]) for (const sz of [1, -1]) {
+        const x = from(W2, sx, ax ? e : f), z = from(L, sz, az ? e : f);
+        if (!inb(x, z) || !walk[at(x, z)]) continue;
+        const m = fit(x, z, ax * sx, az * sz, az ? dd * sx : 0, ax ? dd * sz : 0);
+        if (m && back(m)) take(m);
+      }
+      let solid;
+      for (; ; ) {
+        solid = /* @__PURE__ */ new Map();
+        for (const m of mods) if (m.on) {
+          for (const [c, k] of m.walls) if (!solid.has(c) || k !== "wall") solid.set(c, k);
+        }
+        const clear = (i) => walk[i] && !vox[idx(i % W2, y + 1, i / W2 | 0)], open = (i) => clear(i) && (!solid.has(i) || solid.get(i) === "door");
+        const seen = new Uint8Array(W2 * L), whole = new Uint8Array(W2 * L);
+        const fill = (i0, ok, mark2) => {
+          const q = [i0];
+          mark2[i0] = 1;
+          for (let n = 0; n < q.length; n++) {
+            const i = q[n], x = i % W2, z = i / W2 | 0;
+            for (const [, dx, dz] of D4) {
+              const j = at(x + dx, z + dz);
+              if (inb(x + dx, z + dz) && !mark2[j] && ok(j)) {
+                mark2[j] = 1;
+                q.push(j);
+              }
+            }
+          }
+          return q;
+        };
+        const lost = /* @__PURE__ */ new Set();
+        for (let i = 0; i < W2 * L; i++) if (clear(i) && !whole[i]) {
+          const parts = fill(i, clear, whole).filter((j) => open(j)).map((j) => seen[j] ? null : fill(j, open, seen)).filter(Boolean).sort((p, q) => q.length - p.length);
+          for (const p of parts.slice(1)) for (const j of p) for (const c of [j - 1, j + 1, j - W2, j + W2]) lost.add(c);
+        }
+        let cut = false;
+        for (const m of mods) if (m.on && m.walls.some(([c]) => lost.has(c))) {
+          m.on = false;
+          cut = true;
+        }
+        if (!cut) break;
+      }
+      const kept = mods.filter((m) => m.on), rooms = new Set(kept.flatMap((m) => m.room)), lamp = noLights ? role("subWall") : role("light");
+      v.cells = kept.length;
+      for (let i = 0; i < W2 * L; i++) {
+        const x = i % W2, z = i / W2 | 0, k = solid.get(i);
+        if (!walk[i]) {
+          if (k === "lamp") setAbs(x, y + 3, z, lamp);
+          continue;
+        }
+        const at0 = vox[idx(x, y, z)];
+        if (!at0 || pal[at0].fixed) {
+          if (!at0) walk[i] = 0;
+          continue;
+        }
+        if (!k || k === "door") setAbs(x, y, z, cfg.floorLights && onGrid(x, z) ? role("light") : role(rooms.has(i) ? "subFloor" : "aisle"));
+        if (!k) continue;
+        for (let h = k === "door" ? 4 : 1; h < CR; h++) setAbs(x, y + h, z, h < 5 && (k === "door" || k === "jamb") ? role("frame") : k === "lamp" && h === 3 ? lamp : role("subWall"));
+        if (k !== "door") walk[i] = 0;
+      }
     }
     function serviceFloor(st) {
       const P = plans[st.k], Up = plans[st.k + 1];
@@ -5688,7 +9158,7 @@ var PlannerCore = (() => {
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (P.T(x + dx, z + dz) === VOID) return true;
       return false;
     }
-    function flight(yL, n, P, Up, fill, sub2, only = null) {
+    function flight(yL, n, P, Up, fill, sub2, only = null, sides = ["W", "E", "N", "S"]) {
       const yU = yL + n;
       const { T: T2, SID: SID2, spaces: spaces2 } = P;
       const take = (y) => {
@@ -5701,7 +9171,7 @@ var PlannerCore = (() => {
       for (const sp of order) {
         const b = sp.box;
         const insets = sp.round ? Array.from({ length: Math.max(1, Math.floor(sp.round.r) - 3) }, (_, k) => k) : [0];
-        for (const side2 of ["W", "E", "N", "S"]) for (const k of insets) {
+        for (const side2 of sides) for (const k of insets) {
           const ns = side2 === "W" || side2 === "E";
           const [ua, ub] = ns ? [b.z0, b.z1] : [b.x0, b.x1];
           const map = (u, v) => side2 === "W" ? [b.x0 + v + k, u] : side2 === "E" ? [b.x1 - v - k, u] : side2 === "N" ? [u, b.z0 + v + k] : [u, b.z1 - v - k];
@@ -5806,7 +9276,7 @@ var PlannerCore = (() => {
       };
       const occL = take(yL), occU = take(yU);
       const prev = spirals.get(key);
-      const stack = prev && prev.y === yL ? prev : null;
+      const stack2 = prev && prev.y === yL ? prev : null;
       const outer = [];
       for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (Math.max(Math.abs(dx), Math.abs(dz)) === 2) outer.push([dx, dz]);
       const beyondOf = ([dx, dz]) => [dx + (Math.abs(dx) === 2 ? Math.sign(dx) : 0), dz + (Math.abs(dz) === 2 ? Math.sign(dz) : 0)];
@@ -5861,14 +9331,14 @@ var PlannerCore = (() => {
         for (const s02 of starts) {
           const e2 = (s02 + n - 1) % 8, inn = (s02 + 7) % 8;
           const free = (Q, occ) => ([dx, dz]) => [[dx, dz], beyondOf([dx, dz])].every(([ex, ez]) => inb(cx3 + ex, cz3 + ez) && Q.T(cx3 + ex, cz3 + ez) === FLOOR && !occ[at(cx3 + ex, cz3 + ez)] && !bevelled(Q, cx3 + ex, cz3 + ez));
-          const gi2 = fresh ? gaps(inn).find(free(P, occL)) : stack.go;
+          const gi2 = fresh ? gaps(inn).find(free(P, occL)) : stack2.go;
           const go2 = gaps(e2).find(free(Up, occU));
           if (gi2 && go2 && whole(P, occL, gi2) && whole(Up, occU, go2)) return { cx: cx3, cz: cz3, s0: s02, e: e2, gi: gi2, go: go2, walls };
         }
         return null;
       };
       let best = null;
-      if (stack) best = try1(stack.cx, stack.cz, [(stack.e + 1) % 8], false);
+      if (stack2) best = try1(stack2.cx, stack2.cz, [(stack2.e + 1) % 8], false);
       if (!best) {
         const rooms = P.spaces.filter((sp) => sp.box && sp.area > 0 && sp.kind !== "corridor" && (only == null || sp.id === only));
         for (const sp of rooms) for (let cz3 = sp.box.z0 + 1; cz3 <= sp.box.z1 - 1; cz3++) for (let cx3 = sp.box.x0 + 1; cx3 <= sp.box.x1 - 1; cx3++) {
@@ -5958,21 +9428,19 @@ var PlannerCore = (() => {
       for (let k = 0; k < b.length; k++) {
         const i = b[k];
         if (light[i] !== lv) continue;
-        const x = i % W2, z = (i / W2 | 0) % L, y = i / WL | 0;
-        const nb = [];
-        if (x > 0) nb.push(i - 1);
-        if (x < W2 - 1) nb.push(i + 1);
-        if (z > 0) nb.push(i - W2);
-        if (z < L - 1) nb.push(i + W2);
-        if (y > 0) nb.push(i - WL);
-        if (y < Hl - 1) nb.push(i + WL);
-        for (const j of nb) {
-          if (j < NV && !passes2[vox[j]]) continue;
-          if (light[j] < lv - 1) {
-            light[j] = lv - 1;
-            buckets[lv - 1].push(j);
+        const x = i % W2, c = i % WL, nl = lv - 1, q = buckets[nl];
+        const go = (j) => {
+          if (light[j] < nl && (j >= NV || passes2[vox[j]])) {
+            light[j] = nl;
+            q.push(j);
           }
-        }
+        };
+        if (x > 0) go(i - 1);
+        if (x < W2 - 1) go(i + 1);
+        if (c >= W2) go(i - W2);
+        if (c < WL - W2) go(i + W2);
+        if (i >= WL) go(i - WL);
+        if (i < N - WL) go(i + WL);
       }
     }
     model.light = light;
@@ -6139,7 +9607,11 @@ var PlannerCore = (() => {
       spread(model, at, g ? 15 : lv);
       added++;
     }
-    const okAt = new Map(levels.map((l) => [l.y, l.ok]));
+    const okAt = /* @__PURE__ */ new Map();
+    for (const l of levels) {
+      const was = okAt.get(l.y);
+      okAt.set(l.y, was ? (i) => was(i) || l.ok(i) : l.ok);
+    }
     const stuck = [];
     for (const { y, ok } of levels) for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
       const f = x + W2 * (z + L * y);
@@ -6170,7 +9642,7 @@ var PlannerCore = (() => {
   }
   function roofTops(model, lay) {
     const { W: W2, L, H, vox, pal } = model, WL = W2 * L;
-    const floors = model.storeys || [{ y: model.floorY | 0, lay }];
+    const floors = model.tomb ? model.storeys.slice(-1) : model.storeys || [{ y: model.floorY | 0, lay }];
     const types = floors.map((st) => (st.lay || lay).type);
     const y0 = (floors[0].y | 0) + 3;
     const out = new Int32Array(WL).fill(-1);
@@ -6191,8 +9663,10 @@ var PlannerCore = (() => {
       const t = (st.lay || lay).type;
       return { y: st.y, main: st.k === 0 || st.k == null, sub: false, ok: (i) => t[i] === FLOOR || doors && t[i] === DOOR };
     });
-    if (model.sub) lv.push({ y: 0, main: false, sub: true, ok: (i) => model.sub[i] === 1 });
+    if (model.sub) lv.push({ y: model.subY | 0, main: false, sub: true, ok: (i) => model.sub[i] === 1 });
+    for (const c of model.crypts || []) lv.push({ y: c.y, main: false, sub: false, ok: (i) => c.walk[i] === 1 });
     for (const sv of model.services || []) lv.push({ y: sv.y, main: false, sub: false, ok: (i) => sv.walk[i] === 1 });
+    for (const w of model.wedges || []) lv.push({ y: w.y, main: false, sub: false, ok: (i) => w.walk[i] === 1 });
     if (model.outdoor) lv.push({ y: model.floorY | 0, main: false, sub: false, outdoor: true, ok: (i) => model.outdoor[i] === 1 });
     if (model.moat) lv.push({ y: model.moat.y, main: false, sub: false, outdoor: true, ok: (i) => model.moat.bed[i] === 1 });
     return lv;
@@ -6234,6 +9708,11 @@ var PlannerCore = (() => {
       }
     }
     const byHeight = [];
+    const topOf = new Int16Array(W2 * L).fill(-1);
+    for (let c = 0; c < W2 * L; c++) for (let y = H - 1; y >= 0; y--) if (vox[c + W2 * L * y]) {
+      topOf[c] = y;
+      break;
+    }
     const floors = model.storeys || [{ y: F2, lay }];
     const tally = /* @__PURE__ */ new Map();
     floors.forEach((st, k) => {
@@ -6245,12 +9724,7 @@ var PlannerCore = (() => {
           if (type[x + z * W2] !== FLOOR) continue;
           const i = x + W2 * (z + L * (st.y + y));
           if (vox[i]) continue;
-          let roofed = false;
-          for (let yy = st.y + y + 1; yy < H; yy++) if (vox[x + W2 * (z + L * yy)]) {
-            roofed = true;
-            break;
-          }
-          if (!roofed) continue;
+          if (topOf[x + z * W2] <= st.y + y) continue;
           e[0]++;
           if (light[i] >= 8) e[1]++;
         }
@@ -6502,33 +9976,6 @@ var PlannerCore = (() => {
     return null;
   }
 
-  // ../../docs/js/check.js
-  function isMirrored(l, ax) {
-    const { W: W2, L, type } = l;
-    for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) if (type[x + z * W2] !== type[ax === "x" ? W2 - 1 - x + z * W2 : x + (L - 1 - z) * W2]) return false;
-    return true;
-  }
-  var isSymmetric = (l) => isMirrored(l, "x") && isMirrored(l, "z");
-  function problems(lays, model, stats, origin = [0, 64, 0], opts = {}) {
-    const out = [];
-    lays.forEach((l, k) => {
-      const name = `floor ${k + 1}`;
-      if (opts.symmetric ? !isSymmetric(l) : opts.mirror && !isMirrored(l, "x") && !isMirrored(l, "z")) out.push(`${name} is not symmetric`);
-      if (l.unreachable.length) out.push(`${name}: ${l.unreachable.join(", ")} cannot be reached`);
-      const rooms = l.spaces.filter((s) => s.area > 0 && s.kind !== "corridor");
-      if (!rooms.length) out.push(`${name} has no rooms`);
-      for (const s of rooms) if (!usable(l, s)) out.push(`${name}: ${s.name} is too small to use`);
-    });
-    if (lays[0].spaces.filter((s) => s.area > 0 && s.kind !== "corridor").length < 2) out.push("the ground floor has fewer than two rooms");
-    for (const w of model.warnings) out.push(w);
-    if (model.ladders.length) out.push("a floor is reached only by ladder");
-    if (stats && stats.dark && !opts.noLights) out.push(`${stats.dark} floor spots are dark enough for mobs to spawn`);
-    const bottom = origin[1] - model.floorY, top = bottom + model.H - 1;
-    if (bottom < 1 || top > 255) out.push(`the build runs from Y ${bottom} to Y ${top}, outside the world's height`);
-    return out;
-  }
-  var isSeamWarning = (w) => /sloped edges don't line up/.test(w);
-
   // ../../docs/js/randomize.js
   var LOCK_WITH = { floors: ["floorPlans"], perRoom: ["accentShift", "roomOverrides", "roomNames"], preset: ["palette"] };
   function randomSettings(rand, presets2, fixed = {}, opts = {}) {
@@ -6537,7 +9984,7 @@ var PlannerCore = (() => {
     const chance = (p) => rand() < p;
     const has = (k) => fixed[k] !== void 0;
     const v = (k, gen) => has(k) ? fixed[k] : gen();
-    const style = v("style", () => pick3(Object.keys(STYLES).filter((k) => !STYLES[k].castle && (!(opts.symmetric || opts.mirror) || STYLES[k].sym))));
+    const style = v("style", () => pick3(Object.keys(STYLES).filter((k) => !STYLES[k].castle && !STYLES[k].pyramid && !STYLES[k].tomb && (!(opts.symmetric || opts.mirror) || STYLES[k].sym))));
     const district2 = !!(STYLES[style] && STYLES[style].district);
     const tower = style === "tower";
     const width = v("width", () => tower ? int(5, 10) * 8 : int(district2 ? 9 : 6, 18) * 8);
@@ -6611,7 +10058,8 @@ var PlannerCore = (() => {
       perRoom: chance(0.8),
       accentShift: int(0, 14),
       roomOverrides: {},
-      roomNames: {}
+      roomNames: {},
+      allRoomSize: null
     };
     const h = Math.imul(out.seed | 0, 2654435761) >>> 0;
     out.massing = has("massing") ? fixed.massing : out.floors > 2 && !district2 && !tower && h % 100 < 45 ? ["stepped", "hero", "skyline"][(h >>> 8) % 3] : "none";
@@ -6625,6 +10073,72 @@ var PlannerCore = (() => {
     if (!has("style") && !(opts.symmetric || opts.mirror) && !tower && hc % 13 === 0) {
       Object.assign(out, { style: "castle", service: false, overhang: 0, atrium: 1, massing: "none", width: Math.max(56, out.width), length: Math.max(56, out.length) });
     }
+    const ht = Math.imul((out.seed | 0) ^ 982451653, 2654435761) >>> 0, big = (k, n) => !has(k) || fixed[k] >= n;
+    if (!has("style") && !tower && out.style !== "castle" && ht % 15 < 3) {
+      const to = ["pyramid", "tomb", "necropolis"][ht % 15];
+      if ((STYLES[to].sym || !(opts.symmetric || opts.mirror)) && (to !== "necropolis" || big("width", 104) && big("length", 120))) out.style = to;
+    }
+    const necro = out.style === "necropolis", tomb = out.style === "tomb", pyr = !!STYLES[out.style]?.pyramid;
+    if (pyr || tomb) {
+      Object.assign(out, { service: false, overhang: 0, massing: "none", stairTowers: "0", center: "hub" });
+      if (necro) Object.assign(out, { width: Math.max(104, out.width), length: Math.max(120, out.length) });
+      if (tomb || necro && !has("atrium") && Math.min(out.width, out.length) < 136) out.atrium = 1;
+      if (pyr && out.floors < 2 && !has("floors")) {
+        out.floors = 2 + (ht >>> 8) % 2;
+        out.floorPlans = Array.from({ length: out.floors - 1 }, () => ({}));
+      }
+    }
+    const roll = (k, n) => {
+      let x = Math.imul(out.seed | 0, 2654435761) >>> 0;
+      for (const c of k) x = Math.imul(x ^ c.charCodeAt(0), 16777619) >>> 0;
+      return ((x ^ x >>> 15) >>> 0) % n;
+    };
+    const some = (k, on, p) => {
+      out[k] = has(k) ? fixed[k] : !!on && roll(k, 100) < p;
+    };
+    const oneOf = (k, on, list, d) => {
+      out[k] = has(k) ? fixed[k] : on ? list[roll(k, list.length)] : d;
+    };
+    if (!has("preset") && opts.later?.length && roll("theme", 100) < (pyr || tomb ? 40 : 4)) out.preset = opts.later[roll("which theme", opts.later.length)];
+    const across = necro ? 0 : Math.min(out.width, out.length);
+    oneOf("pyramidPlan", pyr, ["true", "step", "temple", "ziggurat", ...across <= 112 ? ["nubian", "tombworld"] : []], "random");
+    oneOf("pyramidTop", pyr, ["auto", "auto", "auto", "capstone", "platform", "temple", "comb"], "auto");
+    oneOf("pyramidRooms", pyr, ["chambers", "chambers", "chambers", "spine", "cross", necro && (opts.symmetric || opts.mirror) ? "chambers" : "grid"], "chambers");
+    oneOf("pyramidFaces", pyr, ["smooth", "stepped"], "smooth");
+    oneOf("terraceDepth", pyr, [4, 5, 6, 7, 8], 6);
+    oneOf("pyramidStairs", pyr, ["inside", "front", "four", "triple"], "inside");
+    const plan = out.pyramidPlan, truly = pyr && plan === "true", tw = pyr && plan === "tombworld", faced = truly || tw || pyr && plan === "nubian", top = out.pyramidTop;
+    if (pyr && plan === "ziggurat" && !has("pyramidStairs") && roll("triple", 3)) out.pyramidStairs = "triple";
+    some("pyramidEntrance", truly || pyr && plan === "step" && out.pyramidStairs === "inside", 50);
+    some("pyramidGallery", truly && !necro && out.pyramidRooms === "chambers" && Math.min(out.width, out.length) >= 88, 50);
+    some("pyramidShafts", faced && !["temple", "comb"].includes(top), 40);
+    some("relievingChambers", faced && (top === "auto" || top === "capstone"), 40);
+    some("roofComb", pyr && plan === "temple" && top === "auto", 60);
+    if (tw && !has("preset") && opts.later?.includes("Tomb world") && roll("tomb world theme", 100) < 60) out.preset = "Tomb world";
+    some("decay", pyr, tw ? 60 : 15);
+    const faces = faced || top === "capstone", capped = pyr && !tw && (top === "capstone" || faced && top === "auto");
+    oneOf("faceBands", pyr && faces, ["off", "off", "off", "3", "5", "8"], "off");
+    some("cornerRidges", pyr && faces && !tw, 25);
+    oneOf("capstoneBlock", capped, ["auto", "auto", "gold", "gold", "glass", "accent"], "auto");
+    oneOf("capstoneSize", capped, ["3", "5", "5", "7"], "5");
+    some("lightSlot", (truly || tw || pyr && plan === "step" && out.pyramidStairs === "inside") && out.pyramidRooms === "chambers" && !out.pyramidGallery, 35);
+    some("sarcophagus", tomb || pyr && out.pyramidRooms === "chambers", tomb ? 60 : 30);
+    some("serdab", tomb || pyr, 25);
+    some("hiddenChamber", pyr && !out.basement, tw ? 0 : 25);
+    some("tombDetails", pyr || tomb, 50);
+    oneOf("tombLevels", tomb, [1, 2, 2, 3, 3, 4], 2);
+    oneOf("tombDescent", tomb, ["corridor", "hall"], "corridor");
+    oneOf("tombEntrance", tomb, ["mastaba", "pylon", "rock", "pyramid"], "mastaba");
+    oneOf("tombAxis", tomb, ["straight", "bent", "cross"], "straight");
+    some("tombWell", tomb && out.tombDescent === "corridor", 30);
+    some("cryptHalls", tomb, 40);
+    oneOf("necroSats", necro, [0, 1, 1, 2], 2);
+    oneOf("enclosure", necro, ["off", "single", "single", "double"], "single");
+    oneOf("avenue", necro, ["off", "statues", "obelisks", "threes"], "statues");
+    oneOf("necroPlace", necro, ["middle", "middle", "back"], "middle");
+    some("necroDecor", necro, 20);
+    for (const [k, p] of [["causeway", 80], ["sacredLake", 60], ["mastabas", 75]]) if (necro) some(k, true, p);
+    else out[k] = has(k) ? fixed[k] : true;
     out.castlePlan = has("castlePlan") ? fixed.castlePlan : "random";
     out.castleTowers = has("castleTowers") ? fixed.castleTowers : "random";
     const hg = Math.imul((out.seed | 0) ^ 1759714724, 2654435761) >>> 0, castle = out.style === "castle";
@@ -6641,12 +10155,12 @@ var PlannerCore = (() => {
     gatePick("bartizans", (hd >>> 14) % 100 < 40);
     gatePick("talus", (hd >>> 21) % 100 < 50);
     const hx = Math.imul((out.seed | 0) ^ 1540483477, 2654435761) >>> 0;
-    if (!castle) {
-      for (const [k, on] of [["machicolations", hx % 100 < 12], ["bartizans", (hx >>> 8) % 100 < 12], ["talus", (hx >>> 16) % 100 < 16]]) if (!has(k)) out[k] = on;
+    if (!castle && !pyr && !tomb) {
+      for (const [k, on] of [["machicolations", hx % 100 < 12], ["bartizans", false], ["talus", (hx >>> 16) % 100 < 16]]) if (!has(k)) out[k] = on;
     }
     const he = Math.imul((out.seed | 0) ^ 374761393, 2654435761) >>> 0, dist2 = !!STYLES[out.style]?.district;
-    if (!has("grandEntrance")) out.grandEntrance = (castle || !dist2) && he % 100 < 16;
-    if (!has("perimeterWall")) out.perimeterWall = !castle && (he >>> 8) % 100 < 10;
+    if (!has("grandEntrance")) out.grandEntrance = (castle || !dist2) && !pyr && !tomb && he % 100 < 16;
+    if (!has("perimeterWall")) out.perimeterWall = !castle && !necro && (he >>> 8) % 100 < 10;
     const hw = Math.imul((out.seed | 0) ^ 2146121005, 2654435761) >>> 0;
     if (!has("moatWater")) out.moatWater = !!out.moat && hw % 3 < 2;
     if (!has("water")) out.water = (!!STYLES[out.style]?.district || !!out.perimeterWall || out.center === "courtyard") && (hw >>> 8) % 100 < 25;
@@ -6654,6 +10168,8 @@ var PlannerCore = (() => {
     if (!has("oddRooms")) out.oddRooms = hr % 100 < 20;
     if (!has("bentApproach")) out.bentApproach = !!out.perimeterWall && !dist2 && (he >>> 16) % 100 < 50;
     out.towerRoof = has("towerRoof") ? fixed.towerRoof : castle ? ["auto", "auto", "spire", "battlements"][(hd >>> 3) % 4] : "auto";
+    const hy = Math.imul((out.seed | 0) ^ 1291169091, 2654435761) >>> 0;
+    if (!has("pyramidRoof")) out.pyramidRoof = !pyr && !tomb && hy % 100 < (castle ? 25 : 10) ? (hy >>> 8) % 2 ? "smooth" : "stepped" : "off";
     if (castle && !has("castleTowers") && (hd >>> 10) % 100 < 15) out.castleTowers = "octagon";
     if (castle && !has("windows") && (hd >>> 17) % 100 < 60) out.windows = (hd >>> 24) % 2 ? "cross" : "arrow";
     const hp = Math.imul((out.seed | 0) ^ 2135587861, 2654435761) >>> 0;
@@ -6662,7 +10178,19 @@ var PlannerCore = (() => {
       if (lo >= 96 + (out.moat ? 8 : 0) + (out.barbican ? 8 : 0) && hp % 100 < 30) out.castlePlan = "concentric";
       else if (hi >= 88 && lo >= 48 && hi >= lo * 1.25 && (hp >>> 8) % 100 < 45) out.castlePlan = "wards";
     }
-    out.crenels = has("crenels") ? fixed.crenels : out.style === "castle" ? ["auto", "2-1", "3-2"][(hc >>> 8) % 3] : (hc >>> 8) % 100 < 12 ? ["1-1", "2-1", "3-2"][(hc >>> 16) % 3] : "auto";
+    out.crenels = has("crenels") ? fixed.crenels : out.style === "castle" ? ["auto", "2-1", "3-2"][(hc >>> 8) % 3] : !pyr && !tomb && (hc >>> 8) % 100 < 12 ? ["1-1", "2-1", "3-2"][(hc >>> 16) % 3] : "auto";
+    const own = pyr || tomb;
+    some("corbelCeilings", true, own ? 30 : 8);
+    some("wallNiches", true, own ? 30 : 8);
+    const steps = pyr && (plan === "temple" || plan === "ziggurat" || plan === "nubian" || tw || plan === "step" && out.pyramidStairs !== "inside");
+    const open = !necro && !tomb && (dist2 || out.perimeterWall);
+    out.obelisks = has("obelisks") ? fixed.obelisks : !steps && roll("obelisks", 100) < (own ? 25 : 7) ? open ? ["single", "pairs", "threes"][roll("obelisk kind", 3)] : "pairs" : "off";
+    some("taludTablero", !own && !castle && !out.talus, 6);
+    some("roofCombs", !own && !tower && out.pyramidRoof === "off" && !/round|oct/.test(out.roomShape), 8);
+    some("ridgeLines", !own, 7);
+    some("panelledWall", out.perimeterWall, 40);
+    some("districtCauseway", dist2 && !castle && !necro, 12);
+    out.cryptLevels = has("cryptLevels") ? fixed.cryptLevels : !tomb && !out.hiddenChamber && roll("cryptLevels", 100) < (tw ? 70 : own ? 15 : 6) ? 1 + roll("crypt depth", 3) : 0;
     for (const [k, val] of Object.entries(fixed)) if (val !== void 0) out[k] = val;
     return out;
   }
@@ -7340,9 +10868,115 @@ var PlannerCore = (() => {
         plaza: B("etfuturum:blackstone", 0),
         lampPost: B("minecraft:nether_brick_fence", 0),
         streetLight: B("chisel:lantern", 1)
+      },
+      // (pyramid phase 1) smooth sandstone casing, small sandstone blocks, glyph bands and gold: a pyramid's capstone,
+      // its wall bars and trim are glowing gold
+      "Desert tomb": {
+        wall: B("chisel:sandstone", 13),
+        base: B("minecraft:sandstone", 2),
+        pillar: B("chisel:sandstone", 4),
+        skirting: B("minecraft:sandstone", 2),
+        accent: B("chisel:sandstone_scribbles", 0),
+        frame: B("minecraft:sandstone", 1),
+        floor: B("chisel:sandstone", 15),
+        aisle: B("chisel:sandstone", 14),
+        ceiling: B("minecraft:sandstone", 2),
+        light: B("chisel:glowstone", 8),
+        bar: B("minecraft:gold_block", 0, true),
+        glass: B("minecraft:glass", 0),
+        window: B("minecraft:glass", 0),
+        subFloor: B("minecraft:sandstone", 0),
+        subWall: B("minecraft:sandstone", 2),
+        stairs: B("minecraft:sandstone_stairs", 0),
+        rail: B("minecraft:fence", 0),
+        slope: B("minecraft:sandstone", 2),
+        trim: B("minecraft:gold_block", 0, true),
+        support: B("chisel:sandstone", 4),
+        supportCap: B("chisel:sandstone", 5),
+        road: B("minecraft:sandstone", 0),
+        roadLine: B("chisel:sandstone", 3),
+        sidewalk: B("minecraft:sandstone", 2),
+        yard: B("minecraft:sandstone", 0),
+        green: B("minecraft:grass", 0),
+        path: B("chisel:sandstone", 8),
+        plaza: B("chisel:sandstone", 14),
+        lampPost: B("minecraft:fence", 0),
+        streetLight: B("chisel:lantern", 0)
+      },
+      // (pyramid phase 7) black metal and obsidian, with green light running through it: the channels, bars and
+      // capstone of a tomb-world pyramid glow green
+      "Tomb world": {
+        wall: B("chisel:tyrian", 14),
+        base: B("chisel:tyrian", 12),
+        pillar: B("chisel:obsidian", 2),
+        skirting: B("chisel:tyrian", 13),
+        accent: B("chisel:factoryblock", 8),
+        frame: B("chisel:tyrian", 1),
+        floor: B("etfuturum:deepslate_bricks", 0),
+        aisle: B("chisel:factoryblock", 4),
+        ceiling: B("etfuturum:deepslate_bricks", 2),
+        light: B("chisel:froglight", 5),
+        bar: B("chisel:neonite", 5, true),
+        glass: B("ExtraUtilities:decorativeBlock2", 4),
+        window: B("ExtraUtilities:decorativeBlock2", 4),
+        subFloor: B("etfuturum:deepslate_bricks", 2),
+        subWall: B("chisel:tyrian", 12),
+        stairs: B("etfuturum:deepslate_tile_stairs", 0),
+        rail: B("minecraft:iron_bars", 0),
+        slope: B("chisel:tyrian", 12),
+        trim: B("chisel:neonite", 5, true),
+        support: B("chisel:obsidian", 2),
+        supportCap: B("chisel:tyrian", 12),
+        road: B("chisel:obsidian", 12),
+        roadLine: B("chisel:neonite", 5),
+        sidewalk: B("etfuturum:deepslate_bricks", 2),
+        yard: B("minecraft:gravel", 0),
+        green: B("etfuturum:soul_soil", 0),
+        path: B("etfuturum:coarse_dirt", 0),
+        plaza: B("etfuturum:deepslate_bricks", 0),
+        lampPost: B("minecraft:nether_brick_fence", 0),
+        streetLight: B("chisel:froglight", 5),
+        spire: B("minecraft:obsidian", 0),
+        worn: B("etfuturum:deepslate_bricks", 3)
+      },
+      // (pyramid phase 7) a ruin in the jungle: pale limestone, carved mazestone, jungle wood and gold, with mossy stone
+      // brick along its foot, stairs and slopes (the one theme with mossy blocks)
+      "Jungle temple": {
+        wall: B("chisel:limestone", 5),
+        base: B("minecraft:stonebrick", 1),
+        pillar: B("chisel:limestone", 14),
+        skirting: B("TwilightForest:tile.TFMazestone", 1),
+        accent: B("TwilightForest:tile.TFMazestone", 3),
+        frame: B("minecraft:log", 3),
+        floor: B("chisel:limestone", 13),
+        aisle: B("TwilightForest:tile.TFMazestone", 1),
+        ceiling: B("minecraft:planks", 3),
+        light: B("minecraft:glowstone", 0),
+        bar: B("minecraft:gold_block", 0, true),
+        glass: B("minecraft:glass", 0),
+        window: B("minecraft:glass", 0),
+        subFloor: B("minecraft:stonebrick", 0),
+        subWall: B("TwilightForest:tile.TFMazestone", 1),
+        stairs: B("etfuturum:mossy_stone_brick_stairs", 0),
+        rail: B("minecraft:cobblestone_wall", 0),
+        slope: B("minecraft:stonebrick", 1),
+        trim: B("minecraft:gold_block", 0, true),
+        support: B("minecraft:log", 3),
+        supportCap: B("chisel:limestone", 14),
+        road: B("minecraft:cobblestone", 0),
+        roadLine: B("chisel:limestone", 14),
+        sidewalk: B("minecraft:stonebrick", 0),
+        yard: B("minecraft:gravel", 0),
+        green: B("minecraft:grass", 0),
+        path: B("etfuturum:grass_path", 0),
+        plaza: B("chisel:limestone", 13),
+        lampPost: B("minecraft:cobblestone_wall", 0),
+        streetLight: B("minecraft:glowstone", 0),
+        worn: B("chisel:moss", 0)
       }
     };
   }
+  var RANDOM_LATER = ["Desert tomb", "Tomb world", "Jungle temple"];
   var DEFAULT = () => ({
     style: "cross",
     width: 64,
@@ -7376,6 +11010,51 @@ var PlannerCore = (() => {
     stairTowers: "0",
     castlePlan: "random",
     castleTowers: "random",
+    pyramidRoof: "off",
+    pyramidPlan: "random",
+    pyramidTop: "auto",
+    pyramidRooms: "chambers",
+    pyramidFaces: "smooth",
+    terraceDepth: 6,
+    pyramidStairs: "inside",
+    pyramidEntrance: false,
+    pyramidGallery: false,
+    roofComb: false,
+    decay: false,
+    faceBands: "off",
+    capstoneBlock: "auto",
+    capstoneSize: "5",
+    cornerRidges: false,
+    serdab: false,
+    lightSlot: false,
+    sarcophagus: false,
+    necroPlace: "middle",
+    necroDecor: false,
+    tombDetails: false,
+    corbelCeilings: false,
+    wallNiches: false,
+    obelisks: "off",
+    taludTablero: false,
+    roofCombs: false,
+    ridgeLines: false,
+    panelledWall: false,
+    districtCauseway: false,
+    cryptLevels: 0,
+    hiddenChamber: false,
+    pyramidShafts: false,
+    relievingChambers: false,
+    tombLevels: 2,
+    tombDescent: "corridor",
+    tombEntrance: "mastaba",
+    tombAxis: "straight",
+    tombWell: false,
+    cryptHalls: false,
+    necroSats: 2,
+    causeway: true,
+    enclosure: "single",
+    avenue: "statues",
+    sacredLake: true,
+    mastabas: true,
     crenels: "auto",
     portcullis: false,
     barbican: false,
@@ -7421,6 +11100,7 @@ var PlannerCore = (() => {
     perRoom: true,
     roomOverrides: {},
     roomNames: {},
+    allRoomSize: null,
     locks: [],
     roomShape: "rect",
     roundRoof: "dome",
@@ -7513,7 +11193,6 @@ var PlannerCore = (() => {
   ];
   var same = (a, b) => !!a && !!b && a.id === b.id && (a.meta | 0) === (b.meta | 0);
   var CROSS_ACCENT = { "North Hall": 11, "South Hall": 14, "West Wing": 5, "East Wing": 1, "North-West Lab": 10, "North-East Lab": 2, "South-East Lab": 4, "South-West Lab": 13 };
-  var roomKey = (f, name) => f ? `F${f + 1}|${name}` : name;
   function roomAccents(S, cat2, lay, f = 0) {
     const info = (r) => blockInfo(cat2, r);
     const out = [];
@@ -7574,6 +11253,7 @@ var PlannerCore = (() => {
   function paletteInfo(S, cat2) {
     const pal = {};
     for (const r of ROLES) pal[r.key] = blockInfo(cat2, S.palette[r.key]);
+    pal.gold = blockInfo(cat2, { id: "minecraft:gold_block", meta: 0 });
     pal.fillDirt = blockInfo(cat2, { id: "minecraft:dirt", meta: 0 });
     pal.fillGrass = blockInfo(cat2, { id: "minecraft:grass", meta: 0 });
     return pal;
@@ -7596,13 +11276,13 @@ var PlannerCore = (() => {
       bump[f] += 1;
     }
     const model = best.model, lay = best.plan.lays[0];
-    if (S.oddRooms) {
+    if (S.oddRooms && !STYLES[S.style]?.tomb) {
       const even = [...new Set(best.plan.lays)].reduce((n, l) => n + evenRooms(l).length, 0);
       if (even) model.warnings.push(`${even} room${even > 1 ? "s are" : " is"} still an even number of blocks across: no wall next to ${even > 1 ? "them" : "it"} could move. Try another seed, or a slightly different footprint.`);
     }
     if (best.plan.atriumCut) model.warnings.push("With massing, the atrium stops one floor below where only the core rises on, so the stairs up have floor to stand on.");
     if (best.plan.noWell) model.warnings.push("The ground floor has no room large enough for an atrium. Make the core or largest room bigger.");
-    else if ((S.atrium | 0) > 1 && S.floors > 1 && !STYLES[S.style]?.castle && !floorPlan(S, 1).own) model.warnings.push("The atrium needs floor 2 to have its own plan.");
+    else if ((S.atrium | 0) > 1 && S.floors > 1 && !STYLES[S.style]?.castle && !STYLES[S.style]?.tomb && !floorPlan(S, 1).own) model.warnings.push("The atrium needs floor 2 to have its own plan.");
     if (stairTowersOn(S) && !best.plan.lays.stairTowers) model.warnings.push("No stair tower fits: a tower needs a straight stretch of outer wall 9 long, clear of doorways, that the floor above keeps. The stairs are inside the building instead.");
     if (stairTowersOn(S) && (S.overhang | 0) > 0) model.warnings.push("With stair towers, the floors don't overhang: the towers stand where an overhang would reach.");
     if (lay.castleFell) model.warnings.push(lay.castleFell === "concentric" ? "The plot is too small for a concentric castle (two rings of walls need about 96 \xD7 96, more with a moat or barbican), so it has a keep and bailey." : "The plot is too short for two wards (they need 84 or more along one side and 48 across), so it has a keep and bailey.");
@@ -7623,13 +11303,13 @@ var PlannerCore = (() => {
     return fixed;
   }
   function randomBase(before, cat2, rand) {
-    const all = Object.keys(presets(cat2)), p = progressIndex(before, cat2);
+    const all = Object.keys(presets(cat2)).filter((n) => !RANDOM_LATER.includes(n)), p = progressIndex(before, cat2);
     setProgress(p);
     const fit = p < 0 ? all : all.filter((n) => presetTier(cat2, n) <= p);
-    const names = fit.length ? fit : all;
+    const names = fit.length ? fit : all, later = RANDOM_LATER.filter((n) => presets(cat2)[n] && (p < 0 || presetTier(cat2, n) <= p));
     let tried = 0, found = null, last = [], S = null;
     for (; tried < 15 && !found; tried++) {
-      S = { ...clone(before), ...randomSettings(rand, names, lockedValues(before), { symmetric: before.symmetric, mirror: before.mirror }) };
+      S = { ...clone(before), ...randomSettings(rand, names, lockedValues(before), { symmetric: before.symmetric, mirror: before.mirror, later }) };
       if (!(before.locks || []).includes("preset")) {
         S.palette = { ...presets(cat2)[S.preset] };
         S.gradients = {};
@@ -7644,6 +11324,7 @@ var PlannerCore = (() => {
         const r = compute(S, cat2, false);
         const check = () => {
           last = problems(r.plan.lays, r.model, r.stats, S.origin, { symmetric: S.symmetric, mirror: S.mirror, noLights: S.noLights });
+          if (r.plan.lays.some((l) => l.plot && Math.max(...l.plot) > RANDOM_PLOT)) last.push(`The room sizes set grow the plot past ${RANDOM_PLOT} blocks, the largest Randomize makes.`);
           if (before.allowSeams) last = last.filter((w) => !isSeamWarning(w));
         };
         check();
@@ -7890,6 +11571,9 @@ var PlannerCore = (() => {
     village: "A green with a well in the middle and a village hall facing it; dirt paths wander out to the edges, lined with cottages, each with a garden behind. No roads, so no light poles: hidden ground lights keep it lit.",
     town: "A paved market square, with a market hall when it is large enough, and streets leaving from the middle of each side. Rows of buildings face the square and the streets, with gardens behind.",
     suburb: "A main road with cul-de-sacs off both sides, each ending in a turning circle, and a community centre. Houses line the streets behind front lawns, with a driveway to each front door.",
+    necropolis: "A pyramid complex: the main pyramid with a mortuary temple before it, a causeway to a valley temple at the plot's edge, satellite pyramids, a sacred lake and rows of mastabas, inside an enclosure wall.",
+    tomb: "A small building on the surface over 1 to 4 levels dug into the ground: stair halls, passages with side chambers or crypts, pillared halls and, deepest, the burial chamber, with earth all round.",
+    pyramid: "A square building whose floors step in as they rise: a true pyramid under sloped faces with a capstone, or a step pyramid with terraces. Each floor has its own plan, the pyramid chambers or another room style.",
     castle: "A curtain wall round a bailey, with a tower on each corner and a gatehouse between two gate towers in the middle of the front (south) wall. The towers rise a floor above the wall, with doorways out onto the battlemented wall-walk on its roof. Keep and bailey: a keep stands in the bailey, and the wall holds a passage (rooms when it is wide enough). Quadrangle: ranges of rooms all round inside the wall, round a courtyard. Concentric: a lower outer ring of walls round an inner one. Two wards: a cross wall with a middle gate splits the bailey in two."
   };
   var PANELS = [
@@ -7911,6 +11595,50 @@ var PlannerCore = (() => {
         { type: "check", key: "moat", label: "Moat round the castle", help: "A ditch 3 deep all round the castle, inside the plot's edge. The schematic goes 3 blocks below the ground, with earth under the rest of the plot." },
         { type: "check", key: "moatWater", id: "moatWaterL", label: "Fill the moat with water", help: "Fill the moat with water, 2 deep, one block below the kerb. It is held in on every side by its banks, so nothing spills when the schematic is pasted." },
         { type: "more", label: "All castle options", win: "castleWin", sub: "Tower roofs, flanking towers, barbican, drawbridge" }
+      ] },
+      { label: "Pyramid", id: "pyrF", ctx: true, items: [
+        { type: "select", key: "pyramidPlan", label: "Pyramid plan", options: [["random", "Picked from the seed"], ["true", "True pyramid (sloped faces over every floor)"], ["step", "Step pyramid (terraces you can walk on)"], ["temple", "Temple (terraces, a stair up the front, a temple room on top)"], ["ziggurat", "Ziggurat (buttressed terraces, a triple stair, a shrine on top)"], ["nubian", "Nubian (steep faces, a chapel at the front)"], ["tombworld", "Tomb world (steep, glowing channels, a crystal on top)"]], help: "True: sloped faces at 45\xB0 over the whole building, from the top of the ground floor's walls to a capstone; each floor stands in from the one below by its floor-to-floor height. Step: each floor stands in by the terrace depth, leaving a terrace you can walk on round it. Temple: a step pyramid with a sloped course and a framed panel along the foot of each floor's walls (talud-tablero), a stair up the front with a serpent head at the foot of each balustrade, and the top floor one temple room. Ziggurat: a step pyramid with shallow buttresses along its walls, a triple stair up to a gate on the first terrace, and the top floor one room, the shrine. Nubian: faces twice as steep as a true pyramid's, so more floors fit on a small plot, and a chapel behind a pylon (two broad towers) at the front doorway. Tomb world: as steep as a Nubian pyramid, with glowing channels up its corner ridges and round its faces at each floor, a blade on each corner, a deep portal at the front doorway and a glowing crystal on a short neck on top." },
+        { type: "select", key: "pyramidRooms", label: "Floor plan", options: [["chambers", "Pyramid chambers (a core with chambers round it)"], ["spine", "Spine"], ["grid", "Campus grid"], ["cross", "Cross"]], help: "How each floor is laid out. Pyramid chambers: a core in the middle with a corridor round it, a passage along each centre line out to the walls, and chambers in the four quarters. Or one of the other room styles, fitted inside each floor (a floor under 25 across has the chambers)." },
+        { type: "select", key: "pyramidTop", id: "pyramidTopF", label: "Top", options: [["auto", "As the plan has it"], ["capstone", "Capstone"], ["platform", "Landing platform"], ["temple", "Temple room"], ["comb", "Temple room with a roof comb"]], help: "What stands on top. As the plan has it: a capstone on a true, Nubian or tomb-world pyramid (there a glowing crystal), a temple room on a temple or ziggurat, a flat roof on a step pyramid. Capstone: on a pyramid with terraces, a small pyramid over the top floor. Landing platform: the top floor's roof is a flat pad with a ring, a cross and corner lamps, and a ladder up to it from inside. Temple room: the top floor is one room with its doorway to the front; on a true, Nubian or tomb-world pyramid it stands in the open, on a terrace where the faces stop. With a roof comb: a pierced crest along its roof. It needs two floors or more." },
+        { type: "select", key: "pyramidFaces", id: "pyramidFacesF", label: "Faces", options: [["smooth", "Smooth (slopes)"], ["stepped", "Stepped"]], help: "A true pyramid's faces: ArchitectureCraft slopes with hip pieces at the corners (stepped while slopes are off), or a step at each course." },
+        { type: "select", key: "faceBands", id: "faceBandsF", label: "Bands on the faces", options: [["off", "None"], ["3", "Every 3 courses"], ["5", "Every 5 courses"], ["8", "Every 8 courses"]], help: "A course of the Accent block round the faces every few courses up." },
+        { type: "check", key: "cornerRidges", id: "cornerRidgesC", label: "Corner ridges", help: "The corners of the faces in the frame block, from the ground up to the capstone (a tomb-world pyramid's already glow)." },
+        { type: "select", key: "capstoneBlock", id: "capstoneBlockF", label: "Capstone", options: [["auto", "Glowing (light bar block)"], ["gold", "Gold"], ["glass", "Glass (window block)"], ["accent", "Accent block"]], help: "What the capstone is made of. A tomb-world pyramid has its crystal instead." },
+        { type: "select", key: "capstoneSize", id: "capstoneSizeF", label: "Capstone size", options: [["3", "3 across"], ["5", "5 across"], ["7", "7 across"]], help: "How wide the capstone is at its foot (a block more on a pyramid an even number of blocks across)." },
+        { type: "range", key: "terraceDepth", id: "terraceDepthF", label: "Terrace depth (blocks)", slider: [3, 12], min: 3, max: 12 },
+        { type: "select", key: "pyramidStairs", id: "pyramidStairsF", label: "Outside stairs", options: [["inside", "Inside only"], ["front", "A stair up the front"], ["four", "A stair up each side"], ["triple", "A triple stair (three flights to a gate)"]], help: "Inside only: the floors are joined by their stairs inside. A stair up the front: a broad stair up the middle of the south face, from the ground to the top floor's doorway, on solid fill with a balustrade either side. A stair up each side: one up the middle of every face, as El Castillo has. A triple stair: one flight straight out from the front and one along the wall from either side, meeting under a gate on the first terrace, as at Ur; the terraces are at least two blocks deeper than a floor is high. The plot grows to fit them; the doorways they pass over are walled up. A temple always has the stair up the front (Inside only counts as that) and a ziggurat its triple stair, and with Mirror both axes on a pyramid's stairs go up all four sides (with the plan mirrored front to back, up the front and the back); mirrored both ways a triple stair is one straight stair up each side." },
+        { type: "check", key: "pyramidEntrance", id: "pyramidEntranceC", label: "Entrance passage", help: "A passage 3 deep built out from the ground floor's south doorway, with a corbelled roof (each course stepping in, on upside-down stairs) and two plug blocks hung half-lowered in it. The plot grows to fit it. Not with a stair up the front." },
+        { type: "check", key: "lightSlot", id: "lightSlotC", label: "Light slot", help: "A glazed slot over the front doorway, in line with openings through every wall behind it, so light falls along the passage onto a lamp in the far wall of the core (as at Newgrange). It needs a doorway in line with the core, as the pyramid chambers floor plan has." },
+        { type: "check", key: "pyramidGallery", id: "pyramidGalleryC", label: "Grand Gallery", help: "A true pyramid's stair up the middle of its south side: in each floor a flight runs up the passage from the south doorway and out through the ceiling, coming up at the next floor's doorway, so one straight stair joins every floor." },
+        { type: "check", key: "roofComb", id: "roofCombC", label: "Roof comb", help: "A temple's crest: a pierced wall along the middle of the temple room's roof, in three tiers, each narrower than the one below, their top courses glowing." },
+        { type: "check", key: "hiddenChamber", id: "hiddenChamberC", label: "Hidden chamber", help: "A low room under the core of the ground floor, reached by a flight of stairs down from the core. Not with a basement or crypt levels." },
+        { type: "check", key: "pyramidShafts", id: "pyramidShaftsC", label: "Shafts", help: "A true pyramid's shafts: from the middle of the top floor's north and south walls, a 1 \xD7 1 channel lined in the face block runs out to the face, where it ends in a light." },
+        { type: "check", key: "relievingChambers", id: "relievingChambersC", label: "Relieving chambers", help: "A true pyramid's relieving chambers: over the top floor's core, under the faces, three low gaps between beams of the pillar block, with a pent roof of slopes over them (a stepped one with slopes off). Closed in, seen with the Cut slider." },
+        { type: "check", key: "decay", id: "decayC", label: "Decay", help: "A pyramid worn by time: patches of its faces and outside walls in the Worn blocks part, and here and there a slope missing from a steep pyramid's faces, always with a full block behind it. Picked from the seed. Nothing you walk on is touched." },
+        { type: "hint", id: "pyrHint", for: "pyramidPlan", fold: true, text: "Each floor above the ground is a smaller square in the middle of the one below, with its own plan and a doorway in the middle of each side out onto the roof below: a step pyramid's terrace, or a true pyramid's space under the faces (lit, for cables, pipes and machines). The floors stop before one would be under 9 across. Outside stairs, talud-tablero and buttresses use the Base block, their mouldings the Frame block. The faces and capstone use the Tower roofs block (the Slopes block while that is unset) and the wall light bar block." }
+      ] },
+      { label: "Tomb", id: "tombF", ctx: true, items: [
+        { type: "range", key: "tombLevels", id: "tombLevelsF", label: "Levels below ground", slider: [1, 4], min: 1, max: 4 },
+        { type: "select", key: "tombDescent", id: "tombDescentF", label: "Going down", options: [["corridor", "Descending corridors"], ["hall", "Stair halls"]], help: "Descending corridors: each level runs on from the one above, further along the plot, down a flight at the end of its hall (the Valley of the Kings), with a way back up from the burial chamber. Stair halls: the levels lie one under another, joined by flights in a stair hall under the building." },
+        { type: "select", key: "tombEntrance", id: "tombEntranceF", label: "Surface entrance", options: [["mastaba", "Mastaba (a low hall with a sloped foot)"], ["pylon", "Pylon gateway (two tall towers at the front)"], ["rock", "Rock-cut front (set into a mound)"], ["pyramid", "Pyramid (a hall under a pyramid)"]], help: "The building on the surface, over the first stair hall: a mastaba, a hall between two tall pylons, a hall set into a mound of earth with only its front open, or a hall under a pyramid roof." },
+        { type: "select", key: "tombAxis", id: "tombAxisF", label: "Plan shape", options: [["straight", "Straight"], ["bent", "Bent (steps aside at each level)"], ["cross", "Straight, with a cross-shaped burial chamber"]], help: "The line the levels follow. Bent: each level's passage steps across to one side and back (descending corridors only). Cross: the burial chamber is a cross, its arms out from the middle (Newgrange)." },
+        { type: "check", key: "tombWell", id: "tombWellC", label: "Well shafts", help: "A pit 4 deep across the passage of each level but the deepest, with a light at its foot and a walkway along the middle over it (descending corridors only)." },
+        { type: "check", key: "cryptHalls", id: "cryptHallsC", label: "Crypt halls", help: "Each level's passage is a long gallery with rows of small identical crypts either side, for single machines or storage." },
+        { type: "check", key: "tombDetails", id: "tombDetailsC", label: "Tomb details", help: "Corbelled passages (the top of each passage steps in on upside-down stairs), a lit niche in the passage walls every few blocks, and a false door (a framed panel) in the middle of each chamber's outside wall." },
+        { type: "check", key: "sarcophagus", label: "Sarcophagus", help: "A stone chest with a glowing line along its lid, in the middle of a tomb's burial chamber or of a pyramid's highest core with room for it." },
+        { type: "check", key: "serdab", label: "Serdab", help: "A closed cell against a wall of the largest chamber of the lowest floor (or the hall, or a tomb's next level up, when no chamber has room), with a statue inside that looks out through a slit one block across." },
+        { type: "hint", id: "tombHint", for: "tombLevels", fold: true, text: "Floor 1 is the deepest level and the top floor the building on the surface; Floors, odd room sizes, the basement and service floors don't apply. Each level is a stair hall, a passage (with side chambers or crypts) and a pillared hall; the deepest ends in an antechamber and the burial chamber. Descending corridors run along the plot's longer side: on a short plot, fewer levels fit. Earth fills round and over the levels, so the schematic meets the terrain: use the Cut slider or Layers to see inside." }
+      ] },
+      { label: "Necropolis", id: "necF", ctx: true, items: [
+        { type: "range", key: "necroSats", label: "Satellite pyramids", slider: [0, 3], min: 0, max: 3, help: "Small pyramids east of the main one, in a row from the line of its south face northwards (west too, when that side has no room). Each is one room under a pyramid roof. Mirrored side to side, each has a twin on the west." },
+        { type: "check", key: "causeway", label: "Walled causeway", help: "The path from the mortuary temple to the valley temple has a wall 3 high along each side, with a lamp every 6 blocks inside. Off: a plain path." },
+        { type: "select", key: "enclosure", label: "Enclosure wall", options: [["off", "None"], ["single", "Single"], ["double", "Double"]], help: "A wall 5 high round the whole necropolis, a block in from the plot's edge, panelled with a buttress every 4 blocks and a false door every 16 on its outside face. The valley temple is its gate. Double: a second ring 3 inside the first." },
+        { type: "select", key: "avenue", label: "Avenue", options: [["off", "None"], ["statues", "Statues"], ["obelisks", "Obelisks"], ["threes", "Obelisks in threes"]], help: "A statue or an obelisk every 4 blocks along both sides of the causeway, or obelisks in groups of three with the middle one taller." },
+        { type: "check", key: "sacredLake", label: "Sacred lake", help: "A pool 2 deep behind the pyramid, with paving round it (beside the causeway when there is no room behind)." },
+        { type: "check", key: "mastabas", label: "Mastaba rows", help: "Rows of small flat-roofed huts, one room each, wherever the plot has room, nearest the pyramid first (40 at most)." },
+        { type: "select", key: "necroPlace", label: "Main pyramid", options: [["middle", "North of the middle"], ["back", "At the back of the plot"]], help: "Where the main pyramid stands on the middle line. At the back: against the north edge, with a longer causeway before it and the sacred lake beside that." },
+        { type: "check", key: "necroDecor", label: "Mostly decoration", help: "Only the main pyramid has rooms. The satellite pyramids, mastabas and temples are solid landmarks, and the way in runs straight through the two temples." },
+        { type: "hint", id: "necHint", for: "necroSats", fold: true, text: "The main pyramid stands on the middle line, north of the plot's middle or at its back, and is half as wide as the plot's shorter side; it takes the Pyramid settings. Before its south face, a mortuary temple with doors north and south, and a causeway from it to the valley temple at the south edge, the way in. The other buildings each stand on their own with a doorway: satellite pyramids, mastabas, the temples." }
       ] },
       { label: "Pavilions", id: "pavF", ctx: true, items: [
         { type: "range", key: "hall", id: "hallF", label: "Hallway length between pavilions", slider: [1, 24], min: 1, max: 40 },
@@ -7939,7 +11667,9 @@ var PlannerCore = (() => {
       { label: "Below and between", id: "serviceG", items: [
         { type: "check", key: "basement", label: "Service basement under the building" },
         { type: "range", key: "basementH", id: "basementF", label: "Basement height (clear blocks)", slider: [2, 12], min: 2, max: 16 },
-        { type: "check", key: "groundFill", id: "groundFillL", label: "Fill around the basement with earth", help: "Dirt below the ground and grass at it, outside the building, so a pasted schematic meets the terrain instead of leaving a pit" },
+        { type: "range", key: "cryptLevels", id: "cryptLevelsF", label: "Crypt levels below ground", slider: [0, 4], min: 0, max: 4 },
+        { type: "hint", id: "cryptLevelsHint", for: "cryptLevels", fold: true, text: "Levels below the ground floor, or below the basement: long galleries with rows of small crypts either side, for single machines or storage, with a flight of stairs down to each level. Separate buildings each get their own where there is room for the stairs." },
+        { type: "check", key: "groundFill", id: "groundFillL", label: "Fill around the basement and crypts with earth", help: "Dirt below the ground and grass at it, outside the building, so a pasted schematic meets the terrain instead of leaving a pit" },
         { type: "hint", id: "basementHint", for: "basement", fold: true, text: "An open level under the whole building, with pillars under the walls, walkways under the corridors and stairs down from the core or largest room. The main floor is its ceiling." },
         { type: "check", key: "service", id: "serviceC", label: "Service floor between floors for cables and pipes" },
         { type: "range", key: "serviceH", id: "serviceF", label: "Service floor height (clear blocks)", slider: [2, 6], min: 2, max: 6 },
@@ -7985,17 +11715,24 @@ var PlannerCore = (() => {
         { type: "select", key: "windows", label: "Exterior windows", options: [["slots", "Slots"], ["tall", "Tall"], ["arrow", "Arrow slits"], ["cross", "Cross slits"], ["none", "None"]] },
         { type: "select", key: "courtyard", label: "Courtyards", options: [["glass", "Glass roof (enclosed)"], ["open", "Open (no roof)"]] },
         { type: "check", key: "courtWindows", label: "Windows facing courtyards" },
-        { type: "check", key: "bands", label: "Accent bands near floor and ceiling" }
+        { type: "check", key: "bands", label: "Accent bands near floor and ceiling" },
+        { type: "check", key: "corbelCeilings", label: "Corbelled corridor ceilings", help: "Along the walls of every corridor, the top of the corridor steps in twice: a row of upside-down stairs, then a row of blocks with upside-down stairs beside them. Only where the corridor is 4 or more blocks high and nothing else is there; over stairs the headroom stays clear." }
       ] },
       { label: "Roof and defences", items: [
         { type: "check", key: "parapet", label: "Roof parapet" },
         { type: "select", key: "crenels", label: "Battlements", options: [["auto", "On castles only"], ["plain", "None"], ["1-1", "1 merlon, 1 gap"], ["2-1", "2 merlons, 1 gap"], ["3-2", "3 merlons, 2 gaps"]], help: "Merlons (raised blocks) along the parapet, with gaps (crenels) between them; every third merlon holds a lamp. Battlements replace the 45\xB0 cut on the roof edge." },
         { type: "check", key: "machicolations", label: "Machicolations (overhanging parapet)", help: "The parapet stands one block out from the wall on a row of corbels, so the roof's edge juts out. On a castle, on its towers and gatehouse; on other buildings, all round the outside of the roof, in place of the 45\xB0 roof edge cut." },
         { type: "check", key: "bartizans", label: "Bartizans (corner turrets)", help: "A small turret with a pointed cap, hung on a corbel. On a castle, on each outside corner of a square tower's top; on other buildings, on each square outside corner of the roof." },
+        { type: "select", key: "pyramidRoof", label: "Pyramid roofs (square towers and the core)", options: [["off", "None"], ["smooth", "Smooth (slopes)"], ["stepped", "Stepped"]], help: "A square pyramid roof, one block up for each block in, on every tower that is not round (a castle's square and eight-sided towers, and stair towers) and on a core room that is not round, wherever nothing stands above it. Smooth: ArchitectureCraft slopes with hip corners (stepped while slopes are off). Stepped: a step at each course. It takes the place of a pointed roof or battlements; its block is the Tower roofs block." },
         { type: "check", key: "talus", label: "Talus (sloped foot of the outer walls)", help: "A sloped foot one block high along the outside of the outer walls, leaving doorways clear. Not round courtyards or a castle's bailey." },
+        { type: "check", key: "roofCombs", label: "Roof comb on the core room", help: "A pierced crest on the flat roof of each building's core room (or its largest room), as on a Maya temple: three tiers along the room's longer side, each narrower than the one below, every other block of the middle course open, the top course of each glowing. Two blocks thick over a room an even number of blocks across, so mirrored plans stay mirrored. Not over round rooms or pyramid roofs; a temple has its own Roof comb setting." },
+        { type: "check", key: "taludTablero", label: "Talud-tablero plinth (sloped course under a framed panel)", help: "Along the outside of the ground floor's outer walls, a sloped course under a framed panel, 4 high: the slope, a moulding course, the wall itself as the panel, and a cornice, as on the terraces of Teotihuacan. It stands in front of windows and light bars; each run ends in a full post before a doorway or a corner. In place of the talus. Not round courtyards or a castle's bailey." },
         { type: "check", key: "grandEntrance", id: "grandEntranceF", label: "Grand entrance (pylons either side of each outside door)", help: "At each doorway in the outside walls, a tall pylon either side, joined by a lintel across the front, with a lamp in each pylon. On a castle, only at the main doors: the keep or great hall, and the gates. Not on other districts." },
-        { type: "check", key: "perimeterWall", id: "perimeterWallF", label: "Perimeter wall with a gate", help: "A wall 4 high round the plot's edge, with a lit post every 8 blocks and one gate. Round a building it stands 10 out, with a paved yard inside and a walk from the gate to the main door; round a district the streets run out to it and the gate is where a road meets the edge. The plot grows to make room. Not on castles." },
+        { type: "select", key: "obelisks", label: "Obelisks", options: [["off", "None"], ["single", "One alone in each plaza, lawn and courtyard"], ["pairs", "A pair before each outside door"], ["threes", "Three together in each plaza, lawn and courtyard"]], help: "Obelisks of the pillar block on a plinth, with a glowing tip, 7 high. One alone: in the middle of each open stretch of plaza, lawn or yard, and of each open courtyard (a pair, where the middle falls between two blocks). A pair before each door: one either side of each outside doorway, 2 out from the wall (the plot grows to fit them). Three together: three in a row, the middle one 9 high. Never in water, on a road or by a doorway." },
+        { type: "check", key: "perimeterWall", id: "perimeterWallF", label: "Perimeter wall with a gate", help: "A wall 4 high round the plot's edge, with a lit post every 8 blocks and one gate. Round a building it stands 10 out (6 out from the foot of a pyramid's stair up the front), with a paved yard inside and a walk from the gate to the main door; round a district the streets run out to it and the gate is where a road meets the edge. The plot grows to make room. Not on castles." },
+        { type: "check", key: "panelledWall", id: "panelledWallF", label: "Panelled wall with false doors", help: "The perimeter wall as a pharaoh's enclosure: a buttress of the pillar block every 4 blocks, standing one block higher, with a lamp on every other one, and a false door (two posts and a lintel of the frame block) every 16 blocks between two buttresses. Counted from the middle of each side." },
         { type: "check", key: "bentApproach", id: "bentApproachF", label: "Bent approach (the gate is off to one side)", help: "The gate is set off to one side of the main door, and the walk runs along inside the wall before it turns to the door, so the way in is not a straight line." },
+        { type: "check", key: "districtCauseway", id: "districtCausewayF", label: "Causeway between two buildings", help: "A paved way raised one block, with a wall 2 high and lamps along each side, from one building's outside doorway to another's. It takes the largest two buildings that are not far apart and have open ground between their doorways. The ground before each doorway stays level and open at the sides; where a street or a path crosses, the walls stop and steps go up on each side. A mirrored plan gets its mirror image too." },
         { type: "check", key: "water", id: "waterF", label: "Water: pools, fountains, canals and footbridges", help: "Still water, 2 deep and flush with the ground, held in on every side and never near the plot's edge: a pool in each plaza (and in a walled yard), with a fountain in a large one; a canal with a footbridge across it on a large lawn, a pond on a smaller one; and a pool filling each courtyard of the ground floor. The schematic goes 2 blocks below the ground." }
       ] },
       { label: "Slopes (ArchitectureCraft)", items: [
@@ -8014,6 +11751,8 @@ var PlannerCore = (() => {
         { type: "check", key: "ceilingLights", label: "Light blocks in the ceiling grid" },
         { type: "check", key: "wallBars", label: "Vertical light bars on walls" },
         { type: "check", key: "courtLights", label: "Lights in courtyard roofs" },
+        { type: "check", key: "wallNiches", label: "Lit niches in corridor walls", help: "A lamp set into the corridor walls under a frame block, every 4 blocks along a straight wall (counted from the middle, so a mirrored plan stays mirrored), never beside a doorway, in a window or a light bar. Only in corridors 5 or more blocks high." },
+        { type: "check", key: "ridgeLines", label: "Glowing ridge lines on outside corners and roof edges", help: "The neon trim on the outside: each outside corner where two straight walls meet glows from the ground to the roof, and so does the top of every outside wall (the roof edge, parapet or merlons), glowbrushed in their own blocks. Not the steps of round or eight-sided walls. No light sources turns it off." },
         { type: "check", key: "parapetLamps", label: "Lamps in roof parapets", help: "A lamp in the roof parapet (or battlements) every light spacing, so the roof and terraces are lit from their edge and no lamp stands where you walk. Needs a roof parapet, battlements or machicolations; where the roof's edge is cut at 45\xB0 there is no parapet to hold them." },
         { type: "check", key: "domeGlow", label: "Glowpainted lights in domes" },
         { type: "check", key: "streetLamps", label: "Light poles in districts (off: lights hidden in the paving)" },
@@ -8063,10 +11802,10 @@ var PlannerCore = (() => {
       { type: "check", key: "allowSeams", id: "seamF", label: "Allow slope seams", help: "Randomize normally skips a base where sloped edges don't all line up (a slope stopping short in the air or meeting another at a different angle). Turn this on to keep such bases; the seams are still listed and can be shown in the Layers view." }
     ] }
   };
-  var NUMS = ["width", "length", "rooms", "hall", "corridor", "door", "floors", "atrium", "overhang", "pillarSpacing", "storeyH", "serviceH", "roomH", "hubH", "corrH", "doorH", "basementH", "lightSpacing"];
-  var SELS = ["style", "roomShape", "roundRoof", "center", "floorStyle", "padSize", "massing", "stairTowers", "castlePlan", "castleTowers", "towerRoof", "corridorEdges", "windows", "courtyard", "crenels"];
-  var CHKS = ["basement", "groundFill", "service", "autoLight", "floorLights", "ceilingLights", "wallBars", "bands", "courtWindows", "courtLights", "domeGlow", "hangTurrets", "streetLamps", "parapet", "portcullis", "barbican", "moat", "moatWater", "drawbridge", "flankTowers", "machicolations", "bartizans", "talus", "grandEntrance", "perimeterWall", "bentApproach", "water", "parapetLamps", "perRoom", "shapes", "chamfer", "trim", "bevel", "roofSlope", "skybridge", "floatBridges", "symmetric", "mirror", "oddRooms"];
-  var LOCKABLE = [...NUMS, ...SELS, ...CHKS.filter((k) => k !== "autoLight"), "entrances", "seed", "preset"];
+  var NUMS = ["width", "length", "rooms", "terraceDepth", "tombLevels", "necroSats", "cryptLevels", "hall", "corridor", "door", "floors", "atrium", "overhang", "pillarSpacing", "storeyH", "serviceH", "roomH", "hubH", "corrH", "doorH", "basementH", "lightSpacing"];
+  var SELS = ["style", "roomShape", "roundRoof", "center", "floorStyle", "padSize", "massing", "stairTowers", "castlePlan", "castleTowers", "pyramidPlan", "pyramidTop", "pyramidRooms", "pyramidFaces", "faceBands", "capstoneBlock", "capstoneSize", "pyramidStairs", "necroPlace", "tombDescent", "tombEntrance", "tombAxis", "enclosure", "avenue", "obelisks", "towerRoof", "pyramidRoof", "corridorEdges", "windows", "courtyard", "crenels"];
+  var CHKS = ["cornerRidges", "lightSlot", "sarcophagus", "serdab", "necroDecor", "basement", "groundFill", "service", "autoLight", "floorLights", "ceilingLights", "wallBars", "bands", "courtWindows", "courtLights", "domeGlow", "hangTurrets", "streetLamps", "parapet", "portcullis", "barbican", "moat", "moatWater", "drawbridge", "flankTowers", "machicolations", "bartizans", "talus", "taludTablero", "roofCombs", "grandEntrance", "perimeterWall", "panelledWall", "districtCauseway", "bentApproach", "corbelCeilings", "wallNiches", "pyramidEntrance", "pyramidGallery", "roofComb", "tombDetails", "hiddenChamber", "pyramidShafts", "relievingChambers", "decay", "tombWell", "cryptHalls", "causeway", "sacredLake", "mastabas", "water", "ridgeLines", "parapetLamps", "perRoom", "shapes", "chamfer", "trim", "bevel", "roofSlope", "skybridge", "floatBridges", "symmetric", "mirror", "oddRooms"];
+  var LOCKABLE = [...NUMS, ...SELS, ...CHKS.filter((k) => k !== "autoLight"), "entrances", "seed", "preset", "allRoomSize"];
   var ownPlans = (S) => Array.from({ length: S.floors - 1 }, (_, k) => floorPlan(S, k + 1)).filter((f) => f.own);
   var anyRoundRooms = (S) => roundShape(S.roomShape) || !!STYLES[S.style]?.round || ownPlans(S).some((f) => roundShape(f.roomShape));
   function oddHintText(S) {
@@ -8077,16 +11816,45 @@ var PlannerCore = (() => {
     const district2 = !!STYLES[S.style]?.district, repeat = !!STYLES[S.style]?.repeat, castle = S.style === "castle";
     const multi = S.floors >= 2, h = {};
     h.centerF = !(S.style === "ring" || S.style === "spine");
-    h.entrF = district2;
+    h.entrF = district2 && !STYLES[S.style]?.necropolis;
     h.floatBridgesF = S.style !== "pavilion" || !multi;
     h.skybridgeF = h.hallF = !(S.style === "pavilion" || ownPlans(S).some((f) => f.style === "pavilion"));
-    h.basementF = h.basementHint = h.groundFillL = !S.basement;
+    h.basementF = h.basementHint = !S.basement;
+    h.cryptLevelsF = h.cryptLevelsHint = S.style === "tomb";
+    h.groundFillL = !S.basement && (h.cryptLevelsF || !(S.cryptLevels > 0));
     h.pavF = h.hallF && h.floatBridgesF;
     h.hangTurretsF = S.style !== "tower" || !multi;
     h.castleF = !castle;
+    const pyramid = !!STYLES[S.style]?.pyramid;
+    h.necF = !STYLES[S.style]?.necropolis;
+    h.pyrF = !pyramid;
+    const zig = S.pyramidPlan === "ziggurat", nubian = S.pyramidPlan === "nubian" || S.pyramidPlan === "tombworld";
+    const terraced = S.pyramidPlan === "step" || S.pyramidPlan === "temple" || zig;
+    h.pyramidTopF = !multi;
+    h.pyramidFacesF = terraced && S.pyramidTop !== "capstone";
+    const crystal = S.pyramidPlan === "tombworld";
+    h.faceBandsF = h.pyramidFacesF;
+    h.cornerRidgesC = h.pyramidFacesF || crystal;
+    h.capstoneBlockF = h.capstoneSizeF = crystal || S.pyramidTop !== "capstone" && (terraced || !!S.pyramidTop && S.pyramidTop !== "auto");
+    h.lightSlotC = S.pyramidPlan === "step" && S.pyramidStairs !== "inside" || S.pyramidPlan === "temple" || zig || S.pyramidPlan === "nubian";
+    h.terraceDepthF = S.pyramidPlan === "true" || nubian;
+    const temple = S.pyramidPlan === "temple";
+    h.pyramidStairsF = S.pyramidPlan === "true" || nubian;
+    h.pyramidGalleryC = terraced || nubian;
+    h.pyramidShaftsC = terraced || ["temple", "comb"].includes(S.pyramidTop);
+    h.relievingChambersC = terraced || ["platform", "temple", "comb"].includes(S.pyramidTop);
+    h.pyramidEntranceC = S.pyramidPlan === "step" && S.pyramidStairs !== "inside" || temple || zig || nubian;
+    h.roofCombC = !temple || !!S.pyramidTop && S.pyramidTop !== "auto";
+    h.hiddenChamberC = !!S.basement || S.cryptLevels > 0;
+    const tomb = S.style === "tomb";
+    h.tombF = !tomb && !pyramid;
+    h.tombLevelsF = h.tombDescentF = h.tombEntranceF = h.tombAxisF = h.cryptHallsC = h.tombHint = !tomb;
+    h.tombWellC = !tomb || S.tombDescent === "hall";
     h.grandEntranceF = district2 && !castle;
-    h.perimeterWallF = castle;
+    h.perimeterWallF = castle || !!STYLES[S.style]?.necropolis;
     h.bentApproachF = castle || district2 || !S.perimeterWall;
+    h.districtCausewayF = !district2 || castle || !!STYLES[S.style]?.necropolis;
+    h.panelledWallF = h.perimeterWallF || !S.perimeterWall;
     h.drawbridgeL = h.moatWaterL = !S.moat;
     h.moatHint = !S.moat || !!S.moatWater;
     h.storeyHF = h.floorsHint = h.atriumF = h.overhangF = h.heightsHint = !multi;
@@ -8096,9 +11864,14 @@ var PlannerCore = (() => {
     h.massingF = h.massingHint = !multi || district2 || repeat;
     h.stairTowersF = h.stairTowersHint = !multi || !STAIR_TOWER_STYLES.includes(S.style);
     if (stairTowersOn(S)) h.overhangF = h.pillarSpacingF = true;
+    if (pyramid || tomb) h.massingF = h.massingHint = h.overhangF = h.pillarSpacingF = h.stairTowersF = h.stairTowersHint = true;
+    if (tomb) {
+      h.storeyHF = h.heightsHint = false;
+      h.atriumF = h.upperF = h.floorsHint = true;
+    }
     h.padSizeF = S.floorStyle !== "pads" && !Object.values(S.roomOverrides || {}).some((o) => o.floor === "pads");
-    h.serviceC = !multi || castle;
-    h.serviceF = h.serviceHint = !S.service || !multi || castle;
+    h.serviceC = !multi || castle || pyramid || tomb;
+    h.serviceF = h.serviceHint = !S.service || !multi || castle || pyramid || tomb;
     h.shapesF = !S.shapes;
     h.roundRoofF = h.roundHint = !anyRoundRooms(S);
     h.oddHint = !S.oddRooms;
@@ -8180,7 +11953,7 @@ var PlannerCore = (() => {
   var sectionLocks = (panel) => [
     ...PANELS.find((p) => p.key === panel).groups.flatMap((g) => g.items),
     ...Object.values(WINDOWS).filter((w) => w.panel === panel).flatMap((w) => w.items)
-  ].map(lockKey).filter(Boolean);
+  ].map(lockKey).filter(Boolean).concat(panel === "rooms" ? ["allRoomSize"] : []);
   var lockKey = (i) => i.type === "custom" ? i.key === "theme" ? "preset" : LOCKABLE.includes(i.key) ? i.key : null : LOCKABLE.includes(i.key) ? i.key : null;
   var itemOf = (key) => [...PANELS.flatMap((p) => p.groups.flatMap((g) => g.items)), ...Object.values(WINDOWS).flatMap((w) => w.items)].find((i) => i.key === key && i.type !== "custom");
   var lockState = (keys2, locks) => {
@@ -8191,7 +11964,7 @@ var PlannerCore = (() => {
   // ../../docs/js/parts.js
   var THEME_STRIP = ["wall", "base", "pillar", "accent", "floor", "aisle", "ceiling", "light"];
   var PART_GROUPS = [
-    ["Walls", ["wall", "base", "pillar", "skirting", "accent", "frame"]],
+    ["Walls", ["wall", "base", "pillar", "skirting", "accent", "frame", "worn"]],
     ["Floors and ceilings", ["floor", "aisle", "ceiling", "spire"]],
     ["Lights and glass", ["light", "bar", "trim", "window", "glass"]],
     ["Stairs and basement", ["stairs", "rail", "subFloor", "subWall"]],
@@ -8201,15 +11974,18 @@ var PlannerCore = (() => {
   ];
   var ROLE = Object.fromEntries(ROLES.map((r) => [r.key, r]));
   function roleShown(S, r) {
-    if (r.sub && !S.basement) return false;
-    if (r.stairs && !S.basement && S.floors < 2) return false;
+    const below = S.basement || (S.cryptLevels | 0) > 0 && S.style !== "tomb";
+    if (r.sub && !below) return false;
+    if (r.stairs && !below && S.floors < 2) return false;
     if (r.shapes && !S.shapes) return false;
     if (r.overhang && (S.floors < 2 || !S.overhang)) return false;
     if (r.ground && !STYLES[S.style]?.district && !(S.perimeterWall && !STYLES[S.style]?.castle && ["yard", "sidewalk"].includes(r.key))) return false;
-    if (r.spire && S.roundRoof !== "spire" && !S.bartizans && !(S.style === "castle" && S.towerRoof === "spire")) return false;
+    if (r.worn) return !!S.decay && !!STYLES[S.style]?.pyramid;
+    if (r.spire && !STYLES[S.style]?.pyramid && S.roundRoof !== "spire" && !S.bartizans && !(S.style === "castle" && S.towerRoof === "spire") && !["smooth", "stepped"].includes(S.pyramidRoof)) return false;
     if (r.castle && !(S.style === "castle" && S[r.castle] && (r.castle !== "drawbridge" || S.moat))) return false;
     return true;
   }
+  var unsetText = (S, r) => r.worn ? "The Base block" : !r.spire ? "\u2014" : STYLES[S.style]?.pyramid ? "The Slopes block" : "Each room's accent colour";
   function partGroups(S) {
     const grouped = new Set(PART_GROUPS.flatMap(([, ks]) => ks));
     const groups = [...PART_GROUPS, ["Other", ROLES.map((x) => x.key).filter((k) => !grouped.has(k))]];
@@ -8237,7 +12013,7 @@ var PlannerCore = (() => {
     const round = anyRoundRooms(S);
     if (p.key === "towerWall") return round;
     if (p.key === "dome") return round && S.roundRoof === "dome";
-    if (p.key === "spire") return round && S.roundRoof === "spire";
+    if (p.key === "spire") return !!STYLES[S.style]?.pyramid || round && S.roundRoof === "spire" || ["smooth", "stepped"].includes(S.pyramidRoof);
     return true;
   }
   function aboveTier(S, cat2) {
@@ -8352,7 +12128,7 @@ var PlannerCore = (() => {
         label: r.label,
         hint: r.hint,
         block: shown(cat2, S.palette[r.key], prog),
-        none: r.spire ? "Each room's accent colour" : "\u2014"
+        none: unsetText(S, r)
       })) }))
     };
   }
@@ -8422,17 +12198,60 @@ var PlannerCore = (() => {
         label = last > f ? `Floors ${f + 1}\u2013${last + 1}` : `Floor ${f + 1}`;
       }
       const acc = plan.accs[f] || [], rooms = [];
-      for (const s of lay.spaces) {
+      const bldRooms = /* @__PURE__ */ new Map();
+      if (lay.district) {
+        for (const s of lay.spaces) if (s.bld && s.area && s.box && s.kind !== "corridor" && !s.tower) {
+          if (!bldRooms.has(s.bld)) bldRooms.set(s.bld, []);
+          bldRooms.get(s.bld).push(s);
+        }
+      }
+      const order = lay.district ? [...lay.spaces].sort((a, b) => (a.bld && bldRooms.has(a.bld) ? lay.spaces.indexOf(bldRooms.get(a.bld)[0]) : lay.spaces.indexOf(a)) - (b.bld && bldRooms.has(b.bld) ? lay.spaces.indexOf(bldRooms.get(b.bld)[0]) : lay.spaces.indexOf(b)) || !!b.door - !!a.door || lay.spaces.indexOf(a) - lay.spaces.indexOf(b)) : lay.spaces;
+      const headed = /* @__PURE__ */ new Set();
+      for (const s of order) {
         if (s.kind === "corridor" || !s.area) continue;
-        const b = s.box, a = acc[s.id] || {};
+        const b = s.box, a = acc[s.id] || {}, ov = S.roomOverrides[roomKey(f, s.name)] || {};
+        const sz = ov.size || {}, W2 = sz.w | 0, L = sz.l | 0, want = W2 || L ? { w: W2, l: L } : null;
+        const w = b.x1 - b.x0 + 1, l = b.z1 - b.z0 + 1, notes = [];
+        if (want && S.oddRooms && (want.w > 0 && !(want.w % 2) || want.l > 0 && !(want.l % 2))) {
+          const ww = want.w > 0 ? want.w % 2 ? want.w : want.w + 1 : w, ll = want.l > 0 ? want.l % 2 ? want.l : want.l + 1 : l;
+          notes.push(`Odd room sizes: built ${ww} \xD7 ${ll}`);
+        }
+        const tw = (lay.sizeTwins || []).find((t) => t.name === (s.origName || s.name));
+        if (tw) notes.push(`Mirror image of ${tw.of}: same size`);
+        const e = (lay.sizeShort || []).find((e2) => e2.name === (s.origName || s.name) && (want || tw || e2.all));
+        if (e) notes.push(e.all ? `Came out ${e.w} \xD7 ${e.l}: short of the size for all rooms` : `Came out ${e.w} \xD7 ${e.l}: the plot can't grow to fit it here`);
+        const took = (lay.sizeRemoved || []).filter((x) => x.for === (s.origName || s.name)).map((x) => x.name);
+        if (took.length) notes.push(`Took the place of ${took.join(", ")}: the plot is at its ${MAX_PLOT}-block limit`);
+        let building2 = null;
+        const br = s.bld && bldRooms.get(s.bld);
+        if (br && br.length > 1 && roomsSizable(S) && !headed.has(s.bld)) {
+          headed.add(s.bld);
+          const main = br.find((q) => q.door) || br[0], bov = S.roomOverrides[roomKey(f, main.name)] || {}, bz = bov.bsize || {};
+          const bW = bz.w | 0, bL = bz.l | 0, bwant = bW || bL ? { w: bW, l: bL } : null;
+          const w2 = Math.max(...br.map((q) => q.box.x1)) - Math.min(...br.map((q) => q.box.x0)) + 1;
+          const l2 = Math.max(...br.map((q) => q.box.z1)) - Math.min(...br.map((q) => q.box.z0)) + 1, bn = [];
+          const orig = main.origName || main.name;
+          if (bwant && S.oddRooms && (bW > 0 && !(bW % 2) || bL > 0 && !(bL % 2))) bn.push(`Odd room sizes: built ${bW > 0 ? bW % 2 ? bW : bW + 1 : w2} \xD7 ${bL > 0 ? bL % 2 ? bL : bL + 1 : l2}`);
+          const btw = (lay.bldTwins || []).find((t) => t.name === orig);
+          if (btw) bn.push(`Mirror image of ${btw.of}'s building: same size`);
+          const bs = (bwant || btw) && (lay.bldShort || []).find((e2) => e2.name === orig);
+          if (bs) bn.push(`Came out ${bs.w} \xD7 ${bs.l}: there isn't room for it here`);
+          building2 = { name: main.name, orig, size: `${w2} \xD7 ${l2} inside \xB7 ${br.length} rooms`, w: w2, l: l2, want: bwant, note: bn.length ? bn.join(" \xB7 ") : null };
+        }
         rooms.push({
           f,
           name: s.name,
           orig: s.origName || s.name,
-          size: `${b.x1 - b.x0 + 1} \xD7 ${b.z1 - b.z0 + 1} inside${s.kind === "hub" ? " \xB7 core" : ""}`,
+          ...building2 ? { building: building2 } : {},
+          size: `${w} \xD7 ${l} inside${s.kind === "hub" ? " \xB7 core" : ""}`,
           accent: a.accent || S.palette.accent,
           bar: a.bar || S.palette.bar,
-          floor: (S.roomOverrides[roomKey(f, s.name)] || {}).floor || ""
+          floor: ov.floor || "",
+          w,
+          l,
+          want,
+          sizable: !s.tower && !s.stairTower && roomsSizable(S),
+          note: notes.length ? notes.join(" \xB7 ") : null
         });
       }
       out.push({ label, rooms });
@@ -8459,6 +12278,36 @@ var PlannerCore = (() => {
     if (Object.keys(ov).length) S.roomOverrides[roomKey(f, name)] = ov;
     else delete S.roomOverrides[roomKey(f, name)];
   }
+  var FIT_MACHINES = [[3, "Coke Oven, EBF"], [5, "Pyrolyse Oven"], [7, "Chemical Plant"], [9, "Mega Chemical Reactor"], [11, "Coolant Tower"], [15, "Fusion Reactor"]];
+  var fitMachine = (n) => (n | 0) + 8;
+  var fitLabel = ([n, ex]) => `${n} \xD7 ${n} (${ex}): ${fitMachine(n)} \xD7 ${fitMachine(n)}`;
+  function allRoomsNote(S, lays) {
+    const short = [...new Set(lays)].reduce((n, l) => n + (l.sizeShort || []).filter((e) => e.all).length, 0);
+    return S.allRoomSize && short ? `${short} room${short > 1 ? "s" : ""} couldn't reach it, so grew as far as ${short > 1 ? "they" : "it"} could: see the notes under the figures` : null;
+  }
+  function setRoomSize(S, f, name, w, l) {
+    const v = (x) => Math.max(0, Math.min(MAX_PLOT, Math.round(+x) || 0));
+    const ov = { ...S.roomOverrides[roomKey(f, name)] || {} };
+    const W2 = v(w), L = v(l);
+    if (W2 || L) ov.size = { w: W2, l: L };
+    else delete ov.size;
+    if (Object.keys(ov).length) S.roomOverrides[roomKey(f, name)] = ov;
+    else delete S.roomOverrides[roomKey(f, name)];
+  }
+  function setAllRoomSize(S, w, l) {
+    const v = (x) => Math.max(0, Math.min(MAX_PLOT, Math.round(+x) || 0));
+    const W2 = v(w), L = v(l);
+    S.allRoomSize = W2 || L ? { w: W2, l: L } : null;
+  }
+  function setBuildingSize(S, f, name, w, l) {
+    const v = (x) => Math.max(0, Math.min(MAX_PLOT, Math.round(+x) || 0));
+    const ov = { ...S.roomOverrides[roomKey(f, name)] || {} };
+    const W2 = v(w), L = v(l);
+    if (W2 || L) ov.bsize = { w: W2, l: L };
+    else delete ov.bsize;
+    if (Object.keys(ov).length) S.roomOverrides[roomKey(f, name)] = ov;
+    else delete S.roomOverrides[roomKey(f, name)];
+  }
   function recolorRooms(S, rot2) {
     S.accentShift = rot2;
     S.roomOverrides = {};
@@ -8477,6 +12326,9 @@ var PlannerCore = (() => {
     return {
       floors: ROOM_FLOORS,
       perRoom: !!S.perRoom,
+      maxSize: MAX_PLOT,
+      fits: FIT_MACHINES.map((m) => [fitLabel(m), fitMachine(m[0])]),
+      all: roomsSizable(S) ? { want: S.allRoomSize || null, note: allRoomsNote(S, plan.lays) } : null,
       groups: roomRows(S, plan).map((g) => ({ label: g.label, rooms: g.rooms.map((r) => ({ ...r, accent: show(r.accent), bar: show(r.bar) })) }))
     };
   }
@@ -8491,10 +12343,26 @@ var PlannerCore = (() => {
       const on = LAYS.length > 1 ? ` on floor ${k + 1}` : "";
       if (l.unreachable.length) w.push(`Not connected${on}: ${l.unreachable.join(", ")}. Try another variation or fewer rooms.`);
       for (const x of l.warnings) w.push(x + on);
+      const rm = l.sizeRemoved || [];
+      const twin = new Set([...l.sizeTwins || [], ...l.bldTwins || []].map((t) => t.name));
+      const all = [...l.sizeShort || []].filter((e) => e.all && !twin.has(e.name));
+      const short = [...(l.sizeShort || []).filter((e) => !e.all), ...(l.bldShort || []).map((e) => ({ ...e, bld: true }))].filter((e) => !twin.has(e.name));
+      const atLimit = (e) => e.want.w > e.w && l.plot && l.plot[0] >= MAX_PLOT - 1 || e.want.l > e.l && l.plot && l.plot[1] >= MAX_PLOT - 1;
+      if (all.length) {
+        const a = all[0].want, n = l.spaces.filter((s) => s.kind !== "corridor" && s.area > 0 && !s.tower && !s.stairTower && !twin.has(s.origName || s.name)).length;
+        const at = all.some(atLimit), list = all.map((e) => `${e.name} ${e.w} \xD7 ${e.l}`).join(", ");
+        w.push(`${all.length} of ${n} rooms${on} couldn't reach the size set for all rooms (${a.w || "any"} \xD7 ${a.l || "any"}), so each grew as far as it could: ${list}. ${at ? `The plot is at its ${MAX_PLOT}-block limit, so it can't grow further` : "This plan can't make more room"}. Set a smaller size for all rooms, ${at ? "or use fewer rooms" : "or try another style or variation"}.`);
+      }
+      if (short.length) {
+        const at = short.some((e) => e.want.w > e.w && l.plot && l.plot[0] >= MAX_PLOT - 1 || e.want.l > e.l && l.plot && l.plot[1] >= MAX_PLOT - 1);
+        const one = short.length === 1, list = short.map((e) => `${e.name}${e.bld ? "'s building" : ""} ${e.w} \xD7 ${e.l} (set ${e.want.w || e.w} \xD7 ${e.want.l || e.l})`).join(", ");
+        w.push(`${short.length} sized room${one ? "" : "s"} came out smaller than set${on}: ${list}. ${at ? `The plot is at its ${MAX_PLOT}-block limit, so it can't grow to fit ${one ? "it" : "them"}` : `This plan can't make room for ${one ? "it" : "them"}`}. Make the size${one ? "" : "s"} smaller, ${at ? "or use fewer rooms" : "or try another style or variation"}.`);
+      }
+      if (rm.length) w.push(`${rm.length} room${rm.length > 1 ? "s" : ""} removed${on} to make space for room sizes you set (${[...new Set(rm.map((x) => x.for))].join(", ")}): ${rm.map((x) => x.name).join(", ")}. The plot is already at its ${MAX_PLOT}-block limit, so it can't grow instead. Make those sizes smaller to get the room${rm.length > 1 ? "s" : ""} back.`);
     });
     if (m.warnings && m.warnings.length) w.push(...m.warnings);
-    const asked = S.rooms, got = roomsOf(LAYS[0]);
-    if (got < asked) w.push(`Only ${got} of ${asked} rooms fit at this size and style. Make the footprint bigger or the corridors narrower.`);
+    const asked = S.rooms, got = m.tomb ? LAYS.reduce((n, l) => n + roomsOf(l), 0) : roomsOf(LAYS[0]);
+    if (got + (LAYS[0].sizeRemoved || []).length < asked) w.push(`Only ${got} of ${asked} rooms fit at this size and style. Make the footprint bigger or the corridors narrower.`);
     if (m.moat && !m.water?.moat) w.push("The moat is dry: fill it with water yourself once the castle is built.");
     if (m.autoLights) w.push(`Added ${m.autoLights} extra floor light${m.autoLights > 1 ? "s" : ""}${m.roofLights ? ` (${m.roofLights} of them on roofs and terraces)` : ""} where the floor would otherwise be dark enough for mobs to spawn. They hide in the floor: the floor block there, glowbrushed, wherever it can be.`);
     const p = progressIndex(S, cat2);
@@ -8693,7 +12561,7 @@ var PlannerCore = (() => {
         on,
         can: !!r,
         block: on ? r : blockInfo(cat2, S.palette[pr.key] || null),
-        text: shown3 ? shown3.label : pr.key === "spire" ? "Each room's accent colour" : "No close block",
+        text: shown3 ? shown3.label : pr.key === "spire" ? unsetText(S, roleOf("spire")) : "No close block",
         picked: on && !!pg.pins[pr.key]
       });
     }
@@ -8779,7 +12647,7 @@ var PlannerCore = (() => {
     let s = seed >>> 0;
     return () => (s = Math.imul(s, 1103515245) + 12345 >>> 0) / 4294967296;
   }
-  var version = "1.14.1";
+  var version = "1.36.1";
   function init(blocksJsonText) {
     CAT = catalogFrom(JSON.parse(blocksJsonText));
     return CAT.rows.length;
@@ -8830,9 +12698,14 @@ var PlannerCore = (() => {
   }
   function room(settingsJson, opJson) {
     const S = adoptSettings(parse(settingsJson), cat()), op = parse(opJson);
+    const own = S.roomOverrides[roomKey(op.f | 0, op.name)] || {};
+    const size = (now) => [op.w ?? now?.w, op.l ?? now?.l];
     if (op.do === "rename") renameRoom(S, op.f | 0, op.name, op.orig, op.value);
     else if (op.do === "block" && (op.which === "accent" || op.which === "bar") && op.ref?.id) setRoomBlock(S, op.f | 0, op.name, op.which, op.ref);
     else if (op.do === "floor") setRoomFloor(S, op.f | 0, op.name, op.value || "");
+    else if (op.do === "size") setRoomSize(S, op.f | 0, op.name, ...size(own.size));
+    else if (op.do === "bsize") setBuildingSize(S, op.f | 0, op.name, ...size(own.bsize));
+    else if (op.do === "allsize") setAllRoomSize(S, ...size(S.allRoomSize));
     else if (op.do === "recolor") recolorRooms(S, 1 + Math.abs(op.rot | 0) % recolorTurns);
     else if (op.do === "reset") resetRooms(S);
     else return null;

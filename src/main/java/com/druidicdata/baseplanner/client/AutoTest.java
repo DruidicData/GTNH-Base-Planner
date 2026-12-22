@@ -806,12 +806,8 @@ final class AutoTest {
                 break;
             }
             case 73: {
-                int[] r = col.where("text:room:0");
-                if (r == null) {
-                    if (++scrolls > 40) throw new IllegalStateException("no room to rename");
-                    break;
-                }
-                click(r);
+                if (!inView("text:room:0")) break;
+                click(col.where("text:room:0"));
                 for (int n = 0; n < 40; n++) screen.keyTyped('\b', org.lwjgl.input.Keyboard.KEY_BACK);
                 for (char c : "Smeltery".toCharArray()) screen.keyTyped(c, 0);
                 screen.keyTyped('\r', org.lwjgl.input.Keyboard.KEY_RETURN);
@@ -823,6 +819,7 @@ final class AutoTest {
                 if (!String.valueOf(s.get("roomNames"))
                     .contains("Smeltery"))
                     throw new IllegalStateException("the room was not renamed: " + s.get("roomNames"));
+                if (!inView("room:0:accent")) break;
                 click(col.where("room:0:accent"));
                 if (screen.picker() == null) throw new IllegalStateException("the accent's picker did not open");
                 for (char c : "black concrete".toCharArray()) screen.keyTyped(c, 0);
@@ -854,6 +851,7 @@ final class AutoTest {
                 if (!String.valueOf(s.get("roomOverrides"))
                     .contains(picked))
                     throw new IllegalStateException("the accent is not " + picked + ": " + s.get("roomOverrides"));
+                if (!inView("select:roomFloor:0")) break;
                 click(col.where("select:roomFloor:0"));
                 if (col.dropdown() == null) throw new IllegalStateException("the floor design dropdown did not open");
                 step = 78;
@@ -872,8 +870,143 @@ final class AutoTest {
                     throw new IllegalStateException("no floor design: " + s.get("roomOverrides"));
                 BasePlanner.LOG
                     .info("BASEPLANNER AUTOTEST ui rooms: {} {}", s.get("roomNames"), s.get("roomOverrides"));
-                step = 80;
+                step = 120;
                 wait = 60;
+                break;
+            }
+            case 120: { // the size for all rooms: both boxes typed in at once, before the base is built again
+                if (!inView("text:allSize:w")) break;
+                for (String[] b : new String[][] { { "text:allSize:w", "20" }, { "text:allSize:l", "18" } }) {
+                    click(col.where(b[0]));
+                    for (int n = 0; n < 4; n++) screen.keyTyped('\b', org.lwjgl.input.Keyboard.KEY_BACK);
+                    for (char c : b[1].toCharArray()) screen.keyTyped(c, 0);
+                    screen.keyTyped('\r', org.lwjgl.input.Keyboard.KEY_RETURN);
+                }
+                click(col.where("lock:allRoomSize"));
+                step = 121;
+                wait = 10;
+                break;
+            }
+            case 121: { // ...then a machine to fit in the first room
+                if (!settled()) break;
+                if (!PlannerScreen.parse("{\"w\":20,\"l\":18}")
+                    .equals(s.get("allRoomSize")))
+                    throw new IllegalStateException("the size for all rooms is " + s.get("allRoomSize"));
+                if (!String.valueOf(s.get("locks"))
+                    .contains("allRoomSize")) throw new IllegalStateException("All rooms is not locked");
+                sizable = firstRoom("sizable"); // (not a castle's corner tower, which keeps its size)
+                if (!inView("select:roomFit:" + sizable)) break;
+                click(col.where("select:roomFit:" + sizable));
+                if (col.dropdown() == null) throw new IllegalStateException("the machine list did not open");
+                step = 122;
+                break;
+            }
+            case 122: { // the second machine: 5 x 5, so 13 x 13 inside
+                int[] d = col.dropdown();
+                screen.mouseClicked(d[0] + 10, d[1] + 2 * 11 + 5, 0);
+                step = 123;
+                wait = 10;
+                break;
+            }
+            case 123: {
+                if (!settled()) break;
+                if (!String.valueOf(s.get("roomOverrides"))
+                    .contains("\"size\":{\"w\":13,\"l\":13}"))
+                    throw new IllegalStateException("no size for the machine: " + s.get("roomOverrides"));
+                if (!inView("roomSize:" + sizable + ":clear")) break;
+                BasePlanner.LOG.info(
+                    "BASEPLANNER AUTOTEST ui room sizes: all rooms {}, one {}",
+                    s.get("allRoomSize"),
+                    s.get("roomOverrides"));
+                step = 124;
+                wait = 60;
+                break;
+            }
+            case 124: { // back to the sizes as laid out
+                if (!inView("roomSize:" + sizable + ":clear")) break;
+                click(col.where("roomSize:" + sizable + ":clear"));
+                step = 125;
+                wait = 10;
+                break;
+            }
+            case 125: {
+                if (!settled()) break;
+                if (String.valueOf(s.get("roomOverrides"))
+                    .contains("\"size\"")) throw new IllegalStateException("the room's size was not cleared");
+                if (!inView("lock:allRoomSize") || !inView("allSize:clear")) break;
+                click(col.where("allSize:clear"));
+                click(col.where("lock:allRoomSize"));
+                step = 126;
+                wait = 10;
+                break;
+            }
+            case 126: {
+                if (!settled()) break;
+                if (s.get("allRoomSize") != null && !s.get("allRoomSize")
+                    .isJsonNull()) throw new IllegalStateException("the size for all rooms was not cleared");
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui room sizes OK: all rooms, a machine to fit, cleared");
+                picked = SettingsColumn.str(s, "style");
+                screen.set("style", new com.google.gson.JsonPrimitive("city"));
+                step = 127;
+                wait = 10;
+                break;
+            }
+            case 127: { // a district building's own size
+                if (!settled()) break;
+                sizable = firstRoom("building");
+                if (!inView("text:bldSize:" + sizable + ":w")) break;
+                click(col.where("text:bldSize:" + sizable + ":w"));
+                for (char c : "25".toCharArray()) screen.keyTyped(c, 0);
+                screen.keyTyped('\r', org.lwjgl.input.Keyboard.KEY_RETURN);
+                step = 128;
+                wait = 10;
+                break;
+            }
+            case 128: {
+                if (!settled()) break;
+                if (!String.valueOf(s.get("roomOverrides"))
+                    .contains("\"bsize\":{\"w\":25,\"l\":0}"))
+                    throw new IllegalStateException("no size for the building: " + s.get("roomOverrides"));
+                if (!inView("bldSize:" + sizable + ":clear")) break;
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui building size OK: {}", s.get("roomOverrides"));
+                step = 129;
+                wait = 60;
+                break;
+            }
+            case 129: { // a pyramid: its rooms can't be sized, so there are no boxes
+                if (!inView("bldSize:" + sizable + ":clear")) break;
+                click(col.where("bldSize:" + sizable + ":clear"));
+                step = 130;
+                wait = 10;
+                break;
+            }
+            case 130: {
+                if (!settled()) break;
+                screen.set("style", new com.google.gson.JsonPrimitive("pyramid"));
+                step = 131;
+                wait = 10;
+                break;
+            }
+            case 131: {
+                if (!settled()) break;
+                if (screen.roomList()
+                    .get("all")
+                    .isJsonObject()) throw new IllegalStateException("a pyramid's rooms have size boxes");
+                screen.showSection("plan");
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui pyramid OK");
+                step = 132;
+                wait = 60;
+                break;
+            }
+            case 132: { // back to the style before
+                screen.set("style", new com.google.gson.JsonPrimitive(picked));
+                step = 133;
+                wait = 10;
+                break;
+            }
+            case 133: {
+                if (!settled()) break;
+                step = 80;
                 break;
             }
             case 80: { // the gradient maker, from the walls' gradient line
@@ -1314,6 +1447,7 @@ final class AutoTest {
     private static float yaw;
     private static boolean flank;
     private static String theme, picked;
+    private static int sizable; // the first room that can be sized, and later the first building
 
     private static int steadyN, neiX, neiY;
     private static String neiRow;
@@ -1340,9 +1474,22 @@ final class AutoTest {
             scrolls = 0;
             return true;
         }
-        if (++scrolls > 80) throw new IllegalStateException("no " + name + " in the column");
-        col.wheel(col.x + 10, col.y + 10, scrolls > 40 ? 120 : -120); // down first, then back up
+        if (++scrolls > 240) throw new IllegalStateException("no " + name + " in the column");
+        col.wheel(col.x + 10, col.y + 10, scrolls > 80 ? 120 : -120); // down first, then back up
         return false;
+    }
+
+    // the first row of the Rooms list that has key (true, or an object): "sizable", "building"
+    private static int firstRoom(String key) {
+        int n = 0;
+        for (com.google.gson.JsonElement g : SettingsColumn.arr(screen.roomList(), "groups"))
+            for (com.google.gson.JsonElement r : SettingsColumn.arr(g, "rooms")) {
+                com.google.gson.JsonElement e = r.getAsJsonObject()
+                    .get(key);
+                if (e != null && (e.isJsonObject() || e.isJsonPrimitive() && e.getAsBoolean())) return n;
+                n++;
+            }
+        throw new IllegalStateException("no room with " + key);
     }
 
     // a control of the gradient maker or palette generator: scrolls its body until it is in view, then presses it
@@ -1440,7 +1587,7 @@ final class AutoTest {
                         formCheck();
                         step = 40;
                         wait = 5;
-                    } else if (step >= 40 && step < 120) {
+                    } else if (step >= 40 && step < 140) {
                         ui();
                     } else if (step == 4 && --wait <= 0) {
                         if (SERVER != null) connect(mc);

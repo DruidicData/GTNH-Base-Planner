@@ -76,7 +76,7 @@ final class SettingsColumn {
 
         final int x, y, w, h;
         final Runnable click;
-        final List<String> tip;
+        List<String> tip;
         String edit; // the number box's setting, for a number box
         String name; // what it is, for the autotest
 
@@ -571,6 +571,12 @@ final class SettingsColumn {
      */
     int dropdown(String name, JsonArray opts, String value, int X, int yy, int cw,
         java.util.function.Consumer<String> pick) {
+        return dropdown(name, opts, value, X, yy, cw, X, cw, pick);
+    }
+
+    /** As above, with its list at listX, listW wide (for a narrow dropdown of long choices). */
+    int dropdown(String name, JsonArray opts, String value, int X, int yy, int cw, int listX, int listW,
+        java.util.function.Consumer<String> pick) {
         FontRenderer f = Draw.font();
         String shown = value;
         for (JsonElement o : opts) if (o.getAsJsonArray()
@@ -586,7 +592,7 @@ final class SettingsColumn {
         if (name.equals(openKey)) Draw.rect(X, yy, cw, 1, Theme.GLOW);
         naming = "select:" + name;
         hit(X, yy, cw, 13, () -> {
-            openPopup(name, opts, value, X, yy + 13, cw);
+            openPopup(name, opts, value, listX, yy + 13, listW);
             openPick = pick;
         }, null);
         return yy + 13;
@@ -608,6 +614,22 @@ final class SettingsColumn {
         }, null);
         if (!hits.isEmpty() && hits.get(hits.size() - 1).y == yy) hits.get(hits.size() - 1).edit = name;
         return yy + 13;
+    }
+
+    /**
+     * A box for a whole number of blocks: empty shows what in grey (the size as it is). Leaving it empty again, or 0,
+     * commits 0; text that isn't a number changes nothing.
+     */
+    void sizeBox(String name, String value, String what, int X, int yy, int bw, java.util.function.IntConsumer commit,
+        List<String> tipLines) {
+        textBox(name, value, X, yy, bw, v -> {
+            String n = v.trim();
+            if (n.equals(value) || !n.matches("\\d{0,6}")) return;
+            commit.accept(n.isEmpty() ? 0 : Integer.parseInt(n));
+        });
+        if (value.isEmpty() && !name.equals(editKey)) Draw.font()
+            .drawString(Draw.fit(what, bw - 8), X + 4, yy + 3, Theme.MUTE);
+        if (!hits.isEmpty() && name.equals(hits.get(hits.size() - 1).edit)) hits.get(hits.size() - 1).tip = tipLines;
     }
 
     boolean inside(int mx, int my) {
