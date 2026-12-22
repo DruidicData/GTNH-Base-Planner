@@ -142,8 +142,21 @@ final class AutoTest {
         }
     }
 
+    // chunks the game unloaded while Build now or its undo was to hold them: there must be none
+    private static final java.util.concurrent.atomic.AtomicInteger DROPPED = new java.util.concurrent.atomic.AtomicInteger();
+
     /** A slow disk, while Build now is tested: each chunk far from the player takes 60 ms to write. */
     public static final class SlowDisk {
+
+        @cpw.mods.fml.common.eventhandler.SubscribeEvent
+        public void onUnload(net.minecraftforge.event.world.ChunkEvent.Unload e) {
+            net.minecraft.world.chunk.Chunk c = e.getChunk();
+            if (step >= 22 && step <= 24
+                && !e.world.isRemote
+                && com.druidicdata.baseplanner.server.ServerSide
+                    .holds(e.world.provider.dimensionId, c.xPosition, c.zPosition))
+                DROPPED.incrementAndGet();
+        }
 
         @cpw.mods.fml.common.eventhandler.SubscribeEvent
         public void onSave(net.minecraftforge.event.world.ChunkDataEvent.Save e) {
@@ -340,12 +353,14 @@ final class AutoTest {
             tz = (int) Math.floor(mc.thePlayer.posZ) + 8;
             mc.thePlayer.rotationYaw = 0f;
             Placement.placeAt(ClientProxy.session(), tx, GROUND, tz, Facing.fromLook(0));
+            back(-96); // so the base's far side is past the view distance, wherever the player started
             step = 21;
             wait = 2400;
         } else if (step == 21) {
             if (--wait <= 0) throw new IllegalStateException("Build now: placing took too long");
             if (!Placement.buildable() || !ServerLink.canBuild() || ServerLink.busy()) return;
             Built b = Placement.current();
+            if (SERVER == null && !onWorldThread(() -> reachesOutOfView(b))) return; // the player is not there yet
             before = onWorldThread(() -> cells(b));
             if (!Placement.build()) throw new IllegalStateException("Build now: could not send the base");
             step = 22;
@@ -397,6 +412,8 @@ final class AutoTest {
                 ServerLink.status);
             if (same != before.length)
                 throw new IllegalStateException("Undo left " + (before.length - same) + " cells changed");
+            if (DROPPED.get() > 0)
+                throw new IllegalStateException("Build now let go of " + DROPPED + " chunks before it was done");
             BasePlanner.LOG.info("BASEPLANNER AUTOTEST build now OK: built as the schematic, and undone");
             if (++cycle < CYCLES) {
                 BasePlanner.LOG.info("BASEPLANNER AUTOTEST build cycle {} of {}", cycle, CYCLES);
@@ -406,6 +423,7 @@ final class AutoTest {
                 return;
             }
             Placement.cancel();
+            back(96);
             sidePanel();
         } else if (step == 15) {
             BasePlanner.LOG.info("BASEPLANNER AUTOTEST DONE");
@@ -479,6 +497,30 @@ final class AutoTest {
 
     private static int cell(net.minecraft.world.World w, int x, int y, int z) {
         return net.minecraft.block.Block.getIdFromBlock(w.getBlock(x, y, z)) << 4 | w.getBlockMetadata(x, y, z);
+    }
+
+    // moves the player along Z
+    private static void back(int blocks) {
+        net.minecraft.client.entity.EntityClientPlayerMP p = Minecraft.getMinecraft().thePlayer;
+        p.sendChatMessage(
+            "/tp " + p.getCommandSenderName()
+                + " "
+                + (Math.floor(p.posX) + 0.5)
+                + " "
+                + (GROUND + 1)
+                + " "
+                + (Math.floor(p.posZ) + blocks + 0.5));
+    }
+
+    // whether some of the base is in chunks no player is near, which the game may unload
+    private static boolean reachesOutOfView(Built b) {
+        net.minecraft.server.management.PlayerManager near = ((net.minecraft.world.WorldServer) checked())
+            .getPlayerManager();
+        int far = 0;
+        for (int x = Placement.x0 >> 4; x <= Placement.x0 + b.width - 1 >> 4; x++)
+            for (int z = Placement.z0 >> 4; z <= Placement.z0 + b.length - 1 >> 4; z++)
+                if (!near.func_152621_a(x, z)) far++;
+        return far >= 20;
     }
 
     // every cell of the base where it stands, by x, then y, then z

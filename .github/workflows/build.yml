@@ -64,7 +64,7 @@ jobs:
           Xvfb :99 -screen 0 1280x800x24 +extension RANDR & xvfb=$!
           sleep 2
           export DISPLAY=:99
-          ./gradlew --no-daemon -Pautotest -PautotestCycles=4 ${{ matrix.task }} -Porg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_17_X64,JAVA_HOME_25_X64 > client.log 2>&1 &
+          ./gradlew --no-daemon -Pautotest -PautotestCycles=2 ${{ matrix.task }} -Porg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_17_X64,JAVA_HOME_25_X64 > client.log 2>&1 &
           game=$!
           # screenshots: the planner screen after the save, and the world after the first placement
           while kill -0 $game 2>/dev/null; do

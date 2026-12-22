@@ -156,7 +156,6 @@ final class Builder {
             boolean end;
             try {
                 end = b.undoing ? b.undoStep(world) : b.buildStep(server, world, p);
-                b.keepLoaded(world);
             } catch (RuntimeException e) {
                 BasePlanner.LOG.error("Build now failed", e);
                 it.remove();
@@ -194,8 +193,6 @@ final class Builder {
             }
             if (e.getValue() == SETTLE) e.getKey()
                 .save(world);
-            e.getKey()
-                .keepLoaded(world);
             e.setValue(e.getValue() - 1);
         }
     }
@@ -204,10 +201,23 @@ final class Builder {
     // autosave, and one loaded again while its file is still being written comes back as it was in the file before,
     // without the blocks just set. So they stay until the base is done, and then until it is saved: from then on the
     // file has the whole base whenever it is read. Loading a chunk that is loaded only takes it off the list to
-    // unload, which the next tick goes through.
-    private void keepLoaded(WorldServer world) {
+    // unload.
+    private void keepLoaded() {
+        WorldServer world = DimensionManager.getWorld(dim);
+        if (world == null) return;
         for (int cx = ox >> 4; cx <= ox + w - 1 >> 4; cx++) for (int cz = oz >> 4; cz <= oz + l - 1 >> 4; cz++)
             if (world.theChunkProviderServer.chunkExists(cx, cz)) world.theChunkProviderServer.loadChunk(cx, cz);
+    }
+
+    /** Whether a build or undo holds this chunk loaded now. */
+    static boolean holds(int dim, int cx, int cz) {
+        for (Builder b : running.values()) if (b.covers(dim, cx, cz)) return true;
+        for (Builder b : settling.keySet()) if (b.covers(dim, cx, cz)) return true;
+        return false;
+    }
+
+    private boolean covers(int d, int cx, int cz) {
+        return d == dim && cx >= ox >> 4 && cx <= ox + w - 1 >> 4 && cz >= oz >> 4 && cz <= oz + l - 1 >> 4;
     }
 
     // Has the game write the base's chunks to their files (it does so in the background, within a few seconds).
@@ -220,6 +230,15 @@ final class Builder {
         } catch (java.io.IOException | net.minecraft.world.MinecraftException e) {
             BasePlanner.LOG.error("Could not save a base's chunks; the game saves them again later", e);
         }
+    }
+
+    /**
+     * The last thing before the worlds tick, which is when the game goes through its list of chunks to unload: so
+     * whatever put a base's chunks on it since (an autosave, a player moving off, another mod's backup), they stay.
+     */
+    static void beforeWorlds() {
+        for (Builder b : running.values()) b.keepLoaded();
+        for (Builder b : settling.keySet()) b.keepLoaded();
     }
 
     private static EntityPlayerMP player(MinecraftServer server, UUID who) {

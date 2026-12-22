@@ -20,6 +20,7 @@ import com.druidicdata.baseplanner.net.Net;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Loader;
+import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
@@ -49,6 +50,11 @@ public final class ServerSide {
     private static final Map<UUID, Upload> uploads = new HashMap<>();
 
     private ServerSide() {}
+
+    /** Whether Build now or its undo holds a chunk loaded at the moment (for the autotest). */
+    public static boolean holds(int dim, int cx, int cz) {
+        return Builder.holds(dim, cx, cz);
+    }
 
     /** Reads config/baseplanner.cfg and listens for players and ticks. */
     public static void start(File cfg) {
@@ -261,6 +267,11 @@ public final class ServerSide {
             if (e.phase != TickEvent.Phase.END) return;
             for (Runnable r; (r = work.poll()) != null;) r.run();
             Builder.tick(MinecraftServer.getServer());
+        }
+
+        @SubscribeEvent(priority = EventPriority.LOWEST)
+        public void beforeWorlds(TickEvent.ServerTickEvent e) {
+            if (e.phase == TickEvent.Phase.START) Builder.beforeWorlds();
         }
     }
 }
