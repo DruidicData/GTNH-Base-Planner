@@ -256,6 +256,14 @@ final class SettingsColumn {
                 }, null);
                 return yy + 14;
             }
+            case "text": {
+                yy = label(i, str(i, "label"), help, X, yy, cw);
+                String value = str(i, "value");
+                boolean blank = value.isEmpty() && !key.equals(editKey);
+                int end = textBox(key, value, X, yy, cw, v -> act.set(key, new JsonPrimitive(v)));
+                if (blank) f.drawString(Draw.fit(str(i, "placeholder"), cw - 8), X + 4, yy + 3, Theme.MUTE);
+                return end + 4;
+            }
             case "check": {
                 boolean on = bool(i, "value"), off = bool(i, "off");
                 Draw.checkBox(X, yy, on);
