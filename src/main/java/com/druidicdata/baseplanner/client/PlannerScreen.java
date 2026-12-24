@@ -46,10 +46,10 @@ import com.google.gson.JsonPrimitive;
 public class PlannerScreen extends GuiScreen
     implements SettingsColumn.Actions, BlocksPanel.Actions, RoomsPanel.Actions, Overlay.Actions, PlansPanel.Actions {
 
-    private static final String[] SECTIONS = { "plan", "floors", "blocks", "details", "light", "rooms", "materials",
-        "plans", "about", "export" };
-    private static final String[] SIDE_SECTIONS = { "plan", "floors", "blocks", "details", "light", "rooms", "plans",
-        "export" };
+    private static final String[] SECTIONS = { "plan", "floors", "blocks", "details", "light", "tiles", "rooms",
+        "materials", "plans", "about", "export" };
+    private static final String[] SIDE_SECTIONS = { "plan", "floors", "blocks", "details", "light", "tiles", "rooms",
+        "plans", "export" };
     private static final int BAND = 18, STRIPE = 3, STATS = 22;
     /** Whether the screen is the side panel over the world; kept while the game runs. */
     static boolean side;
@@ -869,6 +869,9 @@ public class PlannerScreen extends GuiScreen
                 break;
             case "light":
                 s = new ItemStack(Blocks.torch);
+                break;
+            case "tiles":
+                s = new ItemStack(Blocks.stone_slab);
                 break;
             case "rooms":
                 s = new ItemStack(Items.wooden_door);

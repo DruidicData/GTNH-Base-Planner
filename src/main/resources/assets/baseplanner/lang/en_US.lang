@@ -62,6 +62,7 @@ baseplanner.section.floors=Floors
 baseplanner.section.blocks=Blocks
 baseplanner.section.details=Details
 baseplanner.section.light=Light
+baseplanner.section.tiles=Tiles
 baseplanner.section.rooms=Rooms
 baseplanner.section.materials=Materials
 baseplanner.section.about=About

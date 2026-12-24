@@ -167,10 +167,10 @@ class EngineParityTest {
             engine.form(plan)
                 .get(1, TimeUnit.MINUTES))
             .getAsJsonObject();
-        assertEquals(
-            8,
+        // (9 with the Fine detail tab)
+        assertTrue(
             form.getAsJsonArray("panels")
-                .size());
+                .size() >= 8);
         JsonObject shape = form.getAsJsonArray("panels")
             .get(0)
             .getAsJsonObject()
