@@ -16,6 +16,11 @@ dependencies {
     runtimeOnlyNonPublishable("com.github.GTNewHorizons:worldedit-gtnh:1.0.2:dev")
     // ...and its API, for the server half's clipboard (only used where WorldEdit is installed)
     compileOnly("com.github.GTNewHorizons:worldedit-gtnh:1.0.2:dev")
+    // Forge Multipart (in the pack): Build now loads its blocks the way it does (server/Multiparts, only used where it
+    // is installed)
+    compileOnly("com.github.GTNewHorizons:ForgeMultipart:1.7.18:dev")
+    // ...whose classes build on this one
+    compileOnly("com.github.GTNewHorizons:CodeChickenCore:1.4.22:dev")
     // NotEnoughItems as GTNH 2.9.0 ships it, so dev runs and the autotest can check its recipes open from the
     // planner (reached by reflection: the mod needs nothing of it to load)
     runtimeOnlyNonPublishable("com.github.GTNewHorizons:NotEnoughItems:2.8.171-GTNH:dev")

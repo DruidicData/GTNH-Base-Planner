@@ -66,10 +66,24 @@ final class MapView {
             net.minecraft.nbt.NBTTagList tes = t.getTagList("TileEntities", 10);
             for (int i = 0; i < tes.tagCount(); i++) {
                 NBTTagCompound te = tes.getCompoundTagAt(i);
-                if (!te.hasKey("BaseName")) continue;
                 int at = te.getInteger("x") + w * (te.getInteger("z") + l * te.getInteger("y"));
-                if (at >= 0 && at < cells.length)
-                    cells[at] = colour(te.getString("BaseName"), te.getInteger("BaseData"));
+                if (at < 0 || at >= cells.length) continue;
+                if (te.hasKey("BaseName")) cells[at] = colour(te.getString("BaseName"), te.getInteger("BaseData"));
+                // LittleTiles: the wall block its first tile is cut from
+                else if (te.hasKey("t0")) {
+                    NBTTagCompound tile = te.getCompoundTag("t0");
+                    cells[at] = colour(tile.getString("block"), tile.getInteger("meta"));
+                }
+                // microblocks: the block their first part is cut from, saved as its name, then _ and the meta if any
+                else if ("savedMultipart".equals(te.getString("id"))) {
+                    String m = te.getTagList("parts", 10)
+                        .getCompoundTagAt(0)
+                        .getString("material");
+                    int u = m.lastIndexOf('_');
+                    boolean meta = u > 0 && m.substring(u + 1)
+                        .matches("\\d+");
+                    cells[at] = colour(meta ? m.substring(0, u) : m, meta ? Integer.parseInt(m.substring(u + 1)) : 0);
+                }
             }
         } catch (Exception e) {
             BasePlanner.LOG.warn("Could not read the base for the map", e);

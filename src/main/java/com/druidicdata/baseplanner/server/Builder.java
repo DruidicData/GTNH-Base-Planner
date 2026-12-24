@@ -25,6 +25,8 @@ import net.minecraftforge.event.world.BlockEvent;
 import com.druidicdata.baseplanner.BasePlanner;
 import com.druidicdata.baseplanner.net.Net;
 
+import cpw.mods.fml.common.Loader;
+
 /**
  * Build now: a placed base, built in the world a few thousand blocks a tick, as WorldEdit's {@code //paste} would (air
  * included, so the ground inside the base is cleared). Each change is the player's own: spawn protection and other
@@ -291,6 +293,7 @@ final class Builder {
             // the old tile entity goes first, so a replaced chest or machine drops nothing (the undo keeps it)
             if (te != null) world.removeTileEntity(x, y, z);
             world.setBlock(x, y, z, want, meta, 2);
+            if (te != null) world.func_147451_t(x, y, z);
             if (want != Blocks.air) {
                 BlockSnapshot snap = new BlockSnapshot(world, x, y, z, was, wasMeta, wasTile);
                 if (ForgeEventFactory.onPlayerBlockPlace(p, snap, ForgeDirection.UP)
@@ -319,19 +322,25 @@ final class Builder {
         int most = ServerSide.blocksPerTick;
         for (int k = 0; k < most && undoAt > 0; k++) {
             Old o = old.get(--undoAt);
-            if (world.getTileEntity(o.x, o.y, o.z) != null) world.removeTileEntity(o.x, o.y, o.z);
+            boolean tile = world.getTileEntity(o.x, o.y, o.z) != null;
+            if (tile) world.removeTileEntity(o.x, o.y, o.z);
             world.setBlock(o.x, o.y, o.z, o.block, o.meta, 2);
+            if (tile) world.func_147451_t(o.x, o.y, o.z);
             putTile(world, o.x, o.y, o.z, o.tile);
         }
         return undoAt == 0;
     }
 
+    // Puts a block's saved tile entity in the world. Some blocks (LittleTiles, microblocks) give the light their tile
+    // entity says, so the light is worked out again once it is there; setBlock only sees the empty block.
     private static void putTile(WorldServer world, int x, int y, int z, NBTTagCompound t) {
         if (t == null) return;
-        TileEntity te = TileEntity.createAndLoadEntity(t);
-        if (te != null) {
-            world.setTileEntity(x, y, z, te);
-            world.markBlockForUpdate(x, y, z);
-        }
+        boolean multipart = Multiparts.SAVED_ID.equals(t.getString("id")) && Loader.isModLoaded("ForgeMultipart");
+        TileEntity te = multipart ? Multiparts.load(world, t) : TileEntity.createAndLoadEntity(t);
+        if (te == null) return;
+        world.setTileEntity(x, y, z, te);
+        if (multipart) Multiparts.placed(world, te);
+        world.markBlockForUpdate(x, y, z);
+        world.func_147451_t(x, y, z);
     }
 }
