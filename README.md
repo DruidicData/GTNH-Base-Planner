@@ -183,4 +183,4 @@ When the planner website gets a new version, the mod takes it like this:
 
 ## Licence
 
-MIT, as the planner. Javet (Apache 2.0) and V8 (BSD) are under their own licences, included in the jar under `META-INF`.
+MIT, as the planner, but for one part: the GT New Horizons emblem among the centrepieces (`emblem.js` in the planner's code) is adapted from the modpack's logo by the GT New Horizons team and is under its licence, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Javet (Apache 2.0) and V8 (BSD) are under their own licences, included in the jar under `META-INF`.

@@ -22,7 +22,7 @@ final class RoomsPanel {
     interface Actions {
 
         /**
-         * A change in the Rooms section: {do: rename|block|floor|size|bsize|allsize|recolor|reset, ...} (the core's
+         * A change in the Rooms section: {do: rename|block|floor|piece|size|bsize|allsize|recolor|reset, ...} (the core's
          * room()).
          */
         void room(JsonObject op);
@@ -80,15 +80,27 @@ final class RoomsPanel {
             for (JsonElement re : SettingsColumn.arr(g, "rooms")) {
                 JsonObject r = re.getAsJsonObject(), b = block(r, "building");
                 if (b != null) yy = building(col, b, SettingsColumn.num(r, "f"), n, act, X, yy, cw, mx, my);
-                yy = room(col, r, floors, SettingsColumn.arr(rooms, "fits"), n++, act, X, yy, cw, mx, my);
+                yy = room(
+                    col,
+                    r,
+                    floors,
+                    SettingsColumn.arr(rooms, "pieces"),
+                    SettingsColumn.arr(rooms, "fits"),
+                    n++,
+                    act,
+                    X,
+                    yy,
+                    cw,
+                    mx,
+                    my);
             }
         }
         return yy;
     }
 
     // one room: its name (click to type a new one), its two swatches, its floor design and its size
-    private static int room(SettingsColumn col, JsonObject r, JsonArray floors, JsonArray fits, int n, Actions act,
-        int X, int yy, int cw, int mx, int my) {
+    private static int room(SettingsColumn col, JsonObject r, JsonArray floors, JsonArray pieces, JsonArray fits, int n,
+        Actions act, int X, int yy, int cw, int mx, int my) {
         int f = SettingsColumn.num(r, "f");
         String name = str(r, "name"), orig = str(r, "orig");
         Draw.rect(X, yy, cw, 1, Theme.RULE);
@@ -141,6 +153,15 @@ final class RoomsPanel {
             yy + 3 + (Draw.halfText() ? 1 : 0),
             Theme.MUTE);
         yy += 17;
+        // its own centrepiece, with Fine detail on
+        if (r.has("piece")) {
+            col.dropdown("roomPiece:" + n, pieces, str(r, "piece"), X, yy, cw, v -> {
+                JsonObject op = op("piece", f, name);
+                op.addProperty("value", v);
+                act.room(op);
+            });
+            yy += 17;
+        }
         if (!SettingsColumn.bool(r, "sizable")) return yy;
         JsonObject want = block(r, "want");
         int x = sizeBoxes(
