@@ -3,7 +3,6 @@ package com.druidicdata.baseplanner.server;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -99,8 +98,12 @@ final class Tiler {
         for (int i = 0; i < tes.tagCount(); i++) {
             NBTTagCompound t = tes.getCompoundTagAt(i);
             int tx = t.getInteger("x"), ty = t.getInteger("y"), tz = t.getInteger("z");
-            if (tx >= 0 && tx < w && ty >= 0 && ty < h && tz >= 0 && tz < l && TileBlock.SAVED_ID.equals(t.getString("id")))
-                sent.put(tx + w * (tz + l * ty), t);
+            if (tx >= 0 && tx < w
+                && ty >= 0
+                && ty < h
+                && tz >= 0
+                && tz < l
+                && TileBlock.SAVED_ID.equals(t.getString("id"))) sent.put(tx + w * (tz + l * ty), t);
         }
     }
 

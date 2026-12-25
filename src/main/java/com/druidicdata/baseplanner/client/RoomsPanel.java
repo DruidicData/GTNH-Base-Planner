@@ -22,7 +22,8 @@ final class RoomsPanel {
     interface Actions {
 
         /**
-         * A change in the Rooms section: {do: rename|block|floor|piece|size|bsize|allsize|recolor|reset, ...} (the core's
+         * A change in the Rooms section: {do: rename|block|floor|piece|size|bsize|allsize|recolor|reset, ...} (the
+         * core's
          * room()).
          */
         void room(JsonObject op);

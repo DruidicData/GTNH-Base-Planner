@@ -950,11 +950,12 @@ public class PlannerScreen extends GuiScreen
         FontRenderer f = fontRendererObj;
         int yy = y + 5;
         // the buttons first: in a small window the text under them is what runs off the bottom
-        String[][] acts = { { "baseplanner.save", "pri" }, { "baseplanner.place", "" },
-            { "baseplanner.placeBack", "" }, { "baseplanner.paste", "" }, { "baseplanner.buildNow", "" },
-            { "baseplanner.tiles", "" }, { "baseplanner.buildUndo", "" } };
+        String[][] acts = { { "baseplanner.save", "pri" }, { "baseplanner.place", "" }, { "baseplanner.placeBack", "" },
+            { "baseplanner.paste", "" }, { "baseplanner.buildNow", "" }, { "baseplanner.tiles", "" },
+            { "baseplanner.buildUndo", "" } };
         for (String[] a : acts) {
-            String label = "baseplanner.tiles".equals(a[0]) && ServerLink.placingTiles() ? "baseplanner.tiles.stop" : a[0];
+            String label = "baseplanner.tiles".equals(a[0]) && ServerLink.placingTiles() ? "baseplanner.tiles.stop"
+                : a[0];
             addAction(a[0], x + 5, yy, Math.min(w - 10, 140), 16, I18n.format(label), !a[1].isEmpty());
             yy += 18;
         }

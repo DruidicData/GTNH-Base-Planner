@@ -58,7 +58,8 @@ final class Purse {
                 : 0;
         if (s.getItem() != partial() || s.stackSize != 1 || s.stackTagCompound == null) return 0;
         int n = s.stackTagCompound.getInteger("count");
-        return n > 0 && n < WHOLE && c.meta == s.stackTagCompound.getInteger("meta")
+        return n > 0 && n < WHOLE
+            && c.meta == s.stackTagCompound.getInteger("meta")
             && c.name.equals(s.stackTagCompound.getString("block")) ? n : 0;
     }
 
@@ -69,7 +70,10 @@ final class Purse {
         return n;
     }
 
-    /** Takes a cost (or, if not really, sees whether it could), all of it or (false: too little, or no free slot for what is left of a block) nothing. */
+    /**
+     * Takes a cost (or, if not really, sees whether it could), all of it or (false: too little, or no free slot for
+     * what is left of a block) nothing.
+     */
     static boolean take(EntityPlayer p, Map<Cut, Integer> cost, boolean really) {
         ItemStack[] real = p.inventory.mainInventory, inv = new ItemStack[real.length];
         for (int i = 0; i < inv.length; i++) inv[i] = real[i] == null ? null : real[i].copy();
@@ -141,8 +145,8 @@ final class Purse {
     private static void hand(EntityPlayer p, ItemStack s) {
         // (in creative the inventory says it took a stack it had no room for)
         if (p.capabilities.isCreativeMode && p.inventory.getFirstEmptyStack() < 0
-            || !p.inventory.addItemStackToInventory(s) || s.stackSize > 0)
-            if (s.stackSize > 0) p.dropPlayerItemWithRandomChoice(s, false);
+            || !p.inventory.addItemStackToInventory(s)
+            || s.stackSize > 0) if (s.stackSize > 0) p.dropPlayerItemWithRandomChoice(s, false);
     }
 
     /** Adds one cost to amounts to give back. */

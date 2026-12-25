@@ -113,15 +113,21 @@ public final class TilesTest {
                 wait = 40;
                 break;
             case 3: // too little: no quartz. The rest is placed, the two bad ones never
-                stock(st(Blocks.stone, 0, 1), st(Blocks.planks, 1, 1), st(Blocks.glass, 0, 1), st(Blocks.stonebrick, 0, 1));
+                stock(
+                    st(Blocks.stone, 0, 1),
+                    st(Blocks.planks, 1, 1),
+                    st(Blocks.glass, 0, 1),
+                    st(Blocks.stonebrick, 0, 1));
                 send();
                 step = 4;
                 wait = 60;
                 break;
             case 4:
                 check("5 in place without quartz", 3, 2);
-                need(String.valueOf(ServerLink.tiles)
-                    .contains("Quartz"), "quartz is not asked for");
+                need(
+                    String.valueOf(ServerLink.tiles)
+                        .contains("Quartz"),
+                    "quartz is not asked for");
                 AutoTest.onWorldThread(() -> {
                     player().inventory.addItemStackToInventory(st(Blocks.quartz_block, 0, 2));
                     given.merge("minecraft:quartz_block|0", 2L * 4096, Long::sum);
@@ -360,7 +366,8 @@ public final class TilesTest {
             for (ItemStack s : player().inventory.mainInventory) {
                 if (s == null) continue;
                 NBTTagCompound t = s.stackTagCompound;
-                if (t != null) m.merge(t.getString("block") + "|" + t.getInteger("meta"), (long) t.getInteger("count"), Long::sum);
+                if (t != null)
+                    m.merge(t.getString("block") + "|" + t.getInteger("meta"), (long) t.getInteger("count"), Long::sum);
                 else if (Block.getBlockFromItem(s.getItem()) != Blocks.dirt) m.merge(
                     Block.blockRegistry.getNameForObject(Block.getBlockFromItem(s.getItem())) + "|" + s.getItemDamage(),
                     s.stackSize * 4096L,

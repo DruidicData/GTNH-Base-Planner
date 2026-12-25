@@ -95,7 +95,8 @@ final class TileBlock {
         c.setInteger("meta", meta);
         if (dyed) c.setInteger("color", t.getInteger("color"));
         boxes[i] = b;
-        if (!water) cost.merge(new Purse.Cut(name, item, meta), (b[3] - b[0]) * (b[4] - b[1]) * (b[5] - b[2]), Integer::sum);
+        if (!water)
+            cost.merge(new Purse.Cut(name, item, meta), (b[3] - b[0]) * (b[4] - b[1]) * (b[5] - b[2]), Integer::sum);
         return c;
     }
 

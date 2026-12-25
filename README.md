@@ -120,7 +120,8 @@ computer into `baseplanner/natives` in the instance folder and loads it from the
 
 ## Building
 
-Gradle needs JDK 25 to run; the mod is built as Java 8 bytecode with GTNH's template (`gtnhconvention`).
+Gradle needs a full JDK 25 to run (a JRE builds the mod, but the formatting check fails with `NoClassDefFoundError`; after
+switching, run it once with `--no-configuration-cache --rerun-tasks`). The mod is built as Java 8 bytecode with GTNH's template (`gtnhconvention`).
 
 ```bash
 ./gradlew build
