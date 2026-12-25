@@ -238,6 +238,9 @@ public class PlannerScreen extends GuiScreen
                 return BlocksPanel.parts(col, blocks, this, X, yy, cw, mx, my);
             case "materials":
                 return BlocksPanel.materials(col, materials(), X, yy, cw, mx, my);
+            case "roomAll":
+                results();
+                return RoomsPanel.all(col, rooms, parse(session.settings()), this, X, yy, cw, mx, my);
             case "roomList":
                 results();
                 return RoomsPanel.rooms(col, rooms, parse(session.settings()), this, X, yy, cw, mx, my);
@@ -1018,7 +1021,10 @@ public class PlannerScreen extends GuiScreen
                 for (int i = 0; i < parts.size(); i++)
                     f.drawString(parts.get(i), x + 14, mapY + 10 + i * 10, Theme.MUTE);
             }
-        } else if (layers > 0) map.draw(layer, x + 6, mapY + 2, w - 12, mapH - 4);
+        } else if (layers > 0) {
+            map.draw(layer, x + 6, mapY + 2, w - 12, mapH - 4);
+            if (roomsOnMap()) for (int[] b : RoomsPanel.outlines(rooms, layer)) map.outline(b);
+        }
         if (stale())
             addAction("baseplanner.rebuild", x + w - 70, mapY + 4, 62, 16, I18n.format("baseplanner.rebuild"), true);
         String note = busy() != null ? busy() : status;
@@ -1466,6 +1472,23 @@ public class PlannerScreen extends GuiScreen
             }
         }
         if (wasFinding && find.isEmpty()) finding = false;
+        // a room on the map, with the Rooms section open
+        int[] b = roomsOnMap() ? map.blockAt(mx, my) : null;
+        if (b != null) RoomsPanel.pickAt(rooms, layer, b[0], b[1], isCtrlKeyDown() || isShiftKeyDown());
+    }
+
+    // whether the map shows the rooms picked in the Rooms section
+    private boolean roomsOnMap() {
+        return "rooms".equals(section) && !side && !view3d && rooms != null;
+    }
+
+    /** The map, for the autotest. */
+    MapView map() {
+        return map;
+    }
+
+    int layer() {
+        return layer;
     }
 
     @Override

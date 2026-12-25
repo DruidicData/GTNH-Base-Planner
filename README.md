@@ -38,9 +38,10 @@ time.
    between, the steps, which way it runs, the blend, and a preview; click a step to pick its block by hand.
    **Palette generator...** makes blocks for every part from one colour and a scheme. **Materials** lists every
    block to gather, with counts, stacks and the stage each needs.
-   **Rooms** lists every room: click its name to rename it, its swatches for its accent and light-bar blocks, and
-   choose its own floor design. Type a width and length to size a room (or a district building, or all rooms at
-   once), or pick **Fit a machine...** for a multiblock; the walls move and the plot grows to fit. **Light** shows how much of the indoor air is lit enough to stop mobs, by height.
+   **Rooms** has a small map of the floor: click a room and change it underneath (name, accent and light-bar
+   blocks, floor design, centrepiece). Ctrl-click or **Pick several** changes rooms together, and **Copy look
+   to...** gives a room's look to others. Type a width and length to size a room (or its building, or all rooms at
+   once), or pick a machine to fit; the walls move and the plot grows to fit. **Light** shows how much of the indoor air is lit enough to stop mobs, by height.
    With **NEI**, point at any block in the planner (a part, the picker, the materials list, a room's swatch, a
    gradient or palette block) and press NEI's Recipe key (**R**) or Usage key (**U**) to see how to make it or
    what it's used in, as in an inventory; right-click does the same (shift + right-click for uses), and works in

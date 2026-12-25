@@ -56,7 +56,7 @@ final class SettingsColumn {
     private final Actions act;
     int x, y, w, h;
     private int scroll, content;
-    private final Set<String> collapsed = new HashSet<>();
+    private final Set<String> collapsed = new HashSet<>(), seen = new HashSet<>();
 
     // what the player is doing: dragging a slider, typing in a number box, choosing from a dropdown
     private String dragKey, editKey, openKey;
@@ -187,6 +187,7 @@ final class SettingsColumn {
 
     private int groupHeader(JsonObject g, int X, int yy, int cw, int mx, int my) {
         String label = str(g, "label");
+        if (bool(g, "shut") && seen.add(label)) collapsed.add(label); // closed until opened
         boolean shut = collapsed.contains(label), ctx = bool(g, "ctx");
         int c = ctx ? Theme.GLOW : Theme.MUTE, hh = Draw.smallHeight() + 5;
         if (ctx) Draw.rect(X - 2, yy - 1, 3, hh - 1, Theme.GLOW);
@@ -194,6 +195,7 @@ final class SettingsColumn {
         Draw.small(label, X + (ctx ? 9 : 6), yy + 1, c);
         Draw.rect(X + cw - 6, yy + 3, 5, 1, c);
         if (shut) Draw.rect(X + cw - 4, yy + 1, 1, 5, c);
+        naming = "group:" + label;
         hit(X, yy - 1, cw, hh, () -> { if (!collapsed.remove(label)) collapsed.add(label); }, null);
         return yy + hh;
     }
@@ -480,9 +482,14 @@ final class SettingsColumn {
 
     // ------------------------------------------------------------------------------------------------- input
 
+    /** Where the press being handled is, for an area that is more than a button. */
+    int clickX, clickY;
+
     /** A mouse press; true when the column used it. */
     boolean click(int mx, int my, int button) {
         if (button != 0 || !shown) return false;
+        clickX = mx;
+        clickY = my;
         if (openKey != null) {
             int[] b = popupBox();
             if (mx >= b[0] && mx < b[0] + b[2] && my >= b[1] && my < b[1] + b[3]) {
@@ -662,6 +669,12 @@ final class SettingsColumn {
         Hit hit = new Hit(hx, hy, hw, hh, click, tipLines);
         hit.name = name;
         hits.add(hit);
+    }
+
+    /** Opens a group that starts closed (for the autotest). */
+    void expand(String label) {
+        seen.add(label);
+        collapsed.remove(label);
     }
 
     /** Where a control was drawn, as {x, y, w, h}, or null (for the autotest: "select:style", "box:width"...). */

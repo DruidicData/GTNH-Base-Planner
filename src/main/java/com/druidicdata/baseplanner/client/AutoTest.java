@@ -944,14 +944,15 @@ final class AutoTest {
             }
             case 72: { // the Rooms section: rename the first room
                 screen.showSection("rooms");
+                RoomsPanel.pick(screen.roomList(), 0);
                 scrolls = 0;
                 step = 73;
                 wait = 10;
                 break;
             }
             case 73: {
-                if (!inView("text:room:0")) break;
-                click(col.where("text:room:0"));
+                if (!inView("text:room")) break;
+                click(col.where("text:room"));
                 for (int n = 0; n < 40; n++) screen.keyTyped('\b', org.lwjgl.input.Keyboard.KEY_BACK);
                 for (char c : "Smeltery".toCharArray()) screen.keyTyped(c, 0);
                 screen.keyTyped('\r', org.lwjgl.input.Keyboard.KEY_RETURN);
@@ -963,8 +964,8 @@ final class AutoTest {
                 if (!String.valueOf(s.get("roomNames"))
                     .contains("Smeltery"))
                     throw new IllegalStateException("the room was not renamed: " + s.get("roomNames"));
-                if (!inView("room:0:accent")) break;
-                click(col.where("room:0:accent"));
+                if (!inView("room:accent")) break;
+                click(col.where("room:accent"));
                 if (screen.picker() == null) throw new IllegalStateException("the accent's picker did not open");
                 for (char c : "black concrete".toCharArray()) screen.keyTyped(c, 0);
                 step = 75;
@@ -995,8 +996,8 @@ final class AutoTest {
                 if (!String.valueOf(s.get("roomOverrides"))
                     .contains(picked))
                     throw new IllegalStateException("the accent is not " + picked + ": " + s.get("roomOverrides"));
-                if (!inView("select:roomFloor:0")) break;
-                click(col.where("select:roomFloor:0"));
+                if (!inView("select:roomFloor")) break;
+                click(col.where("select:roomFloor"));
                 if (col.dropdown() == null) throw new IllegalStateException("the floor design dropdown did not open");
                 step = 78;
                 break;
@@ -1014,12 +1015,107 @@ final class AutoTest {
                     throw new IllegalStateException("no floor design: " + s.get("roomOverrides"));
                 BasePlanner.LOG
                     .info("BASEPLANNER AUTOTEST ui rooms: {} {}", s.get("roomNames"), s.get("roomOverrides"));
-                step = 120;
+                step = floorMap() == null ? 120 : 140; // (a core from before the map has only the list)
                 wait = 60;
                 break;
             }
+            case 140: { // the map: a click on the second room picks it
+                if (!inView("rooms:plan")) break;
+                com.google.gson.JsonObject map = floorMap();
+                com.google.gson.JsonArray at = map.getAsJsonArray("at")
+                    .get(1)
+                    .getAsJsonArray();
+                int[] r = col.where("rooms:plan");
+                screen.mouseClicked(
+                    r[0] + (int) (at.get(0)
+                        .getAsDouble() * r[2]
+                        / SettingsColumn.num(map, "w")),
+                    r[1] + (int) (at.get(1)
+                        .getAsDouble() * r[3]
+                        / SettingsColumn.num(map, "l")),
+                    0);
+                if (!RoomsPanel.picked()
+                    .equals(java.util.Collections.singleton(roomKeyOf(1))))
+                    throw new IllegalStateException("the map's second room is not picked: " + RoomsPanel.picked());
+                // and on the main map, a click on the middle of the first room's outline picks it alone
+                RoomsPanel.pick(screen.roomList(), 0);
+                int[] box = RoomsPanel.outlines(screen.roomList(), screen.layer())
+                    .get(0);
+                RoomsPanel.pick(screen.roomList(), 1);
+                int[] big = screen.map()
+                    .toScreen((box[0] + box[2]) / 2f, (box[1] + box[3]) / 2f);
+                screen.mouseClicked(big[0], big[1], 0);
+                if (!RoomsPanel.picked()
+                    .equals(java.util.Collections.singleton(roomKeyOf(0))))
+                    throw new IllegalStateException("the main map's first room is not picked: " + RoomsPanel.picked());
+                step = 141;
+                wait = 60;
+                break;
+            }
+            case 141: { // copy the first room's look (named and coloured above) to the whole floor
+                if (!inView("rooms:copy")) break;
+                RoomsPanel.pick(screen.roomList(), 0);
+                step = 142;
+                wait = 5;
+                break;
+            }
+            case 142: {
+                if (!inView("rooms:copy")) break;
+                click(col.where("rooms:copy"));
+                step = 143;
+                wait = 5;
+                break;
+            }
+            case 143: {
+                if (!inView("rooms:whole")) break;
+                click(col.where("rooms:whole"));
+                step = 144;
+                wait = 60; // a picture of it
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui rooms copy");
+                break;
+            }
+            case 144: {
+                if (!inView("rooms:copygo")) break;
+                click(col.where("rooms:copygo"));
+                step = 145;
+                wait = 10;
+                break;
+            }
+            case 145: { // ...then pick them all and reset them, the first one's name too
+                if (!settled()) break;
+                int rooms = floorRooms().size(), like = String.valueOf(s.get("roomOverrides"))
+                    .split("\"floor\"", -1).length - 1;
+                if (like != rooms)
+                    throw new IllegalStateException("the look went to " + like + " of " + rooms + " rooms");
+                if (!inView("rooms:whole")) break;
+                click(col.where("rooms:whole"));
+                if (RoomsPanel.picked()
+                    .size() != rooms) throw new IllegalStateException("Whole floor picks " + RoomsPanel.picked());
+                step = 146;
+                wait = 60;
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui rooms several");
+                break;
+            }
+            case 146: {
+                if (!inView("rooms:clear")) break;
+                click(col.where("rooms:clear"));
+                step = 147;
+                wait = 10;
+                break;
+            }
+            case 147: {
+                if (!settled()) break;
+                if (!"{}".equals(String.valueOf(s.get("roomOverrides")))
+                    || !"{}".equals(String.valueOf(s.get("roomNames"))))
+                    throw new IllegalStateException("the rooms were not reset: " + s.get("roomOverrides"));
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui room map OK: picked, copied to all, reset");
+                step = 120;
+                wait = 10;
+                break;
+            }
             case 120: { // the size for all rooms: both boxes typed in at once, before the base is built again
-                if (!inView("text:allSize:w")) break;
+                col.expand("Settings for all rooms");
+                if (!inView("lock:allRoomSize") || !inView("text:allSize:w")) break;
                 for (String[] b : new String[][] { { "text:allSize:w", "20" }, { "text:allSize:l", "18" } }) {
                     click(col.where(b[0]));
                     for (int n = 0; n < 4; n++) screen.keyTyped('\b', org.lwjgl.input.Keyboard.KEY_BACK);
@@ -1039,8 +1135,9 @@ final class AutoTest {
                 if (!String.valueOf(s.get("locks"))
                     .contains("allRoomSize")) throw new IllegalStateException("All rooms is not locked");
                 sizable = firstRoom("sizable"); // (not a castle's corner tower, which keeps its size)
-                if (!inView("select:roomFit:" + sizable)) break;
-                click(col.where("select:roomFit:" + sizable));
+                RoomsPanel.pick(screen.roomList(), sizable);
+                if (!inView("select:roomFit")) break;
+                click(col.where("select:roomFit"));
                 if (col.dropdown() == null) throw new IllegalStateException("the machine list did not open");
                 step = 122;
                 break;
@@ -1057,7 +1154,7 @@ final class AutoTest {
                 if (!String.valueOf(s.get("roomOverrides"))
                     .contains("\"size\":{\"w\":13,\"l\":13}"))
                     throw new IllegalStateException("no size for the machine: " + s.get("roomOverrides"));
-                if (!inView("roomSize:" + sizable + ":clear")) break;
+                if (!inView("roomSize:clear")) break;
                 BasePlanner.LOG.info(
                     "BASEPLANNER AUTOTEST ui room sizes: all rooms {}, one {}",
                     s.get("allRoomSize"),
@@ -1067,8 +1164,8 @@ final class AutoTest {
                 break;
             }
             case 124: { // back to the sizes as laid out
-                if (!inView("roomSize:" + sizable + ":clear")) break;
-                click(col.where("roomSize:" + sizable + ":clear"));
+                if (!inView("roomSize:clear")) break;
+                click(col.where("roomSize:clear"));
                 step = 125;
                 wait = 10;
                 break;
@@ -1098,8 +1195,9 @@ final class AutoTest {
             case 127: { // a district building's own size
                 if (!settled()) break;
                 sizable = firstRoom("building");
-                if (!inView("text:bldSize:" + sizable + ":w")) break;
-                click(col.where("text:bldSize:" + sizable + ":w"));
+                RoomsPanel.pick(screen.roomList(), sizable);
+                if (!inView("text:bldSize:w")) break;
+                click(col.where("text:bldSize:w"));
                 for (char c : "25".toCharArray()) screen.keyTyped(c, 0);
                 screen.keyTyped('\r', org.lwjgl.input.Keyboard.KEY_RETURN);
                 step = 128;
@@ -1111,15 +1209,15 @@ final class AutoTest {
                 if (!String.valueOf(s.get("roomOverrides"))
                     .contains("\"bsize\":{\"w\":25,\"l\":0}"))
                     throw new IllegalStateException("no size for the building: " + s.get("roomOverrides"));
-                if (!inView("bldSize:" + sizable + ":clear")) break;
+                if (!inView("bldSize:clear")) break;
                 BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui building size OK: {}", s.get("roomOverrides"));
                 step = 129;
                 wait = 60;
                 break;
             }
             case 129: { // a pyramid: its rooms can't be sized, so there are no boxes
-                if (!inView("bldSize:" + sizable + ":clear")) break;
-                click(col.where("bldSize:" + sizable + ":clear"));
+                if (!inView("bldSize:clear")) break;
+                click(col.where("bldSize:clear"));
                 step = 130;
                 wait = 10;
                 break;
@@ -1623,6 +1721,29 @@ final class AutoTest {
         return false;
     }
 
+    // the first floor of the Rooms section: its rooms, and its map (null: the core is from before it)
+    private static com.google.gson.JsonArray floorRooms() {
+        return SettingsColumn.arr(
+            SettingsColumn.arr(screen.roomList(), "groups")
+                .get(0),
+            "rooms");
+    }
+
+    private static com.google.gson.JsonObject floorMap() {
+        com.google.gson.JsonElement m = SettingsColumn.arr(screen.roomList(), "groups")
+            .get(0)
+            .getAsJsonObject()
+            .get("map");
+        return m == null ? null : m.getAsJsonObject();
+    }
+
+    private static String roomKeyOf(int n) {
+        return SettingsColumn.str(
+            floorRooms().get(n)
+                .getAsJsonObject(),
+            "orig");
+    }
+
     // the first row of the Rooms list that has key (true, or an object): "sizable", "building"
     private static int firstRoom(String key) {
         int n = 0;
@@ -1735,7 +1856,7 @@ final class AutoTest {
                         formCheck();
                         step = 40;
                         wait = 5;
-                    } else if (step >= 40 && step < 140) {
+                    } else if (step >= 40 && step < 160) {
                         ui();
                     } else if (step == 4 && --wait <= 0) {
                         if (SERVER != null) connect(mc);

@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.renderer.Tessellator;
 
 import org.lwjgl.opengl.GL11;
 
@@ -25,6 +26,27 @@ public final class Draw {
 
     static void rect(int x, int y, int w, int h, int c) {
         if (w > 0 && h > 0) Gui.drawRect(x, y, x + w, y + h, c);
+    }
+
+    /** Many filled rectangles at once, at fractions of a pixel: quads(), quad() for each, quadsEnd(). */
+    static void quads() {
+        GL11.glDisable(GL11.GL_TEXTURE_2D);
+        Tessellator.instance.startDrawingQuads();
+    }
+
+    static void quad(double x0, double y0, double x1, double y1, int c) {
+        Tessellator t = Tessellator.instance;
+        t.setColorOpaque_I(c & 0xFFFFFF);
+        t.addVertex(x0, y1, 0);
+        t.addVertex(x1, y1, 0);
+        t.addVertex(x1, y0, 0);
+        t.addVertex(x0, y0, 0);
+    }
+
+    static void quadsEnd() {
+        Tessellator.instance.draw();
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
+        GL11.glColor4f(1, 1, 1, 1);
     }
 
     /** A sunken well, as the page's inputs: dark top-left edge, light bottom-right. */

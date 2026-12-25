@@ -37,6 +37,7 @@ final class MapView {
     private int[] cells; // the block colour of each cell, 0 for air, index x + w * (z + l * y)
     private DynamicTexture texture;
     private int shownLayer = -1;
+    private float mx, my, cell; // where the map was last drawn, and a block's size on the screen
 
     /** Reads a new base; cheap to call every frame (only a new base is read). */
     void use(Built b) {
@@ -134,9 +135,11 @@ final class MapView {
             texture.updateDynamicTexture();
             shownLayer = layer;
         }
-        float cell = Math.min(bw / (float) w, bh / (float) l);
+        cell = Math.min(bw / (float) w, bh / (float) l);
         if (cell >= 1) cell = (float) Math.floor(cell * 2) / 2;
-        float mw = w * cell, ml = l * cell, mx = x + (bw - mw) / 2, my = y + (bh - ml) / 2;
+        float mw = w * cell, ml = l * cell;
+        mx = x + (bw - mw) / 2;
+        my = y + (bh - ml) / 2;
         GL11.glEnable(GL11.GL_BLEND);
         GL11.glColor4f(1, 1, 1, 1);
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture.getGlTextureId());
@@ -168,6 +171,33 @@ final class MapView {
         Minecraft.getMinecraft()
             .getTextureManager()
             .bindTexture(net.minecraft.client.gui.Gui.icons);
+    }
+
+    /** Outlines a box of blocks {x0, z0, x1, z1} on the map as last drawn. */
+    void outline(int[] b) {
+        double x0 = mx + b[0] * cell, y0 = my + b[1] * cell, x1 = mx + b[2] * cell, y1 = my + b[3] * cell;
+        Draw.quads();
+        for (int k = 0; k < 2; k++) {
+            double o = k == 0 ? 1.5 : 1, t = k == 0 ? 2 : 1;
+            int c = k == 0 ? 0xFF000000 : Theme.GLOW;
+            Draw.quad(x0 - o, y0 - o, x1 + o, y0 - o + t, c);
+            Draw.quad(x0 - o, y1 + o - t, x1 + o, y1 + o, c);
+            Draw.quad(x0 - o, y0 - o + t, x0 - o + t, y1 + o - t, c);
+            Draw.quad(x1 + o - t, y0 - o + t, x1 + o, y1 + o - t, c);
+        }
+        Draw.quadsEnd();
+    }
+
+    /** The block {x, z} of the base at a point of the screen, on the map as last drawn, or null. */
+    int[] blockAt(int px, int py) {
+        if (cells == null || cell <= 0) return null;
+        int x = (int) Math.floor((px + 0.5f - mx) / cell), z = (int) Math.floor((py + 0.5f - my) / cell);
+        return x < 0 || z < 0 || x >= w || z >= l ? null : new int[] { x, z };
+    }
+
+    /** Where a point of the base is on the screen (for the autotest). */
+    int[] toScreen(float x, float z) {
+        return new int[] { (int) (mx + x * cell), (int) (my + z * cell) };
     }
 
     void close() {
