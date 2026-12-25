@@ -132,6 +132,13 @@ final class Builder {
         return true;
     }
 
+    /** The server stopped: what was built is in a world that may not be the next one. */
+    static void clear() {
+        running.clear();
+        last.clear();
+        settling.clear();
+    }
+
     static boolean busy(EntityPlayerMP p) {
         return running.containsKey(p.getUniqueID());
     }
@@ -333,7 +340,7 @@ final class Builder {
 
     // Puts a block's saved tile entity in the world. Some blocks (LittleTiles, microblocks) give the light their tile
     // entity says, so the light is worked out again once it is there; setBlock only sees the empty block.
-    private static void putTile(WorldServer world, int x, int y, int z, NBTTagCompound t) {
+    static void putTile(WorldServer world, int x, int y, int z, NBTTagCompound t) {
         if (t == null) return;
         boolean multipart = Multiparts.SAVED_ID.equals(t.getString("id")) && Loader.isModLoaded("ForgeMultipart");
         TileEntity te = multipart ? Multiparts.load(world, t) : TileEntity.createAndLoadEntity(t);

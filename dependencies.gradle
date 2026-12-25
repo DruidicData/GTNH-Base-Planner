@@ -25,6 +25,9 @@ dependencies {
     // planner (reached by reflection: the mod needs nothing of it to load)
     runtimeOnlyNonPublishable("com.github.GTNewHorizons:NotEnoughItems:2.8.171-GTNH:dev")
 
+    // LittleTiles as GTNH 2.9.1 has it, so the autotest can place a base's tiles (reached by its names and saved data)
+    runtimeOnlyNonPublishable("com.github.GTNewHorizons:LittleTiles:1.6.67:dev")
+
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.10.2")
 }

@@ -73,7 +73,7 @@ final class AutoTest {
     private static int tx, tz, facing;
 
     // a fresh flat creative world with cheats (WorldEdit needs them), ground at Y 63
-    private static void world(Minecraft mc) {
+    static void world(Minecraft mc) {
         net.minecraft.world.storage.ISaveFormat saves = mc.getSaveLoader();
         saves.flushCache();
         saves.deleteWorldDirectory(WORLD);
@@ -116,7 +116,7 @@ final class AutoTest {
      * reading its world from here can load a chunk while the server saves or changes that same chunk (a base reaches
      * past the view distance, where chunks come and go), and the changes to one of the two copies are lost.
      */
-    private static <T> T onWorldThread(java.util.concurrent.Callable<T> look) throws Exception {
+    static <T> T onWorldThread(java.util.concurrent.Callable<T> look) throws Exception {
         if (!Minecraft.getMinecraft()
             .isSingleplayer()) return look.call();
         java.util.concurrent.FutureTask<T> task = new java.util.concurrent.FutureTask<>(look);

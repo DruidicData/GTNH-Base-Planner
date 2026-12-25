@@ -61,6 +61,8 @@ final class Placement {
     /** Starts placing the session's plan, following the crosshair. */
     static void begin(Session s) {
         if (s.settings() == null) return;
+        ServerLink.stopTiles();
+        cornerTo = null;
         session = s;
         plan = s.settings();
         name = baseName(plan);
@@ -85,6 +87,7 @@ final class Placement {
             || s.settings()
                 .equals(plan))
             return;
+        ServerLink.stopTiles();
         plan = s.settings();
         built.clear();
         pending = null;
@@ -98,6 +101,7 @@ final class Placement {
 
     static void cancel() {
         if (mode == Mode.OFF) return;
+        ServerLink.stopTiles();
         mode = Mode.OFF;
         if (file != null) SchematicaLink.unload(file.getName());
         built.clear();
@@ -117,6 +121,7 @@ final class Placement {
     }
 
     static void unlock() {
+        ServerLink.stopTiles();
         if (mode == Mode.LOCKED) mode = Mode.FOLLOW;
         shownKey = null;
     }
@@ -143,6 +148,9 @@ final class Placement {
         q = facing & 3;
         mode = Mode.LOCKED;
     }
+
+    // the corner to go back to, until the base is built and its middle is known (see placeBack)
+    private static int[] cornerTo;
 
     static boolean waiting() {
         return mode != Mode.OFF && current() == null;
@@ -234,6 +242,14 @@ final class Placement {
 
     // the base is where it should be: remember the placement in the plan, and hand it on
     private static void placed(Built b, boolean first) {
+        if (cornerTo != null) { // back where it was: the block it stood on, from its corner
+            int[] a = Facing.anchor(b.width, b.length, q);
+            tx = cornerTo[0] + a[0];
+            ty = cornerTo[1];
+            tz = cornerTo[2] + a[1];
+            cornerTo = null;
+        }
+        ServerLink.stopTiles();
         corner(b);
         show(b);
         JsonArray origin = new JsonArray();
@@ -308,6 +324,39 @@ final class Placement {
         if (mode != Mode.LOCKED || b == null || shownKey == null || !ServerLink.canBuild() || ServerLink.busy())
             return false;
         return ServerLink.send(com.druidicdata.baseplanner.net.Net.BUILD, name, b.nbt, x0, y0, z0, ok -> {});
+    }
+
+    /** Place tiles: the server puts the locked base's LittleTiles blocks round the player. False if it can't now. */
+    static boolean placeTiles() {
+        Built b = current();
+        if (!buildable() || !ServerLink.canPlaceTiles() || ServerLink.busy()) return false;
+        return ServerLink.send(com.druidicdata.baseplanner.net.Net.PLACE_TILES, name, b.nbt, x0, y0, z0, ok -> {});
+    }
+
+    /** Where the plan was last placed, as {x, y of the main floor's ground, z, facing}, or null. */
+    static int[] lastPlace(String settings) {
+        JsonObject s = PlannerScreen.parse(settings);
+        try {
+            JsonArray o = s.getAsJsonArray("origin");
+            return new int[] { o.get(0)
+                .getAsInt(),
+                o.get(1)
+                    .getAsInt(),
+                o.get(2)
+                    .getAsInt(),
+                s.get("facing")
+                    .getAsInt() & 3 };
+        } catch (RuntimeException e) { // never placed
+            return null;
+        }
+    }
+
+    /** Places the plan where it was last placed, locked: to go on with a base another day. */
+    static void placeBack(Session s) {
+        int[] o = lastPlace(s.settings());
+        if (o == null) return;
+        placeAt(s, o[0], o[1], o[2], o[3]);
+        cornerTo = o;
     }
 
     /** A base is locked in place and built for its facing, so Build now has something to build. */

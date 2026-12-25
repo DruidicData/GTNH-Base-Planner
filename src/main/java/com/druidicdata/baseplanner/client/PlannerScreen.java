@@ -949,16 +949,19 @@ public class PlannerScreen extends GuiScreen
     private void drawExport(int x, int y, int w, int mx, int my) {
         FontRenderer f = fontRendererObj;
         int yy = y + 5;
+        // the buttons first: in a small window the text under them is what runs off the bottom
+        String[][] acts = { { "baseplanner.save", "pri" }, { "baseplanner.place", "" },
+            { "baseplanner.placeBack", "" }, { "baseplanner.paste", "" }, { "baseplanner.buildNow", "" },
+            { "baseplanner.tiles", "" }, { "baseplanner.buildUndo", "" } };
+        for (String[] a : acts) {
+            String label = "baseplanner.tiles".equals(a[0]) && ServerLink.placingTiles() ? "baseplanner.tiles.stop" : a[0];
+            addAction(a[0], x + 5, yy, Math.min(w - 10, 140), 16, I18n.format(label), !a[1].isEmpty());
+            yy += 18;
+        }
+        yy += 4;
         for (String l : placeLines()) for (String part : Draw.wrap(l, w - 10)) {
             f.drawString(part, x + 5, yy, Theme.INK);
             yy += 10;
-        }
-        yy += 6;
-        String[][] acts = { { "baseplanner.save", "pri" }, { "baseplanner.place", "" }, { "baseplanner.paste", "" },
-            { "baseplanner.buildNow", "" }, { "baseplanner.buildUndo", "" } };
-        for (String[] a : acts) {
-            addAction(a[0], x + 5, yy, Math.min(w - 10, 140), 16, I18n.format(a[0]), !a[1].isEmpty());
-            yy += 20;
         }
     }
 
@@ -1243,6 +1246,19 @@ public class PlannerScreen extends GuiScreen
                 why = I18n.format(stale() ? "baseplanner.stale" : "baseplanner.place.needWorld");
                 click = this::place;
                 break;
+            case "baseplanner.placeBack":
+                enabled = ready && mc != null
+                    && mc.theWorld != null
+                    && !stale()
+                    && Placement.lastPlace(session.settings()) != null;
+                why = I18n.format(
+                    mc == null || mc.theWorld == null ? "baseplanner.place.needWorld"
+                        : stale() ? "baseplanner.stale" : "baseplanner.placeBack.none");
+                click = () -> {
+                    Placement.placeBack(session);
+                    mc.displayGuiScreen(null);
+                };
+                break;
             case "baseplanner.paste":
                 enabled = Placement.inWorldEdit();
                 why = weLine();
@@ -1256,8 +1272,22 @@ public class PlannerScreen extends GuiScreen
                 why = buildWhy();
                 click = () -> { if (Placement.build()) mc.displayGuiScreen(null); };
                 break;
+            case "baseplanner.tiles":
+                enabled = mc != null && mc.theWorld != null
+                    && (ServerLink.placingTiles()
+                        || ServerLink.canPlaceTiles() && !ServerLink.busy() && Placement.buildable());
+                why = I18n.format(
+                    mc == null || mc.theWorld == null ? "baseplanner.place.needWorld"
+                        : !ServerLink.known() ? "baseplanner.tiles.noServer"
+                            : !ServerLink.canPlaceTiles() ? "baseplanner.tiles.notAllowed"
+                                : ServerLink.busy() ? "baseplanner.build.busy" : "baseplanner.tiles.lockFirst");
+                click = () -> {
+                    if (ServerLink.placingTiles()) ServerLink.stopTiles();
+                    else if (Placement.placeTiles()) mc.displayGuiScreen(null);
+                };
+                break;
             case "baseplanner.buildUndo":
-                enabled = mc != null && mc.theWorld != null && ServerLink.canBuild() && ServerLink.canUndo();
+                enabled = mc != null && mc.theWorld != null && ServerLink.canUndo();
                 why = ServerLink.busy() ? I18n.format("baseplanner.build.busy")
                     : I18n.format("baseplanner.build.nothing");
                 click = ServerLink::undo;
@@ -1316,6 +1346,7 @@ public class PlannerScreen extends GuiScreen
         }
         out.add(weLine());
         if (mc.theWorld != null && ServerLink.status != null) out.add(ServerLink.status);
+        if (mc.theWorld != null && ServerLink.tiles != null) out.addAll(ServerLink.tiles);
         if (shown != null) for (String wn : shown.notes) out.add(wn);
         return out;
     }

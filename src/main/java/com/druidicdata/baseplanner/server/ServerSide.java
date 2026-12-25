@@ -29,7 +29,8 @@ import cpw.mods.fml.common.gameevent.TickEvent;
  * The server half (MOD-PLAN.md phase 6), on a dedicated server and on the integrated server of single player or a
  * LAN: it tells each client what it offers, takes a placed base from a client in parts, and either puts it in the
  * player's WorldEdit clipboard (where {@code //paste -o} puts it at the placement) or builds it in the world
- * ("Build now", for ops and, if the server allows, players in creative mode), with an undo of the last build.
+ * ("Build now", for ops and, if the server allows, players in creative mode), with an undo of the last build. And
+ * where the server allows it, it places a base's LittleTiles blocks for a player who pays for them ({@link Tiler}).
  */
 public final class ServerSide {
 
@@ -40,6 +41,14 @@ public final class ServerSide {
         CREATIVE
     }
 
+    /** Place tiles: off, ops only, or everyone. Whoever may use Build now may use it too. */
+    enum Tiles {
+        OFF,
+        OPS,
+        EVERYONE
+    }
+
+    static Tiles survivalTiles = Tiles.OFF;
     static boolean worldEditUpload = true;
     static int maxUploadBytes = 4 << 20;
     static int maxCells = 8 << 20;
@@ -92,6 +101,14 @@ public final class ServerSide {
                 + " players in creative mode). In single player 'operator' means cheats are on.",
             new String[] { "off", "ops", "creative" });
         buildNow = "off".equals(who) ? Who.OFF : "ops".equals(who) ? Who.OPS : Who.CREATIVE;
+        String tiles = c.getString(
+            "survivalTiles",
+            cat,
+            "off",
+            "Who may have a placed base's LittleTiles blocks put in the world round them as they walk through it, paid"
+                + " for from their inventory: off, ops (operators only) or everyone. In single player you always may.",
+            new String[] { "off", "ops", "everyone" });
+        survivalTiles = "everyone".equals(tiles) ? Tiles.EVERYONE : "ops".equals(tiles) ? Tiles.OPS : Tiles.OFF;
         blocksPerTick = c.getInt(
             "blocksPerTick",
             cat,
@@ -126,10 +143,33 @@ public final class ServerSide {
         return buildNow == Who.CREATIVE && p.capabilities.isCreativeMode;
     }
 
+    static boolean mayPlaceTiles(EntityPlayerMP p) {
+        if (!Tiler.usable()) return false;
+        MinecraftServer s = MinecraftServer.getServer();
+        if (s.isSinglePlayer() && p.getCommandSenderName()
+            .equals(s.getServerOwner())) return true;
+        return mayBuild(p) || survivalTiles == Tiles.EVERYONE
+            || survivalTiles == Tiles.OPS && p.canCommandSenderUseCommand(2, "");
+    }
+
+    private static boolean busy(EntityPlayerMP p) {
+        return Builder.busy(p) || Tiler.busy(p);
+    }
+
+    /** The server stopped (in single player, the world was left). */
+    public static void stopped() {
+        work.clear();
+        uploads.clear();
+        Builder.clear();
+        Tiler.clear();
+    }
+
     static void hello(EntityPlayerMP p) {
         int flags = (worldEdit() ? Net.WORLDEDIT : 0) | (mayBuild(p) ? Net.CAN_BUILD : 0)
-            | (Builder.canUndo(p) ? Net.CAN_UNDO : 0)
-            | (Builder.busy(p) ? Net.BUSY : 0);
+            | (Tiler.canUndo(p) || Builder.canUndo(p) && mayBuild(p) ? Net.CAN_UNDO : 0)
+            | (busy(p) ? Net.BUSY : 0)
+            | (mayPlaceTiles(p) ? Net.CAN_TILES : 0)
+            | (Tiler.active(p) ? Net.TILING : 0);
         Net.toClient(
             p,
             Net.HELLO,
@@ -188,8 +228,11 @@ public final class ServerSide {
                         : u.purpose == Net.CLIPBOARD ? (worldEdit() ? null : "baseplanner.server.noWorldEdit")
                             : u.purpose == Net.BUILD
                                 ? (!mayBuild(p) ? "baseplanner.server.mayNotBuild"
-                                    : Builder.busy(p) ? "baseplanner.server.busy" : null)
-                                : "baseplanner.server.bad";
+                                    : busy(p) ? "baseplanner.server.busy" : null)
+                                : u.purpose == Net.PLACE_TILES
+                                    ? (!mayPlaceTiles(p) ? "baseplanner.server.mayNotTile"
+                                        : busy(p) ? "baseplanner.server.busy" : null)
+                                    : "baseplanner.server.bad";
                 if (no != null) {
                     done(p, u.id, false, no, maxUploadBytes / 1024);
                     return;
@@ -217,9 +260,14 @@ public final class ServerSide {
                 break;
             }
             case Net.UNDO:
-                if (!mayBuild(p)) done(p, Net.UNDO_ID, false, "baseplanner.server.mayNotBuild");
-                else if (Builder.busy(p)) done(p, Net.UNDO_ID, false, "baseplanner.server.busy");
+                if (busy(p)) done(p, Net.UNDO_ID, false, "baseplanner.server.busy");
+                else if (Tiler.undo(p)) progress(p, Net.UNDO_ID, 0, 1); // the tiles placed since the last build, first
+                else if (!mayBuild(p)) done(p, Net.UNDO_ID, false, "baseplanner.server.mayNotBuild");
                 else if (!Builder.undo(p)) done(p, Net.UNDO_ID, false, "baseplanner.server.nothingToUndo");
+                break;
+            case Net.TILES_OFF:
+                Tiler.stop(who);
+                hello(p);
                 break;
             default:
         }
@@ -243,9 +291,13 @@ public final class ServerSide {
             String problem = WorldEditServer.load(p, u.bytes);
             if (problem == null) done(p, u.id, true, "baseplanner.server.inClipboard", u.name);
             else done(p, u.id, false, problem);
+        } else if (u.purpose == Net.PLACE_TILES) {
+            String problem = busy(p) ? "baseplanner.server.busy" : Tiler.start(p, nbt, u.x, u.y, u.z);
+            done(p, u.id, problem == null, problem == null ? "baseplanner.tiles.on" : problem);
         } else {
-            String problem = Builder.start(p, u.id, nbt, u.x, u.y, u.z);
-            if (problem != null) done(p, u.id, false, problem);
+            String problem = busy(p) ? "baseplanner.server.busy" : Builder.start(p, u.id, nbt, u.x, u.y, u.z);
+            if (problem == null) Tiler.forget(p.getUniqueID());
+            else done(p, u.id, false, problem);
         }
     }
 
@@ -260,6 +312,7 @@ public final class ServerSide {
         public void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
             uploads.remove(e.player.getUniqueID());
             Builder.stop(e.player.getUniqueID());
+            Tiler.left(e.player.getUniqueID());
         }
 
         @SubscribeEvent
@@ -267,6 +320,7 @@ public final class ServerSide {
             if (e.phase != TickEvent.Phase.END) return;
             for (Runnable r; (r = work.poll()) != null;) r.run();
             Builder.tick(MinecraftServer.getServer());
+            Tiler.tick(MinecraftServer.getServer());
         }
 
         @SubscribeEvent(priority = EventPriority.LOWEST)

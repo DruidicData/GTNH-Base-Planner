@@ -24,6 +24,10 @@ for (v in listOf(8, 21, 25)) {
 
 // ./gradlew runClient -Pautotest: the dev client opens the planner at the main menu, randomizes, saves a schematic
 // and quits (see AutoTest.java)
+// ./gradlew runClient -PautotestTiles: only Place tiles is tested (see TilesTest.java)
+if (project.hasProperty("autotestTiles")) {
+    tasks.withType<JavaExec>().configureEach { systemProperty("baseplanner.autotest.tiles", "true") }
+}
 if (project.hasProperty("autotest")) {
     tasks.withType<JavaExec>().configureEach { systemProperty("baseplanner.autotest", "true") }
     // -PautotestCycles=25: Build now and its undo that many times over, while the far chunks unload

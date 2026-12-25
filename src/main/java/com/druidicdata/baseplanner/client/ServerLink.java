@@ -2,6 +2,8 @@ package com.druidicdata.baseplanner.client;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
@@ -33,8 +35,11 @@ final class ServerLink {
     /** The last word from the server, for the Export section; and a build's or undo's progress. */
     static String status;
     static int doneOf = -1, totalOf;
+    /** How Place tiles goes, for the screen while walking and the Export section; null when it is off. */
+    static List<String> tiles;
     /** For the autotest: send to the server even where the file path to WorldEdit would do. */
     static boolean forceUpload;
+    private static boolean startingTiles, unwanted;
 
     /** From the network thread: handled on the next client tick. */
     static void receive(byte kind, byte[] data) {
@@ -56,6 +61,7 @@ final class ServerLink {
             sentId = 0;
             status = null;
             doneOf = -1;
+            tiles = null;
             inbox.clear();
             return;
         }
@@ -82,6 +88,28 @@ final class ServerLink {
 
     static boolean canUndo() {
         return hello && (flags & Net.CAN_UNDO) != 0 && !busy();
+    }
+
+    /** This player may have a base's LittleTiles blocks placed round them. */
+    static boolean canPlaceTiles() {
+        return hello && (flags & Net.CAN_TILES) != 0;
+    }
+
+    /** Place tiles is on. */
+    static boolean placingTiles() {
+        return hello && (flags & Net.TILING) != 0;
+    }
+
+    /** Ends Place tiles, if it is on or about to be: the base is moved, changed or taken away. */
+    static void stopTiles() {
+        if (!placingTiles() && !startingTiles || Minecraft.getMinecraft().theWorld == null) return;
+        if (startingTiles) { // still on its way: ended as soon as it is there
+            unwanted = true;
+            return;
+        }
+        flags &= ~Net.TILING;
+        tiles = null;
+        Net.toServer(Net.TILES_OFF, new byte[0]);
     }
 
     /** A build, an undo or an upload is under way. */
@@ -113,7 +141,11 @@ final class ServerLink {
         sentId = id;
         then = after;
         doneOf = -1;
-        status = I18n.format(purpose == Net.BUILD ? "baseplanner.build.sending" : "baseplanner.we.sending");
+        startingTiles = purpose == Net.PLACE_TILES;
+        unwanted = false;
+        status = I18n.format(
+            startingTiles ? "baseplanner.tiles.sending"
+                : purpose == Net.BUILD ? "baseplanner.build.sending" : "baseplanner.we.sending");
         Net.toServer(
             Net.START,
             new Net.Out().i(id)
@@ -161,6 +193,7 @@ final class ServerLink {
                 hello = true;
                 flags = in.i();
                 maxBytes = in.i();
+                if (!placingTiles()) tiles = null;
                 break;
             }
             case Net.PROGRESS: {
@@ -173,6 +206,27 @@ final class ServerLink {
                     totalOf == 0 ? 100 : (int) (100L * doneOf / totalOf));
                 break;
             }
+            case Net.TILES: {
+                if (!placingTiles()) return;
+                List<String> t = new ArrayList<>();
+                t.add(I18n.format("baseplanner.tiles.progress", in.i(), in.i()));
+                for (String k : new String[] { "blocked", "refused", "bad" }) {
+                    int n = in.i();
+                    if (n > 0) t.add(I18n.format("baseplanner.tiles." + k, n));
+                }
+                if (in.i() == 1) t.add(I18n.format("baseplanner.tiles.full"));
+                int n = in.i();
+                StringBuilder lack = new StringBuilder();
+                for (int i = 0; i < n; i++) {
+                    if (i > 0) lack.append(", ");
+                    lack.append(blockName(in.s(), in.i()))
+                        .append(" x")
+                        .append(in.i());
+                }
+                if (n > 0) t.add(I18n.format("baseplanner.tiles.lack", lack));
+                tiles = t;
+                break;
+            }
             case Net.DONE: {
                 int id = in.i();
                 boolean ok = in.i() == 1;
@@ -182,9 +236,22 @@ final class ServerLink {
                 for (int i = 0; i < n; i++) args[i] = in.s();
                 String text = I18n.format(key, args);
                 BasePlanner.LOG.info("BASEPLANNER server done id={} ok={} {} ({})", id, ok, key, text);
+                if (id == Net.TILES_ID) { // Place tiles has ended by itself
+                    tiles = null;
+                    say(text);
+                    return;
+                }
                 if (id != sentId) return;
                 sentId = 0;
                 doneOf = -1;
+                if (startingTiles) {
+                    startingTiles = false;
+                    if (ok && unwanted) {
+                        Net.toServer(Net.TILES_OFF, new byte[0]);
+                        status = null;
+                        return;
+                    }
+                }
                 status = text;
                 say(text);
                 Consumer<Boolean> t = then;
@@ -194,6 +261,11 @@ final class ServerLink {
             }
             default:
         }
+    }
+
+    private static String blockName(String name, int meta) {
+        net.minecraft.item.Item item = (net.minecraft.item.Item) net.minecraft.item.Item.itemRegistry.getObject(name);
+        return item == null ? name : new net.minecraft.item.ItemStack(item, 1, meta).getDisplayName();
     }
 
     private static void say(String s) {

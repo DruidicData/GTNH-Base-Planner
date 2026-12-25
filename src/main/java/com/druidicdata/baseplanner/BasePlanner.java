@@ -3,11 +3,14 @@ package com.druidicdata.baseplanner;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.druidicdata.baseplanner.server.ServerSide;
+
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.SidedProxy;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLLoadCompleteEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
+import cpw.mods.fml.common.event.FMLServerStoppedEvent;
 
 /**
  * GTNH Base Planner: the GTNH base planner website, inside the game. The client does everything; a server needs
@@ -43,5 +46,10 @@ public class BasePlanner {
     @Mod.EventHandler
     public void loadComplete(FMLLoadCompleteEvent e) {
         proxy.loadComplete(e);
+    }
+
+    @Mod.EventHandler
+    public void serverStopped(FMLServerStoppedEvent e) {
+        ServerSide.stopped();
     }
 }

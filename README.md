@@ -82,6 +82,15 @@ Your current plan is kept in `baseplanner/plan.json` in the instance folder.
 base is rebuilt as you change settings (turn it off on a slow computer, then press **Build**), how long to wait
 after a change before building, whether the 3D view turns on its own, and the largest base the 3D view draws.
 
+### LittleTiles details in survival
+
+Schematica's printer doesn't place LittleTiles, so the mod does. Build the plain blocks first, by hand or with the
+printer. Then, with the base placed and locked, press **Place tiles** in the Export section and walk through it: the
+details within 5 blocks are placed from your inventory, and the top left says what is still to go and which blocks are
+missing. You pay what the tiles are cut from, by volume; what is left of a block comes back as LittleTiles' own partial
+tiles. **Undo last build** takes them back and returns the materials of every block that has not changed since. To go on
+another day, **Place where it was** puts the plan back on its last spot.
+
 The client works on any server, with or without this mod on it.
 
 ## On a server
@@ -93,10 +102,14 @@ Build now to players who have the mod. Players without it can still join. `confi
   load schematics decides who may.
 - `buildNow` (`creative`): who may use Build now: `off`, `ops` (operators only) or `creative` (operators and players
   in creative mode).
+- `survivalTiles` (`off`): who may use Place tiles, which puts a base's LittleTiles details round the player and takes
+  their materials from the inventory: `off`, `ops` or `everyone`. Whoever may use Build now may use it too, and in
+  single player you always may. The server needs LittleTiles.
 - `blocksPerTick` (2000): how many blocks Build now and its undo change per tick.
 - `maxUploadKB` (4096) and `maxBlocks`: the largest base a player may send.
 
-Only each player's last build can be undone, and only until the server restarts.
+Only each player's last build can be undone, and only until the server restarts. Tiles placed with Place tiles can be
+undone until the player leaves.
 
 ## Why the jar is about 80 MB
 
@@ -119,6 +132,8 @@ The version comes from the latest git tag. Without one, set it: `VERSION=1.1.0-d
   They check the engine builds the same `.schematic`, byte for byte, as the planner website for 40 plans, and
   randomizes as the website does.
 - `./gradlew test` also checks the placing rules against the planner's turn rule (`FacingTest`).
+- `./gradlew runClient -PautotestTiles` tests Place tiles alone, in about 40 seconds: what a survival player pays, gets
+  back and is told, with too little, a full inventory, a claim and a block in the way.
 - `./gradlew runClient` (Java 8) and `runClient17`, `runClient21`, `runClient25` start a dev client with
   Schematica, WorldEdit for GTNH and NEI. Add `-Pautotest` and it opens the planner at the main menu, randomizes with a
   fixed seed, saves the base and loads it back with Schematica's reader; changes settings through the screen

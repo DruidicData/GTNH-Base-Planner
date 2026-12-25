@@ -104,7 +104,8 @@ public class ClientProxy extends CommonProxy {
 
     @Override
     public void loadComplete(FMLLoadCompleteEvent e) {
-        if (Boolean.getBoolean("baseplanner.autotest")) AutoTest.start();
+        if (TilesTest.on()) TilesTest.start();
+        else if (Boolean.getBoolean("baseplanner.autotest")) AutoTest.start();
     }
 
     @SubscribeEvent
@@ -175,6 +176,7 @@ public class ClientProxy extends CommonProxy {
             line = next;
         }
         if (!line.isEmpty()) lines.add(line);
+        if (ServerLink.tiles != null) for (String l : ServerLink.tiles) lines.add(f.trimStringToWidth(l, room));
         int w = 0;
         for (String l : lines) w = Math.max(w, f.getStringWidth(l));
         int x = 4, y = 4, h = 6 + 11 * lines.size();
@@ -217,6 +219,7 @@ public class ClientProxy extends CommonProxy {
         ServerLink.tick();
         Placement.tick();
         AutoTest.tick();
+        TilesTest.tick();
     }
 
     static void show() {
