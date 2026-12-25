@@ -3,16 +3,17 @@ package com.druidicdata.baseplanner.client;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.ICommandSender;
 import net.minecraftforge.client.ClientCommandHandler;
-import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.common.MinecraftForge;
 
 import org.lwjgl.input.Keyboard;
+import org.lwjgl.opengl.GL11;
 
 import com.druidicdata.baseplanner.CommonProxy;
 
@@ -20,6 +21,7 @@ import cpw.mods.fml.client.registry.ClientRegistry;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLLoadCompleteEvent;
+import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.InputEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
@@ -137,11 +139,29 @@ public class ClientProxy extends CommonProxy {
         Placement.render(e.partialTicks);
     }
 
-    /** While placing: a band in the website's colours at the top left, saying where the base is and the keys. */
-    @SubscribeEvent
-    public void onOverlay(RenderGameOverlayEvent.Text e) {
-        if (Placement.mode == Placement.Mode.OFF) return;
+    /**
+     * While placing: a band in the website's colours at the top left, saying where the base is and the keys. It is
+     * drawn last, over what other mods show in that corner (GTNH has InGame Info there), and stays out of the middle,
+     * where Waila's is.
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onOverlay(TickEvent.RenderTickEvent e) {
         Minecraft mc = Minecraft.getMinecraft();
+        if (e.phase != TickEvent.Phase.END || Placement.mode == Placement.Mode.OFF
+            || mc.theWorld == null
+            || mc.currentScreen != null
+            || mc.gameSettings.hideGUI
+            || mc.gameSettings.showDebugInfo) return;
+        mc.entityRenderer.setupOverlayRendering();
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT);
+        GL11.glDisable(GL11.GL_DEPTH_TEST);
+        GL11.glDisable(GL11.GL_LIGHTING);
+        band(mc, new ScaledResolution(mc, mc.displayWidth, mc.displayHeight).getScaledWidth());
+        GL11.glPopAttrib();
+        GL11.glColor4f(1, 1, 1, 1);
+    }
+
+    private void band(Minecraft mc, int width) {
         FontRenderer f = mc.fontRenderer;
         String head = Placement.waiting() ? I18n.format("baseplanner.place.building")
             : I18n.format(
@@ -163,9 +183,10 @@ public class ClientProxy extends CommonProxy {
             name(cancel),
             name(open)) : I18n.format("baseplanner.place.keysFollow", name(lock), name(cancel), name(open));
         // the hints, packed into lines that fit the screen
-        int room = e.resolution.getScaledWidth() - 20;
+        int room = Math.min(width - 20, Math.max(200, width * 2 / 5));
         java.util.List<String> lines = new java.util.ArrayList<>();
-        lines.add(f.trimStringToWidth(head, room));
+        for (Object l : f.listFormattedStringToWidth(head, room)) lines.add((String) l);
+        int heads = lines.size();
         String line = "";
         for (String part : keys.split(" {2,}")) {
             String next = line.isEmpty() ? part : line + "   " + part;
@@ -176,14 +197,15 @@ public class ClientProxy extends CommonProxy {
             line = next;
         }
         if (!line.isEmpty()) lines.add(line);
-        if (ServerLink.tiles != null) for (String l : ServerLink.tiles) lines.add(f.trimStringToWidth(l, room));
+        if (ServerLink.tiles != null) for (String t : ServerLink.tiles)
+            for (Object l : f.listFormattedStringToWidth(t, room)) lines.add((String) l);
         int w = 0;
         for (String l : lines) w = Math.max(w, f.getStringWidth(l));
         int x = 4, y = 4, h = 6 + 11 * lines.size();
-        Gui.drawRect(x, y, x + w + 12, y + h, Theme.alpha(Theme.BAND, 220));
+        Gui.drawRect(x, y, x + w + 12, y + h, Theme.alpha(Theme.BAND, 245));
         Gui.drawRect(x, y + h, x + w + 12, y + h + 2, Theme.GLOW);
         for (int i = 0; i < lines.size(); i++)
-            f.drawString(lines.get(i), x + 6, y + 4 + 11 * i, i == 0 ? Theme.GLOW : Theme.INK);
+            f.drawString(lines.get(i), x + 6, y + 4 + 11 * i, i < heads ? Theme.GLOW : Theme.INK);
     }
 
     private static String name(KeyBinding k) {

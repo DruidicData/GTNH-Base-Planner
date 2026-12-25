@@ -259,8 +259,22 @@ final class Builder {
         return null;
     }
 
+    // Loads the base's chunks that are not, a few a tick; true once all are. Asking the world for a block does not do
+    // it everywhere: in GTNH a chunk that is not loaded reads as air, and what is set in it is lost.
+    private boolean allLoaded(WorldServer world) {
+        int few = 8, rim = undoing || at > 0 ? 0 : 1; // (with those round it, so their trees grow before the base)
+        for (int cx = (ox >> 4) - rim; cx <= (ox + w - 1 >> 4) + rim; cx++)
+            for (int cz = (oz >> 4) - rim; cz <= (oz + l - 1 >> 4) + rim; cz++) {
+                if (world.theChunkProviderServer.chunkExists(cx, cz)) continue;
+                if (few-- == 0) return false;
+                world.theChunkProviderServer.loadChunk(cx, cz);
+            }
+        return true;
+    }
+
     // up to blocksPerTick changes (and sixteen times as many cells looked at); true when the whole base is done
     private boolean buildStep(MinecraftServer server, WorldServer world, EntityPlayerMP p) {
+        if (!allLoaded(world)) return false;
         int n = w * h * l, changes = 0, looked = 0, most = ServerSide.blocksPerTick;
         while (at < n && changes < most && looked < 16 * most) {
             int i = at++;
@@ -326,6 +340,7 @@ final class Builder {
 
     // the last build's changes taken back, the last first
     private boolean undoStep(WorldServer world) {
+        if (!allLoaded(world)) return false;
         int most = ServerSide.blocksPerTick;
         for (int k = 0; k < most && undoAt > 0; k++) {
             Old o = old.get(--undoAt);
