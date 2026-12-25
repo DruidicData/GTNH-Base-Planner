@@ -353,7 +353,9 @@ final class AutoTest {
             tz = (int) Math.floor(mc.thePlayer.posZ) + 8;
             mc.thePlayer.rotationYaw = 0f;
             Placement.placeAt(ClientProxy.session(), tx, GROUND, tz, Facing.fromLook(0));
-            back(-96); // so the base's far side is past the view distance, wherever the player started
+            // so the base's far side is past the view distance, wherever the player started (on a dedicated server only
+            // what this client is sent can be compared, so there it stays in view)
+            if (SERVER == null) back(-96);
             step = 21;
             wait = 2400;
         } else if (step == 21) {
@@ -423,7 +425,7 @@ final class AutoTest {
                 return;
             }
             Placement.cancel();
-            back(96);
+            if (SERVER == null) back(96);
             sidePanel();
         } else if (step == 15) {
             BasePlanner.LOG.info("BASEPLANNER AUTOTEST DONE");
