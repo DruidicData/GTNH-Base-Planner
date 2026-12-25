@@ -249,9 +249,19 @@ final class Placement {
             say(
                 toSchematica ? I18n.format("baseplanner.place.schematica", file.getName(), where)
                     : I18n.format("baseplanner.place.saved", file == null ? name : file.getName()));
+            if (toSchematica && fineDetail(s) && !SchematicaLink.drawsTiles())
+                say(I18n.format("baseplanner.place.oldSchematica"));
             if (y0 < 1 || y0 + b.height - 1 > 255) say(I18n.format("baseplanner.place.height", y0, y0 + b.height - 1));
         }
         if (toFile() || ServerLink.worldEdit()) weDue = first ? 1 : 10; // after a nudge, wait for the keys to settle
+    }
+
+    private static boolean fineDetail(String settings) {
+        JsonObject s = PlannerScreen.parse(settings);
+        return s != null && s.has("fineDetail")
+            && !"off".equals(
+                s.get("fineDetail")
+                    .getAsString());
     }
 
     // WorldEdit in this game (single player, or a LAN this game hosts): through its schematics folder

@@ -38,6 +38,7 @@ baseplanner.place.locked=Placed: front faces %s, corner %d %d %d.
 baseplanner.place.keysFollow=%s: lock here    %s: stop    %s: planner
 baseplanner.place.keysLocked=%s/%s/%s/%s: move    %s/%s: up/down    %s: turn    %s: unlock    %s: stop    %s: planner
 baseplanner.place.schematica=Loaded %s into Schematica at %s: print it or build by hand.
+baseplanner.place.oldSchematica=This Schematica shows the LittleTiles blocks as empty cubes. Version 1.12.9-GTNH or later shows them.
 baseplanner.place.inSchematica=Schematica shows %s here: print it or build by hand.
 baseplanner.place.saved=Saved as schematics/%s; open Schematica's Load menu to load it.
 baseplanner.place.height=The base would run from Y %d to Y %d, outside the world's height: move it up or down.

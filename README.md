@@ -61,8 +61,9 @@ time.
    lower it, **R** turns it, **Enter** unlocks it, and **Backspace** stops placing. All of these keys can be
    rebound under Controls, "Base Planner".
 10. With **Schematica**, the base is already loaded and in place: its hologram shows where every block goes, and you
-   can print it or build by hand. Without it, or if your Schematica differs, the file is in `schematics/` and a chat
-   line tells you its name.
+   can print it or build by hand. LittleTiles details show in the hologram from Schematica 1.12.9-GTNH (older ones
+   draw empty cubes); its printer doesn't place them. Without it, or if your Schematica differs, the file is in
+   `schematics/` and a chat line tells you its name.
 11. With **WorldEdit**, the locked base is also in your WorldEdit clipboard, with its origin at the placement: press
     **Paste (WorldEdit)** in the planner, or type `//paste -o`. `//undo` takes it back. This works in single player,
    on a LAN you host, and on a dedicated server that has this mod and WorldEdit (the base is sent to the server).

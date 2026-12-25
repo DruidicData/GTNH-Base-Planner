@@ -56,6 +56,23 @@ final class SchematicaLink {
         return ok;
     }
 
+    /**
+     * Whether its hologram draws LittleTiles: from 1.12.9-GTNH, which tells Forge the render pass it draws (for
+     * microblocks), and LittleTiles draws nothing without. The class it came with tells the versions apart.
+     */
+    static boolean drawsTiles() {
+        if (!present()) return false;
+        try {
+            Class.forName(
+                "com.github.lunatrius.schematica.client.compat.MicroblockSupport",
+                false,
+                SchematicaLink.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException | LinkageError e) {
+            return false;
+        }
+    }
+
     /** Loads {@code file} into Schematica; true if it did. */
     static boolean load(File file) {
         if (!present()) return false;
