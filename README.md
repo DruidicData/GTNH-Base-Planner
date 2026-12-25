@@ -68,6 +68,8 @@ time.
 11. With **WorldEdit**, the locked base is also in your WorldEdit clipboard, with its origin at the placement: press
     **Paste (WorldEdit)** in the planner, or type `//paste -o`. `//undo` takes it back. This works in single player,
    on a LAN you host, and on a dedicated server that has this mod and WorldEdit (the base is sent to the server).
+   In single player, undo a paste before you leave the world: after that WorldEdit says "Undo successful" but
+   changes nothing. On a server that keeps running, `//undo` still works after you rejoin.
    WorldEdit isn't part of GTNH; add [WorldEdit for GTNH](https://github.com/GTNewHorizons/worldedit-gtnh/releases)
    if you want it.
 12. **Build now** (in Export) builds the locked base straight into the world, as `//paste` would: air included, so
