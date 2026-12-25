@@ -98,7 +98,8 @@ final class Purse {
         }
         if (need > 0) return false;
         if (rest == 0) return true;
-        for (int i = 0; i < inv.length; i++) if (inv[i] == null) {
+        // (only the 36 slots everyone sees: other mods add some, GTNH's Backhand the offhand)
+        for (int i = 0; i < Math.min(36, inv.length); i++) if (inv[i] == null) {
             inv[i] = part(c, rest);
             return true;
         }
