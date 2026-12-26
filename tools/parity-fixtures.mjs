@@ -19,14 +19,15 @@ const exp = readFileSync(resolve(root, 'tools/parity/page-schematics.jsonl'), 'u
 const out = [];
 parityPlans(exp.length).forEach((S, i) => out.push({ kind: 'generate', settings: JSON.stringify(S), sha256: exp[i].sha256 }));
 const json = catalogJson(), cat = catalogFrom(json), { adopt } = pageSettings(json);
-for (let k = 0; k < 4; k++) {
-  const start = k % 2 ? { progress: json.tiers[2 + k] } : {};
+for (let k = 0; k < 6; k++) {      // (the last two with fine detail that matches the theme)
+  const start = { ...(k % 2 ? { progress: json.tiers[2 + k] } : {}), ...(k > 3 && { fineDetail: 'tiles', detailSet: 'theme' }) };
   const g = randomBase(adopt(start), cat, lcg(700 + k));
   out.push({ kind: 'randomize', settings: JSON.stringify(start), seed: 700 + k, tried: g.tried, sha256: sha(schematicNBT(turnModel(compute(g.S, cat).model, g.S.facing & 3))) });
 }
 for (const o of [{ monument: 'racks', style: 'pavilion', tunnels: 'shell' }, { monument: 'emblem', preset: 'Industrial', monumentAt: 'hall', width: 72, length: 72 }, { monument: 'dragon', preset: 'Castle', style: 'castle' }, { monument: 'theme', preset: 'Arcane sanctum', style: 'pavilion', tunnels: 'arcade', monumentSize: 31 },
   { style: 'grid', corridor: 4, preset: 'Castle', corridorCeiling: 'vault', wayFinding: 'lit' }, { style: 'ring', corridor: 5, floors: 2, preset: 'Tidecaller', corridorCeiling: 'glass', wayFinding: 'lit' },
-  { style: 'grid', corridor: 4, preset: 'White lab', corridorCeiling: 'glass', roundCrossings: true }, { style: 'ring', corridor: 3, floors: 2, preset: 'Castle', corridorCeiling: 'vault', roundCrossings: true, symmetric: true }]) {
+  { style: 'grid', corridor: 4, preset: 'White lab', corridorCeiling: 'glass', roundCrossings: true }, { style: 'ring', corridor: 3, floors: 2, preset: 'Castle', corridorCeiling: 'vault', roundCrossings: true, symmetric: true },
+  { style: 'grid', preset: 'Steam era', detailSet: 'theme' }, { style: 'castle', width: 80, length: 80, floors: 2, preset: 'Stone keep', detailSet: 'theme', signText: 'KEEP' }]) {
   const S = { style: 'cross', width: 64, length: 64, rooms: 6, fineDetail: 'tiles', ...o }, full = adopt(S);
   out.push({ kind: 'generate', settings: JSON.stringify(S), sha256: sha(schematicNBT(turnModel(compute(full, cat).model, full.facing & 3))) });
 }
