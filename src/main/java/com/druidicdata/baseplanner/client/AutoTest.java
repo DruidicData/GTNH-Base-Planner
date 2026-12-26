@@ -1756,7 +1756,62 @@ final class AutoTest {
                 wait = 10;
                 break;
             }
-            case 154: {
+            case 154: { // courtyards with a way in: a look of its own for the first
+                if (!settled()) break;
+                com.google.gson.JsonObject y = screen.roomList()
+                    .getAsJsonObject("yards");
+                if (y == null) { // (not in a core from before it)
+                    PlannerScreen.section = "plan";
+                    step = 49;
+                    wait = 2;
+                    break;
+                }
+                for (String[] v : new String[][] { { "style", "ring" }, { "yards", "garden" } })
+                    screen.set(v[0], new com.google.gson.JsonPrimitive(v[1]));
+                for (String v : new String[] { "width", "length" })
+                    screen.set(v, new com.google.gson.JsonPrimitive(96));
+                screen.showSection("rooms");
+                step = 155;
+                wait = 10;
+                break;
+            }
+            case 155: {
+                if (!settled()) break;
+                String name = SettingsColumn.str(firstYard(), "name");
+                if (!inView("select:yard:" + name)) break;
+                click(col.where("select:yard:" + name));
+                int[] d = col.dropdown();
+                if (d == null) throw new IllegalStateException("the courtyard's dropdown did not open");
+                screen.mouseClicked(d[0] + 10, d[1] + 2 * 11 + 5, 0);
+                step = 156;
+                wait = 10;
+                break;
+            }
+            case 156: {
+                if (!settled()) break;
+                if (!"water".equals(SettingsColumn.str(firstYard(), "look")) || !String.valueOf(s.get("roomOverrides"))
+                    .contains("\"yard\":\"water\""))
+                    throw new IllegalStateException("the courtyard is " + firstYard() + ": " + s.get("roomOverrides"));
+                net.minecraft.util.ScreenShotHelper.saveScreenshot(
+                    Minecraft.getMinecraft().mcDataDir,
+                    "courtyards.png",
+                    Minecraft.getMinecraft().displayWidth,
+                    Minecraft.getMinecraft().displayHeight,
+                    Minecraft.getMinecraft()
+                        .getFramebuffer());
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui courtyards OK: the first is a water court");
+                ClientProxy.session()
+                    .setSettings(patternPlan);
+                screen.set(
+                    "seed",
+                    PlannerScreen.parse(patternPlan)
+                        .get("seed")); // builds it
+                screen.showSection("plan");
+                step = 157;
+                wait = 10;
+                break;
+            }
+            case 157: {
                 if (!settled()) break;
                 PlannerScreen.section = "plan";
                 step = 49;
@@ -1771,6 +1826,17 @@ final class AutoTest {
     }
 
     private static String patternPlan, patternSection;
+
+    private static com.google.gson.JsonObject firstYard() {
+        com.google.gson.JsonArray l = SettingsColumn.arr(
+            screen.roomList()
+                .getAsJsonObject("yards"),
+            "list");
+        if (l.size() == 0) throw new IllegalStateException("no courtyards in the Rooms section");
+        return l.get(0)
+            .getAsJsonObject();
+    }
+
     private static int strokes;
 
     // the section of the settings with this control, or null

@@ -285,7 +285,46 @@ final class RoomsPanel {
                 for (JsonObject r : like) PICKED.add(str(r, "orig"));
             });
         }
-        return editor(col, rooms, rs, maps, act, X, yy, cw, mx, my);
+        yy = editor(col, rooms, rs, maps, act, X, yy, cw, mx, my);
+        return floor == 0 ? courtyards(col, block(rooms, "yards"), act, X, yy, cw) : yy;
+    }
+
+    // the courtyards with a way in, on the ground floor: a look of its own for each (none in an older core)
+    private static int courtyards(SettingsColumn col, JsonObject yards, Actions act, int X, int yy, int cw) {
+        JsonArray list = yards == null ? new JsonArray() : SettingsColumn.arr(yards, "list");
+        if (list.size() == 0) return yy;
+        Draw.rect(X, yy, cw, 1, Theme.RULE);
+        yy = note(I18n.format("baseplanner.rooms.courtyards"), X, yy + 4, cw);
+        int lw = LABEL;
+        for (JsonElement e : list) lw = Math.max(
+            lw,
+            Draw.font()
+                .getStringWidth(str(e.getAsJsonObject(), "label")) + 6);
+        lw = Math.min(lw, cw / 2);
+        for (JsonElement e : list) {
+            JsonObject y = e.getAsJsonObject();
+            String name = str(y, "name");
+            Draw.font()
+                .drawString(Draw.fit(str(y, "label"), lw - 4), X, yy + 3, Theme.MUTE);
+            col.dropdown(
+                "yard:" + name,
+                SettingsColumn.arr(yards, "looks"),
+                str(y, "look"),
+                X + lw,
+                yy,
+                cw - lw,
+                X,
+                cw,
+                v -> {
+                    JsonObject op = new JsonObject();
+                    op.addProperty("do", "yard");
+                    op.addProperty("name", name);
+                    op.addProperty("value", v);
+                    act.room(op);
+                });
+            yy += 17;
+        }
+        return yy + 3;
     }
 
     // Whole floor, and every room of the same kind as one

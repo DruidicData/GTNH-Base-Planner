@@ -140,6 +140,7 @@ baseplanner.rooms.kind.help=Every room of this kind on this floor.
 baseplanner.rooms.count=%s rooms
 baseplanner.rooms.mixed=Mixed
 baseplanner.rooms.asBuilding=As the building
+baseplanner.rooms.courtyards=Courtyards: each can have a look of its own.
 baseplanner.rooms.floor=Floor
 baseplanner.rooms.piece=Centrepiece
 baseplanner.rooms.size=Size inside
