@@ -240,6 +240,7 @@ public class ClientProxy extends CommonProxy {
         }
         ServerLink.tick();
         Placement.tick();
+        if (TilesTest.on() || Boolean.getBoolean("baseplanner.autotest")) AutoTest.mute();
         AutoTest.tick();
         TilesTest.tick();
     }

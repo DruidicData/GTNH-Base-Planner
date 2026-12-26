@@ -1493,11 +1493,15 @@ public class PlannerScreen extends GuiScreen
 
     @Override
     protected void mouseClickMove(int mx, int my, int button, long time) {
-        (window != null ? winColumn : column).dragTo(mx);
+        (window != null ? winColumn : column).dragTo(mx, my);
     }
 
     @Override
     protected void mouseMovedOrUp(int mx, int my, int which) {
+        if (which == 1) { // (erasing on a drawing's grid)
+            column.release();
+            winColumn.release();
+        }
         if (which == 0) {
             column.release();
             winColumn.release();

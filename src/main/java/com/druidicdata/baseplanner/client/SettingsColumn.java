@@ -62,11 +62,20 @@ final class SettingsColumn {
     private String dragKey, editKey, openKey;
     private int dragValue, dragTrackX, dragTrackW, dragMin, dragMax, openScroll;
     private String editText = "";
+    private int editMax = 40;
     private JsonArray openOptions;
     private String openValue;
     private int openX, openY, openW;
     // a dropdown or text box of the screen's own (a room's floor design, its name): what a choice does
     private java.util.function.Consumer<String> openPick, editCommit;
+
+    // a pattern drawn by hand (16 by 16 letters, one for each pixel's ink): the ink picked, and the drawing while the
+    // mouse draws and until the setting has it
+    private String drawKey, drawn, ink = "1";
+    private String drawnOver; // the setting's before that
+    private final Set<String> drawnSent = new HashSet<>(); // sent to the setting, and not all there yet
+    private boolean drawing, erasing, mirror = true;
+    private int drawX, drawY, drawCell;
 
     private final List<Hit> hits = new ArrayList<>();
     private String naming;
@@ -264,7 +273,8 @@ final class SettingsColumn {
                 boolean blank = value.isEmpty() && !key.equals(editKey);
                 int end = textBox(key, value, X, yy, cw, v -> act.set(key, new JsonPrimitive(v)));
                 if (blank) f.drawString(Draw.fit(str(i, "placeholder"), cw - 8), X + 4, yy + 3, Theme.MUTE);
-                return end + 4;
+                if (key.equals(editKey) && has(i, "max")) editMax = num(i, "max");
+                return has(i, "drawing") ? drawingGrid(i, key, X, end + 4, cw, mx, my) : end + 4;
             }
             case "check": {
                 boolean on = bool(i, "value"), off = bool(i, "off");
@@ -315,6 +325,146 @@ final class SettingsColumn {
             default:
                 return yy;
         }
+    }
+
+    /** The grid a pattern is drawn on, as the page's: its inks, Erase, Mirror and Clear, and four blocks of it. */
+    private int drawingGrid(JsonObject i, String key, int X, int yy, int cw, int mx, int my) {
+        String saved = str(i, "drawing");
+        if (!key.equals(drawKey) || drawn == null
+            || !drawing && (saved.equals(drawn) || !drawnSent.contains(saved))
+                && (saved.equals(drawn) || drawnSent.isEmpty() || !saved.equals(drawnOver))) {
+            drawKey = key;
+            drawn = drawnOver = saved;
+            drawnSent.clear();
+        }
+        if (drawn.length() != 256) return yy;
+        JsonArray inks = arr(i, "inks");
+        Map<Character, Integer> colours = new HashMap<>();
+        Set<Character> glowing = new HashSet<>();
+        String inkName = "";
+        for (JsonElement e : inks) {
+            JsonObject q = e.getAsJsonObject();
+            char c = str(q, "ink").charAt(0);
+            String hex = str(q, "color");
+            colours.put(c, hex.isEmpty() ? 0xFFA9ADB0 : 0xFF000000 | Integer.parseInt(hex, 16));
+            if (bool(q, "glow")) glowing.add(c);
+            if (ink.equals(str(q, "ink"))) inkName = str(q, "name");
+        }
+        // (small enough for its colours to be in view under it)
+        int cell = Math.max(5, Math.min(9, Math.min(cw - 56, h - 105) / 16)), size = 16 * cell, sx = X + size + 6,
+            sw = X + cw - sx;
+        drawX = X;
+        drawY = yy;
+        drawCell = cell;
+        Draw.rect(X - 1, yy - 1, size + 2, size + 2, 0xFF000000);
+        Draw.rect(sx - 1, yy - 1, 34, 34, 0xFF000000);
+        Draw.quads();
+        for (int p = 0; p < 256; p++) {
+            int px = p & 15, py = p >> 4, c = colours.getOrDefault(drawn.charAt(p), 0xFFA9ADB0);
+            Draw.quad(X + px * cell, yy + py * cell, X + (px + 1) * cell, yy + (py + 1) * cell, c);
+            for (int k = 0; k < 4; k++) {
+                int ox = sx + 16 * (k & 1) + px, oy = yy + 16 * (k >> 1) + py;
+                Draw.quad(ox, oy, ox + 1, oy + 1, c);
+            }
+            if (glowing.contains(drawn.charAt(p))) {
+                int gx = X + px * cell + cell / 2, gy = yy + py * cell + cell / 2;
+                Draw.quad(gx, gy, gx + 1, gy + 1, 0xFFFFFFFF);
+            }
+        }
+        Draw.quadsEnd();
+        for (int k = 1; k < 16; k++) {
+            int c = k == 8 ? 0xA0000000 : 0x38000000;
+            Draw.rect(X + k * cell, yy, 1, size, c);
+            Draw.rect(X, yy + k * cell, size, 1, c);
+        }
+        naming = "draw:" + key;
+        hit(X, yy, size, size, () -> {
+            drawing = true;
+            drawAt(clickX, clickY);
+        }, null);
+        int by = yy + 38;
+        for (JsonElement e : inks) {
+            JsonObject q = e.getAsJsonObject();
+            if ("0".equals(str(q, "ink"))) by = inkButton(q, sx, by, sw, mx, my) + 2;
+        }
+        by = drawButton("draw:mirror", "baseplanner.draw.mirror", mirror, sx, by, sw, mx, my, () -> mirror = !mirror);
+        drawButton("draw:clear", "baseplanner.draw.clear", false, sx, by, sw, mx, my, () -> {
+            drawn = new String(new char[256]).replace('\0', '0');
+            sendDrawn();
+        });
+        yy += size + 5;
+        for (JsonElement e : inks) {
+            JsonObject q = e.getAsJsonObject();
+            String k = str(q, "ink");
+            if ("1".equals(k)) inkButton(q, X, yy, cw / 2 - 1, mx, my);
+            if ("2".equals(k)) inkButton(q, X + cw / 2 + 1, yy, cw - cw / 2 - 1, mx, my);
+        }
+        yy += 16;
+        for (int glow = 0; glow < 2; glow++) {
+            Draw.small(
+                I18n.format(glow == 1 ? "baseplanner.draw.glowing" : "baseplanner.draw.plain"),
+                X,
+                yy,
+                Theme.MUTE);
+            yy += Draw.smallHeight() + 2;
+            int px = X;
+            for (JsonElement e : inks) {
+                JsonObject q = e.getAsJsonObject();
+                String k = str(q, "ink");
+                if ("012".contains(k) || bool(q, "glow") != (glow == 1)) continue;
+                if (px + 11 > X + cw) {
+                    px = X;
+                    yy += 13;
+                }
+                if (k.equals(ink)) Draw.rect(px - 1, yy - 1, 13, 13, Theme.GLOW);
+                Draw.rect(px, yy, 11, 11, 0xFF000000);
+                int c = colours.get(k.charAt(0));
+                Draw.rect(px + 1, yy + 1, 9, 9, c);
+                if (glow == 1) Draw.rect(px + 4, yy + 4, 3, 3, 0xFFFFFFFF);
+                naming = "ink:" + k;
+                hit(px, yy, 11, 11, () -> ink = k, lines(str(q, "name")));
+                px += 13;
+            }
+            yy += 15;
+        }
+        Draw.font()
+            .drawString(Draw.fit(I18n.format("baseplanner.draw.with", inkName), cw), X, yy, Theme.INK);
+        return yy + 14;
+    }
+
+    private int inkButton(JsonObject q, int bx, int by, int bw, int mx, int my) {
+        String k = str(q, "ink"), hint = str(q, "hint");
+        boolean over = mx >= bx && my >= by && mx < bx + bw && my < by + 13 && inside(mx, my);
+        Draw.button(bx, by, bw, 13, Draw.fit(str(q, "name"), bw - 4), k.equals(ink), over, true);
+        naming = "ink:" + k;
+        hit(bx, by, bw, 13, () -> ink = k, withTitle(str(q, "name"), hint.isEmpty() ? new ArrayList<>() : lines(hint)));
+        return by + 13;
+    }
+
+    private int drawButton(String name, String label, boolean on, int bx, int by, int bw, int mx, int my,
+        Runnable click) {
+        boolean over = mx >= bx && my >= by && mx < bx + bw && my < by + 13 && inside(mx, my);
+        Draw.button(bx, by, bw, 13, Draw.fit(I18n.format(label), bw - 4), on, over, true);
+        naming = name;
+        hit(bx, by, bw, 13, click, lines(I18n.format(label + ".tip")));
+        return by + 15;
+    }
+
+    private void sendDrawn() {
+        if (drawn.equals(drawnOver) && drawnSent.isEmpty()) return;
+        drawnSent.add(drawn);
+        act.set(drawKey, new JsonPrimitive(drawn));
+    }
+
+    // the pixel under the mouse, and its mirror image, in the ink picked
+    private void drawAt(int mx, int my) {
+        int px = Math.floorDiv(mx - drawX, drawCell), py = Math.floorDiv(my - drawY, drawCell);
+        if (px < 0 || py < 0 || px > 15 || py > 15) return;
+        char[] d = drawn.toCharArray();
+        char c = erasing ? '0' : ink.charAt(0);
+        d[px + 16 * py] = c;
+        if (mirror) d[15 - px + 16 * py] = c;
+        drawn = new String(d);
     }
 
     private int custom(JsonObject i, JsonObject s, List<String> help, int X, int yy, int cw, int mx, int my) {
@@ -487,9 +637,18 @@ final class SettingsColumn {
 
     /** A mouse press; true when the column used it. */
     boolean click(int mx, int my, int button) {
-        if (button != 0 || !shown) return false;
+        if (!shown) return false;
         clickX = mx;
         clickY = my;
+        // the right button erases on a drawing's grid
+        if (button == 1 && openKey == null && inside(mx, my))
+            for (Hit hit : hits) if (hit.name != null && hit.name.equals("draw:" + drawKey) && hit.over(mx, my)) {
+                commitEdit();
+                erasing = true;
+                hit.click.run();
+                return true;
+            }
+        if (button != 0) return false;
         if (openKey != null) {
             int[] b = popupBox();
             if (mx >= b[0] && mx < b[0] + b[2] && my >= b[1] && my < b[1] + b[3]) {
@@ -520,7 +679,8 @@ final class SettingsColumn {
         return true;
     }
 
-    void dragTo(int mx) {
+    void dragTo(int mx, int my) {
+        if (drawing) drawAt(mx, my);
         if (dragKey != null) drag(mx);
     }
 
@@ -530,6 +690,10 @@ final class SettingsColumn {
     }
 
     void release() {
+        if (drawing) {
+            drawing = erasing = false;
+            sendDrawn();
+        }
         if (dragKey == null) return;
         String k = dragKey;
         dragKey = null;
@@ -561,12 +725,21 @@ final class SettingsColumn {
             commitEdit();
         else if (code == Keyboard.KEY_BACK) {
             if (!editText.isEmpty()) editText = editText.substring(0, editText.length() - 1);
-        } else if (editCommit != null ? c >= ' ' && c != '\u007f' && editText.length() < 40
+        } else if (editCommit != null && c == 22) { // Ctrl+V
+            String t = net.minecraft.client.gui.GuiScreen.getClipboardString()
+                .replaceAll("\\p{Cntrl}", "");
+            // (a pattern's code takes the place of the one there)
+            t = editKey.equals(drawKey) ? t.trim() : editText + t;
+            editText = t.substring(0, Math.min(t.length(), editMax));
+        } else if (editCommit != null && c == 3) { // Ctrl+C
+            net.minecraft.client.gui.GuiScreen.setClipboardString(editText);
+        } else if (editCommit != null ? c >= ' ' && c != '\u007f' && editText.length() < editMax
             : (Character.isDigit(c) || c == '-') && editText.length() < 6) editText += c;
         return true;
     }
 
     void closeAll() {
+        drawing = erasing = false;
         openKey = null;
         dragKey = null;
         editKey = null;
@@ -625,6 +798,7 @@ final class SettingsColumn {
         hit(X, yy, cw, 13, () -> {
             editKey = name;
             editText = value;
+            editMax = 40;
             editCommit = commit;
         }, null);
         if (!hits.isEmpty() && hits.get(hits.size() - 1).y == yy) hits.get(hits.size() - 1).edit = name;

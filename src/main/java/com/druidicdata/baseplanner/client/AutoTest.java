@@ -1675,6 +1675,89 @@ final class AutoTest {
             }
             case 118: {
                 screen.showView(false);
+                patternPlan = ClientProxy.session()
+                    .settings();
+                patternSection = sectionWith("ownPattern");
+                if (patternSection != null) { // a pattern of your own (not in a core from before it)
+                    screen.set("fineDetail", new com.google.gson.JsonPrimitive("tiles"));
+                    screen.set("ceilingPattern", new com.google.gson.JsonPrimitive("own"));
+                    screen.showSection(patternSection);
+                    step = 150;
+                    wait = 20;
+                    break;
+                }
+                PlannerScreen.section = "plan";
+                step = 49;
+                wait = 2;
+                break;
+            }
+            case 150: { // clear the grid
+                if (!settled() || !inView("draw:clear")) break;
+                click(col.where("draw:clear"));
+                step = 151;
+                wait = 10;
+                break;
+            }
+            case 151: { // three colours, each a stroke with the mouse, and its mirror image
+                int n = strokes / 2;
+                if (strokes % 2 == 0) {
+                    String ink = "ink:" + new String[] { "9", "I", "V" }[n];
+                    if (!inView(ink)) break;
+                    click(col.where(ink));
+                } else {
+                    if (!inView("draw:ownPattern")) break;
+                    stroke(col, 2 + 5 * n, 0);
+                }
+                if (++strokes < 6) break;
+                step = 152;
+                wait = 10;
+                break;
+            }
+            case 152: { // the setting has them; then the right button erases the first stroke's first pixel
+                if (!settled()) break;
+                String d = drawingOf(patternSection);
+                if (d.charAt(16 * 2) != '9' || d.charAt(15 + 16 * 2) != '9'
+                    || d.charAt(6 + 16 * 7) != 'I'
+                    || d.charAt(9 + 16 * 12) != 'V'
+                    || d.chars()
+                        .filter(c -> c != '0')
+                        .count() != 42)
+                    throw new IllegalStateException("the grid drew " + d);
+                if (SettingsColumn.str(s, "ownPattern")
+                    .length() != 215) throw new IllegalStateException("the pattern's code is " + s.get("ownPattern"));
+                if (!inView("draw:ownPattern")) break;
+                stroke(col, 2, 1);
+                step = 153;
+                wait = 60; // for the screenshot
+                break;
+            }
+            case 153: {
+                if (!settled()) break;
+                String d = drawingOf(patternSection);
+                if (d.chars()
+                    .filter(c -> c != '0')
+                    .count() != 28) throw new IllegalStateException("the right button left " + d);
+                net.minecraft.util.ScreenShotHelper.saveScreenshot(
+                    Minecraft.getMinecraft().mcDataDir,
+                    "own-pattern.png",
+                    Minecraft.getMinecraft().displayWidth,
+                    Minecraft.getMinecraft().displayHeight,
+                    Minecraft.getMinecraft()
+                        .getFramebuffer());
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui drawing OK: three colours, mirrored, and erased");
+                ClientProxy.session()
+                    .setSettings(patternPlan);
+                screen.set(
+                    "seed",
+                    PlannerScreen.parse(patternPlan)
+                        .get("seed")); // builds it
+                screen.showSection("plan");
+                step = 154;
+                wait = 10;
+                break;
+            }
+            case 154: {
+                if (!settled()) break;
                 PlannerScreen.section = "plan";
                 step = 49;
                 wait = 2;
@@ -1685,6 +1768,38 @@ final class AutoTest {
                 wait = 40;
             }
         }
+    }
+
+    private static String patternPlan, patternSection;
+    private static int strokes;
+
+    // the section of the settings with this control, or null
+    private static String sectionWith(String key) {
+        for (com.google.gson.JsonElement p : SettingsColumn.arr(screen.form(), "panels"))
+            for (com.google.gson.JsonElement g : SettingsColumn.arr(p, "groups"))
+                for (com.google.gson.JsonElement i : SettingsColumn.arr(g, "items"))
+                    if (key.equals(SettingsColumn.str(i.getAsJsonObject(), "key")))
+                        return SettingsColumn.str(p.getAsJsonObject(), "key");
+        return null;
+    }
+
+    private static String drawingOf(String section) {
+        for (com.google.gson.JsonElement p : SettingsColumn.arr(screen.form(), "panels"))
+            for (com.google.gson.JsonElement g : SettingsColumn.arr(p, "groups"))
+                for (com.google.gson.JsonElement i : SettingsColumn.arr(g, "items"))
+                    if ("ownPattern".equals(SettingsColumn.str(i.getAsJsonObject(), "key")))
+                        return SettingsColumn.str(i.getAsJsonObject(), "drawing");
+        throw new IllegalStateException("no drawing in " + section);
+    }
+
+    // draws on the grid from pixel (0, y) to (6, y), pressing, moving and letting go as a player does
+    private static void stroke(SettingsColumn col, int y, int button) {
+        int[] r = col.where("draw:ownPattern");
+        int cell = r[2] / 16;
+        screen.mouseClicked(r[0] + cell / 2, r[1] + y * cell + cell / 2, button);
+        for (int x = 1; x < 7; x++)
+            screen.mouseClickMove(r[0] + x * cell + cell / 2, r[1] + y * cell + cell / 2, button, 0);
+        screen.mouseMovedOrUp(r[0], r[1], button);
     }
 
     private static int scrolls, stallStep, stall;
@@ -1806,6 +1921,13 @@ final class AutoTest {
         ClientConfig.reset(); // the performance settings a run before may have left
 
         BasePlanner.LOG.info("BASEPLANNER AUTOTEST start java={} seed={}", System.getProperty("java.version"), SEED);
+    }
+
+    /** No sound while a test runs: nothing in them needs to be heard. */
+    static void mute() {
+        net.minecraft.client.settings.GameSettings g = Minecraft.getMinecraft().gameSettings;
+        net.minecraft.client.audio.SoundCategory all = net.minecraft.client.audio.SoundCategory.MASTER;
+        if (g.getSoundLevel(all) > 0) g.setSoundLevel(all, 0);
     }
 
     static void tick() {
