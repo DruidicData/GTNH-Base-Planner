@@ -1,6 +1,7 @@
 // Writes src/test/resources/parity.jsonl, the plans the mod's engine tests build (EngineParityTest): the planner's
 // parity plans with the SHA-256 of the page's own .schematic for each (tools/parity/page-schematics.jsonl, recorded
-// from the website), and four Randomize runs from fixed seeds, as the planner's shared code builds them in Node.
+// from the website), and as the planner's shared code builds them in Node: four Randomize runs from fixed seeds, and
+// four plans with fine detail, a monument each and glazed tunnels, whose shapes lean on the engine's own sines and roots.
 //   node tools/parity-fixtures.mjs ../base-generator > src/test/resources/parity.jsonl
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -22,5 +23,9 @@ for (let k = 0; k < 4; k++) {
   const start = k % 2 ? { progress: json.tiers[2 + k] } : {};
   const g = randomBase(adopt(start), cat, lcg(700 + k));
   out.push({ kind: 'randomize', settings: JSON.stringify(start), seed: 700 + k, tried: g.tried, sha256: sha(schematicNBT(turnModel(compute(g.S, cat).model, g.S.facing & 3))) });
+}
+for (const o of [{ monument: 'racks', style: 'pavilion', tunnels: 'shell' }, { monument: 'emblem', preset: 'Industrial', monumentAt: 'hall', width: 72, length: 72 }, { monument: 'dragon', preset: 'Castle', style: 'castle' }, { monument: 'theme', preset: 'Arcane sanctum', style: 'pavilion', tunnels: 'arcade', monumentSize: 31 }]) {
+  const S = { style: 'cross', width: 64, length: 64, rooms: 6, fineDetail: 'tiles', ...o }, full = adopt(S);
+  out.push({ kind: 'generate', settings: JSON.stringify(S), sha256: sha(schematicNBT(turnModel(compute(full, cat).model, full.facing & 3))) });
 }
 console.log(out.map(o => JSON.stringify(o)).join('\n'));
