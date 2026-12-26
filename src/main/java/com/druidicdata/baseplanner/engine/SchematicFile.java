@@ -9,6 +9,8 @@ import java.util.zip.GZIPOutputStream;
 /** Writes a built base as a .schematic file (gzipped NBT, as the page's download). */
 public final class SchematicFile {
 
+    private static final int SPARE = 5; // names to try, the first included
+
     private SchematicFile() {}
 
     /**
@@ -24,15 +26,28 @@ public final class SchematicFile {
         return f;
     }
 
-    /** Writes {@code dir/<name>.schematic}, replacing the file if it is there (a placement's own file). */
+    /**
+     * Writes {@code dir/<name>.schematic}, replacing the file if it is there (a placement's own file). While another
+     * program still reads that one (WorldEdit, when a large base is moved again at once), Windows keeps it: then the
+     * base
+     * goes into {@code <name>-moved2.schematic} and so on, and the file written is the one returned. Those are tidied
+     * away
+     * by a later call.
+     */
     public static File write(File dir, String name, byte[] nbt) throws IOException {
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot make " + dir);
-        File f = new File(dir, name.replaceAll("[^A-Za-z0-9._-]+", "-") + ".schematic");
-        File tmp = new File(dir, f.getName() + ".tmp");
+        String safe = name.replaceAll("[^A-Za-z0-9._-]+", "-");
+        File tmp = new File(dir, safe + ".schematic.tmp");
         gzip(tmp, nbt);
-        if (f.exists() && !f.delete()) throw new IOException("Cannot replace " + f);
-        if (!tmp.renameTo(f)) throw new IOException("Cannot write " + f);
-        return f;
+        File done = null;
+        for (int n = 1; n <= SPARE; n++) {
+            File f = new File(dir, safe + (n == 1 ? "" : "-moved" + n) + ".schematic");
+            boolean clear = !f.exists() || f.delete();
+            if (done == null && clear && tmp.renameTo(f)) done = f;
+        }
+        if (done != null) return done;
+        tmp.delete();
+        throw new IOException("Cannot replace " + new File(dir, safe + ".schematic"));
     }
 
     private static void gzip(File f, byte[] nbt) throws IOException {
