@@ -391,4 +391,55 @@ class EngineParityTest {
                 .startsWith("Floor light: lowest"));
         assertNotNull(b.notes);
     }
+
+    /** Every picture the menus of Plan, Details and Tiles name is in the jar, and a choice made in them is kept. */
+    @Test
+    void everyChoiceHasItsPicture() throws Exception {
+        int seen = 0;
+        for (String plan : new String[] { "{}", "{\"style\":\"castle\",\"floors\":3}",
+            "{\"style\":\"pyramid\",\"fineDetail\":\"tiles\",\"detailSet\":\"own\",\"monument\":\"theme\"}",
+            "{\"fineDetail\":\"tiles\",\"detailSet\":\"theme\",\"preset\":\"Castle\"}" }) {
+            String s = engine.adopt(plan)
+                .get();
+            JsonObject menus = new JsonParser().parse(
+                engine.menus(s)
+                    .get())
+                .getAsJsonObject();
+            for (String t : new String[] { "plan", "details", "tiles" }) {
+                JsonObject m = menus.getAsJsonObject(t);
+                if (m.has("art")) assertNotNull(
+                    picture(
+                        m.get("art")
+                            .getAsString() + ".png"),
+                    t);
+                for (java.util.Map.Entry<String, com.google.gson.JsonElement> e : m.getAsJsonObject("items")
+                    .entrySet())
+                    for (com.google.gson.JsonElement c : e.getValue()
+                        .getAsJsonObject()
+                        .getAsJsonArray("choices")) {
+                            String name = c.getAsJsonArray()
+                                .get(3)
+                                .getAsString();
+                            if (name.isEmpty()) continue; // (your own drawing, or picked from the seed)
+                            assertNotNull(picture(name + ".jpg"), name);
+                            seen++;
+                        }
+            }
+        }
+        assertTrue(seen > 500, "only " + seen);
+        String s = engine.adopt("{}")
+            .get();
+        assertTrue(
+            engine.pickMenu(s, "{\"key\":\"style\",\"value\":\"castle\"}")
+                .get()
+                .contains("\"style\":\"castle\""));
+        assertEquals(
+            null,
+            engine.pickMenu(s, "{\"key\":\"nothing\",\"value\":\"x\"}")
+                .get());
+    }
+
+    private static java.net.URL picture(String file) {
+        return EngineParityTest.class.getResource("/assets/baseplanner/pictures/" + file);
+    }
 }

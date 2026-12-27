@@ -50,6 +50,31 @@ public final class Draw {
     }
 
     /** A sunken well, as the page's inputs: dark top-left edge, light bottom-right. */
+    /** Many straight lines at once, at fractions of a pixel: lines(), line() for each, linesEnd(). */
+    static void lines() {
+        GL11.glDisable(GL11.GL_TEXTURE_2D);
+        GL11.glDisable(GL11.GL_CULL_FACE); // (a line's corners may go round either way)
+        Tessellator.instance.startDrawingQuads();
+    }
+
+    /** A line wide pixels across, with square ends, so that an outline's corners are filled. */
+    static void line(double x0, double y0, double x1, double y1, double wide, int c) {
+        double dx = x1 - x0, dy = y1 - y0, l = Math.sqrt(dx * dx + dy * dy);
+        if (l < 1e-6) return;
+        double ux = dx / l * wide / 2, uy = dy / l * wide / 2;
+        Tessellator t = Tessellator.instance;
+        t.setColorOpaque_I(c & 0xFFFFFF);
+        t.addVertex(x0 - ux - uy, y0 - uy + ux, 0);
+        t.addVertex(x1 + ux - uy, y1 + uy + ux, 0);
+        t.addVertex(x1 + ux + uy, y1 + uy - ux, 0);
+        t.addVertex(x0 - ux + uy, y0 - uy - ux, 0);
+    }
+
+    static void linesEnd() {
+        quadsEnd();
+        GL11.glEnable(GL11.GL_CULL_FACE);
+    }
+
     static void sunk(int x, int y, int w, int h) {
         rect(x, y, w, h, Theme.LO);
         rect(x + 1, y + 1, w - 1, h - 1, Theme.HI);

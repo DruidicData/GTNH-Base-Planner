@@ -710,22 +710,36 @@ final class AutoTest {
                 .settings());
         wait = 2;
         switch (step) {
-            case 40: { // a dropdown: open it
-                click(col.where("select:roomShape"));
-                if (col.dropdown() == null) throw new IllegalStateException("the Room shape dropdown did not open");
-                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui dropdown open");
+            case 40: { // a setting's gallery: open it from its row
+                if (!inView("gal:roomShape")) break;
+                click(col.where("gal:roomShape"));
+                if (!"roomShape".equals(
+                    screen.menu()
+                        .shown()))
+                    throw new IllegalStateException("the Room shape gallery did not open");
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui gallery open");
                 step = 41;
-                wait = 120;
+                wait = 60;
                 break;
             }
-            case 41: { // ...and pick its second choice
-                int[] d = col.dropdown();
-                screen.mouseClicked(d[0] + 10, d[1] + 11 + 5, 0);
+            case 41: { // ...and pick a choice by its picture
+                if (!inView(screen.menu().body, "pick:roomShape:round")) break;
+                click(screen.menu().body.where("pick:roomShape:round"));
                 step = 42;
+                wait = 5;
                 break;
             }
-            case 42: { // a number box: type a value
+            case 42: { // Esc closes the gallery, not the planner; a number box: type a value
                 expect("roomShape", "round", s);
+                if (screen.menu()
+                    .galleryOpen()) {
+                    screen.keyTyped((char) 27, org.lwjgl.input.Keyboard.KEY_ESCAPE);
+                    if (screen.menu()
+                        .galleryOpen() || Minecraft.getMinecraft().currentScreen != screen)
+                        throw new IllegalStateException("Escape did not close the gallery alone");
+                    break;
+                }
+                if (!inView("box:width")) break;
                 click(col.where("box:width"));
                 for (int n = 0; n < 4; n++) screen.keyTyped('\b', org.lwjgl.input.Keyboard.KEY_BACK);
                 for (char c : "100".toCharArray()) screen.keyTyped(c, 0);
@@ -735,6 +749,7 @@ final class AutoTest {
             }
             case 43: { // a slider: drag it to the end
                 expect("width", "100", s);
+                if (!inView("range:length")) break;
                 int[] r = col.where("range:length");
                 screen.mouseClicked(r[0] + 3, r[1] + 5, 0);
                 screen.mouseClickMove(r[0] + r[2] + 20, r[1] + 5, 0, 100);
@@ -742,38 +757,28 @@ final class AutoTest {
                 step = 44;
                 break;
             }
-            case 44: { // a window: scroll to its button and open it
+            case 44: { // the castle's own settings: its button among the parts of the plan
                 expect("length", "192", s);
-                int[] r = col.where("more:castleWin");
-                if (r == null || r[1] + r[3] > col.y + col.h) { // not drawn yet, or only partly in view
-                    col.wheel(col.x + 10, col.y + 10, -120);
-                    if (++scrolls > 30) throw new IllegalStateException("no All castle options button");
-                    break;
-                }
-                click(r);
-                if (!"castleWin".equals(screen.window()))
-                    throw new IllegalStateException("the castle window did not open");
+                if (!inView("part:castle")) break;
+                click(col.where("part:castle"));
                 flank = SettingsColumn.bool(s, "flankTowers");
                 step = 45;
                 break;
             }
-            case 45: { // ...tick a box in it
-                click(
-                    screen.windowColumn()
-                        .where("check:flankTowers"));
+            case 45: { // ...turn one on or off
+                if (!inView("check:flankTowers")) break;
+                click(col.where("check:flankTowers"));
                 step = 46;
                 break;
             }
             case 46: {
                 expect("flankTowers", String.valueOf(!flank), s);
-                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui window open");
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui castle options OK");
                 step = 47;
-                wait = 60;
+                wait = 5;
                 break;
             }
-            case 47: { // close it, and find a setting by name
-                screen.keyTyped((char) 27, org.lwjgl.input.Keyboard.KEY_ESCAPE);
-                if (screen.window() != null) throw new IllegalStateException("Escape did not close the window");
+            case 47: { // find a setting by name
                 click(screen.findBox());
                 for (char c : "moat".toCharArray()) screen.keyTyped(c, 0);
                 step = 48;
@@ -783,8 +788,8 @@ final class AutoTest {
                 if (col.where("check:moat") == null)
                     throw new IllegalStateException("finding moat shows no Moat switch");
                 BasePlanner.LOG
-                    .info("BASEPLANNER AUTOTEST ui find OK: dropdown, number box, slider, window and find all work");
-                step = 50;
+                    .info("BASEPLANNER AUTOTEST ui find OK: gallery, number box, slider, switch and find all work");
+                step = MENUS ? 118 : 50;
                 wait = 60;
                 break;
             }
@@ -1461,8 +1466,8 @@ final class AutoTest {
                 break;
             }
             case 96: { // where a Plan control is; then the Export section, which doesn't draw the settings column
-                hidden = col.where("select:roomShape");
-                if (hidden == null) throw new IllegalStateException("the Room shape dropdown was not drawn");
+                hidden = col.where("gal:style");
+                if (hidden == null) throw new IllegalStateException("the layout was not drawn");
                 plan = ClientProxy.session()
                     .settings();
                 PlannerScreen.section = "export";
@@ -1472,8 +1477,9 @@ final class AutoTest {
             }
             case 97: { // a click where that control was must not reach it
                 click(hidden);
-                if (col.dropdown() != null)
-                    throw new IllegalStateException("a click in Export opened the Plan section's dropdown behind it");
+                if (screen.menu()
+                    .galleryOpen())
+                    throw new IllegalStateException("a click in Export opened the Plan section's gallery behind it");
                 step = 98;
                 wait = 10;
                 break;
@@ -1716,6 +1722,7 @@ final class AutoTest {
                 patternSection = sectionWith("ceilingPatternDrawing");
                 if (patternSection != null) { // a pattern of your own (not in a core from before it)
                     screen.set("fineDetail", new com.google.gson.JsonPrimitive("tiles"));
+                    screen.set("detailSet", new com.google.gson.JsonPrimitive("own"));
                     screen.set("ceilingPattern", new com.google.gson.JsonPrimitive("own"));
                     screen.showSection(patternSection);
                     step = 150;
@@ -1727,9 +1734,15 @@ final class AutoTest {
                 wait = 2;
                 break;
             }
-            case 150: { // clear the grid
-                if (!settled() || !inView("draw:clear")) break;
-                click(col.where("draw:clear"));
+            case 150: { // open its gallery, and clear the grid
+                if (settled() && !screen.menu()
+                    .galleryOpen()) {
+                    screen.menu()
+                        .open(patternSection, "ceilingPattern");
+                    break;
+                }
+                if (!settled() || !inView(screen.menu().body, "draw:clear")) break;
+                click(screen.menu().body.where("draw:clear"));
                 step = 151;
                 wait = 10;
                 break;
@@ -1738,11 +1751,11 @@ final class AutoTest {
                 int n = strokes / 2;
                 if (strokes % 2 == 0) {
                     String ink = "ink:" + new String[] { "9", "I", "V" }[n];
-                    if (!inView(ink)) break;
-                    click(col.where(ink));
+                    if (!inView(screen.menu().body, ink)) break;
+                    click(screen.menu().body.where(ink));
                 } else {
-                    if (!inView("draw:ceilingPatternDrawing")) break;
-                    stroke(col, 2 + 5 * n, 0);
+                    if (!inView(screen.menu().body, "draw:ceilingPatternDrawing")) break;
+                    stroke(screen.menu().body, 2 + 5 * n, 0);
                 }
                 if (++strokes < 6) break;
                 step = 152;
@@ -1762,8 +1775,8 @@ final class AutoTest {
                 if (SettingsColumn.str(s, "ceilingPatternDrawing")
                     .length() != 215)
                     throw new IllegalStateException("the pattern's code is " + s.get("ceilingPatternDrawing"));
-                if (!inView("draw:ceilingPatternDrawing")) break;
-                stroke(col, 2, 1);
+                if (!inView(screen.menu().body, "draw:ceilingPatternDrawing")) break;
+                stroke(screen.menu().body, 2, 1);
                 step = 153;
                 wait = 60; // for the screenshot
                 break;
@@ -1848,11 +1861,63 @@ final class AutoTest {
                 wait = 10;
                 break;
             }
-            case 157: {
+            case 157: { // one detail of a theme's set changed: the rest stays, now chosen by hand
                 if (!settled()) break;
-                PlannerScreen.section = "plan";
+                tourPlan = ClientProxy.session()
+                    .settings();
+                screen.set("fineDetail", new com.google.gson.JsonPrimitive("tiles"));
+                screen.set("detailSet", new com.google.gson.JsonPrimitive("theme"));
+                step = 158;
+                wait = 10;
+                break;
+            }
+            case 158: {
+                if (!settled()) break;
+                com.google.gson.JsonObject op = new com.google.gson.JsonObject();
+                op.addProperty("key", "roomSigns");
+                op.addProperty("value", "off");
+                if (SettingsColumn.is(s, "detailSet", "theme")) {
+                    screen.pickMenu(op);
+                    break;
+                }
+                expect("detailSet", "own", s);
+                if (!screen.status()
+                    .contains("by hand")) throw new IllegalStateException("the screen said " + screen.status());
+                screen.undo();
+                if (!"theme".equals(
+                    SettingsColumn.str(
+                        PlannerScreen.parse(
+                            ClientProxy.session()
+                                .settings()),
+                        "detailSet")))
+                    throw new IllegalStateException("Undo did not bring the theme's details back");
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui details by hand OK");
+                tour = null;
+                tourSeed = 0;
+                step = 159;
+                wait = 10;
+                break;
+            }
+            case 159: { // every section and gallery of the picture menus, on both screens, for a few random bases
+                stall = 0;
+                if (!tour()) break;
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui picture menus OK: {} galleries", toured);
+                if (MENUS) {
+                    step = 0;
+                    FMLCommonHandler.instance()
+                        .exitJava(0, false);
+                    break;
+                }
+                PlannerScreen.side = false;
+                ClientProxy.session()
+                    .setSettings(tourPlan);
+                screen.set(
+                    "seed",
+                    PlannerScreen.parse(tourPlan)
+                        .get("seed")); // builds it
+                screen.showSection("plan");
                 step = 49;
-                wait = 2;
+                wait = 10;
                 break;
             }
             default: {
@@ -1862,7 +1927,69 @@ final class AutoTest {
         }
     }
 
-    private static String patternPlan, patternSection;
+    // -PautotestMenus: the picture menus only
+    private static final boolean MENUS = Boolean.getBoolean("baseplanner.autotest.menus");
+    private static String patternPlan, patternSection, tourPlan;
+
+    // the tour of the picture menus: what is left of it for this base, and what it has opened
+    private static java.util.ArrayDeque<String[]> tour;
+    private static String[] stop;
+    private static int tourSeed, toured;
+
+    private static boolean tour() {
+        PictureMenu m = screen.menu();
+        if (tour == null) {
+            if (tourSeed == 3) return true;
+            if (tourSeed > 0) m.closeGallery();
+            screen.randomize(SEED + 100 + tourSeed++);
+            tour = new java.util.ArrayDeque<>();
+            stop = null;
+            wait = 10;
+            return false;
+        }
+        if (stop == null && tour.isEmpty()) {
+            if (!settled()) return false;
+            // the two screens in turn, and the last base's on both
+            for (int over = 0; over < 2; over++) if (over == tourSeed % 2 || tourSeed == 3) {
+                for (String t : new String[] { "plan", "details", "tiles" })
+                    tour.add(new String[] { String.valueOf(over), t, null });
+                for (String[] g : m.all()) tour.add(new String[] { String.valueOf(over), g[0], g[1] });
+            }
+        }
+        if (stop != null) {
+            if (!m.pictures.ready()) return false; // still being read
+            if (m.pictures.failed() > 0) throw new IllegalStateException("no picture for " + stop[1] + " " + stop[2]);
+            SettingsColumn c = stop[2] == null ? screen.column() : m.body;
+            if (stop[2] != null && !stop[2].equals(m.shown()))
+                throw new IllegalStateException("the gallery of " + stop[2] + " did not open");
+            if (c.pastEnd()) throw new IllegalStateException(stop[2] + " is scrolled past its end");
+            // (a picture of a few of them, to look over)
+            if (stop[2] == null || java.util.Arrays
+                .asList("style", "monument", "roomShape", "ceilingPattern", "windows", "wallLanterns", "signs")
+                .contains(stop[2])) shot("menu-" + tourSeed + "-" + stop[0] + "-" + stop[1] + "-" + stop[2] + ".png");
+            if (stop[2] != null) toured++;
+            if (tour.isEmpty()) {
+                tour = null;
+                stop = null;
+                return false;
+            }
+        }
+        stop = tour.poll();
+        PlannerScreen.side = "1".equals(stop[0]);
+        if (stop[2] == null) screen.showSection(stop[1]);
+        else {
+            screen.section(stop[1]);
+            m.open(stop[1], stop[2]);
+        }
+        wait = 3;
+        return false;
+    }
+
+    private static void shot(String name) {
+        Minecraft mc = Minecraft.getMinecraft();
+        net.minecraft.util.ScreenShotHelper
+            .saveScreenshot(mc.mcDataDir, name, mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+    }
 
     private static com.google.gson.JsonObject firstYard() {
         com.google.gson.JsonArray l = SettingsColumn.arr(
@@ -1930,7 +2057,10 @@ final class AutoTest {
 
     // a control of the settings column: scrolls the column until it is wholly in view; false until it is
     private static boolean inView(String name) {
-        SettingsColumn col = screen.column();
+        return inView(screen.column(), name);
+    }
+
+    private static boolean inView(SettingsColumn col, String name) {
         int[] r = col.where(name);
         if (r != null && r[1] >= col.y && r[1] + r[3] <= col.y + col.h) {
             scrolls = 0;
@@ -2092,6 +2222,7 @@ final class AutoTest {
                     } else if (step >= 5) inWorld(mc);
         } catch (Exception e) {
             BasePlanner.LOG.error("BASEPLANNER AUTOTEST FAILED", e);
+            shot("failed.png"); // (what was on the screen)
             step = 0;
             FMLCommonHandler.instance()
                 .exitJava(1, false);

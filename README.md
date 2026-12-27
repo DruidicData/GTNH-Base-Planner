@@ -25,7 +25,10 @@ time.
    it away from the top so you can see inside), with its size, height, block count, problems and
    notes underneath (hover them for the list). The settings are the website's own, with the same labels, ranges, choices and help (hover a label,
    or its **i**), shown and hidden by the same rules, and each change does what it does on the website; the base
-   is rebuilt as you go. Type in **Find a setting** to search every section. The padlocks keep a setting (or a
+   is rebuilt as you go. **Plan**, **Details** and **Tiles** are
+   pictures, as on the website: click a part of the building or the room, then a setting, and its gallery shows a
+   picture of every choice. The gallery takes the map's place (in the panel over the world, the list's); Esc closes
+   it, and the left and right arrows go to the next setting. Type in **Find a setting** to search every section. The padlocks keep a setting (or a
    whole section) when you Randomize. **Undo** goes back before the last Randomize.
 4. **Randomize** picks a random base that passes the planner's checks (every room reachable and usable, stairs
    between floors, no dark spots), exactly as the website's Randomize button does.
@@ -115,12 +118,13 @@ Build now to players who have the mod. Players without it can still join. `confi
 Only each player's last build can be undone, and only until the server restarts. Tiles placed with Place tiles can be
 undone until the player leaves.
 
-## Why the jar is about 80 MB
+## Why the jar is about 90 MB
 
 The planner is the website's own JavaScript, run by V8 through [Javet](https://github.com/caoccao/Javet), so the game
 and the website always build the same base from one plan. V8 is native code: the jar carries its library for each
 platform (Windows x64, Linux x64 and arm64, macOS x64 and Apple silicon). At first use the mod copies the one for your
-computer into `baseplanner/natives` in the instance folder and loads it from there. Windows on ARM needs x64 Java.
+computer into `baseplanner/natives` in the instance folder and loads it from there. The galleries' example pictures
+are another 7 MB. Windows on ARM needs x64 Java.
 
 ## Building
 
@@ -143,11 +147,12 @@ The version comes from the latest git tag. Without one, set it: `VERSION=1.1.0-d
   Schematica, WorldEdit for GTNH and NEI. Add `-Pautotest` and it opens the planner at the main menu, randomizes with a
   fixed seed, saves the base and loads it back with Schematica's reader; changes settings through the screen
   (the floors, the style, a padlock, a value it must refuse) and checks the controls and the rebuilt base; then uses
-  the screen with the mouse and keys (a dropdown, a number box, a slider, the Castle options window, Find a
-  setting) and checks each change; then the Blocks section (a theme from Change theme..., the Walls from the block
+  the screen with the mouse and keys (a gallery, a number box, a slider, a castle option, Find a setting) and checks
+  each change; then the Blocks section (a theme from Change theme..., the Walls from the block
   picker by name, the Floors by colour and glowing, the materials list); then the light levels, a room renamed
   with its own accent and floor design, a gradient on the walls (a step more, a middle block, dithered, a step
-  picked by hand) and a palette from a typed colour and another scheme; then it makes a flat creative world, places
+  picked by hand) and a palette from a typed colour and another scheme; then it opens every gallery of Plan, Details and Tiles for three random bases, on the full
+  screen and in the side panel, and saves some as `menu-*.png`; then it makes a flat creative world, places
   the base in each of the four facings, checks Schematica shows it at the right corner, pastes it with WorldEdit
   (two facings sent through the server half, as on a dedicated server) and compares every block with the
   schematic, builds a base with Build now and compares it, undoes it and checks the ground is as it was, opens the side panel over the world, and right-clicks Stone Bricks in
@@ -192,6 +197,7 @@ When the planner website gets a new version, the mod takes it like this:
    - `tools/update-core.sh core-vX.Y.Z`, or `tools/update-core.sh ../base-generator/tools/core-bundle/out`.
    - `node tools/parity-fixtures.mjs ../base-generator > src/test/resources/parity.jsonl`, and, if share codes
      changed, `node tools/share-codes.mjs ../base-generator`.
+   - If the planner added or changed example pictures, make the mod's (`tools/pictures/README.md`).
    - If the planner added settings, controls or sections, nothing else is needed: the screens are drawn from the
      planner's own settings. Only new tools that aren't settings (a new window, say) need Java.
    - `./gradlew build testJava8` (the engine tests build the same bases, byte for byte, as the website), then the

@@ -44,7 +44,7 @@ import com.google.gson.JsonPrimitive;
  * does; builds run on the engine's thread and this screen only polls them, so the game never freezes.
  */
 public class PlannerScreen extends GuiScreen
-    implements SettingsColumn.Actions, BlocksPanel.Actions, RoomsPanel.Actions, Overlay.Actions, PlansPanel.Actions {
+    implements PictureMenu.Host, BlocksPanel.Actions, RoomsPanel.Actions, Overlay.Actions, PlansPanel.Actions {
 
     private static final String[] SECTIONS = { "plan", "floors", "blocks", "details", "light", "tiles", "rooms",
         "materials", "plans", "about", "export" };
@@ -59,6 +59,10 @@ public class PlannerScreen extends GuiScreen
     private final Session session;
     private final Random random = new Random();
     private final SettingsColumn column = new SettingsColumn(this), winColumn = new SettingsColumn(this);
+    private final PictureMenu menu = new PictureMenu(this);
+    // the form's controls by their setting, and the notes that fold into an "i"
+    private final java.util.Map<String, JsonObject> controls = new java.util.HashMap<>();
+    private final java.util.Map<String, String> notes = new java.util.HashMap<>();
     private final MapView map = new MapView();
     private final PlansPanel plans = new PlansPanel(this);
     /** Every setting a plan of this planner can hold (the core's keys()), to tell a plan from a newer planner. */
@@ -67,7 +71,7 @@ public class PlannerScreen extends GuiScreen
     private final ArrayDeque<Runnable> changes = new ArrayDeque<>();
     private boolean changing;
     private JsonObject form, blocks, mats, rooms, light;
-    private int formAsked, formShown, blocksShown;
+    private int formAsked, formShown, blocksShown, menusShown;
     private Built matsOf, roomsOf;
     private Overlay overlay; // the gradient maker or the palette generator, while open
     private String adaptNote;
@@ -161,6 +165,7 @@ public class PlannerScreen extends GuiScreen
         Keyboard.enableRepeatEvents(false);
         map.close();
         model.close();
+        menu.pictures.close();
     }
 
     @Override
@@ -225,10 +230,72 @@ public class PlannerScreen extends GuiScreen
         set("seed", new JsonPrimitive(1 + random.nextInt(99999)));
     }
 
+    // ------------------------------------------------------------------------------------------------- Plan, Details
+    // and
+    // Tiles
+
+    @Override
+    public void pickMenu(JsonObject op) {
+        change(
+            before -> session.formEngine()
+                .pickMenu(before, op.toString()),
+            !op.has("mode"));
+    }
+
+    @Override
+    public JsonObject control(String key) {
+        return controls.get(key);
+    }
+
+    @Override
+    public java.util.Map<String, String> notes() {
+        return notes;
+    }
+
+    @Override
+    public JsonObject plan() {
+        return parse(session.settings());
+    }
+
+    @Override
+    public void section(String key) {
+        if (key.equals(section) && find.isEmpty()) return;
+        section = key;
+        find = "";
+        finding = false;
+        column.toTop();
+    }
+
+    /** The picture menus, for the autotest. */
+    PictureMenu menu() {
+        return menu;
+    }
+
+    private void learnForm() {
+        controls.clear();
+        notes.clear();
+        List<JsonElement> all = new ArrayList<>();
+        for (JsonElement p : form.getAsJsonArray("panels")) for (JsonElement g : SettingsColumn.arr(p, "groups"))
+            for (JsonElement i : SettingsColumn.arr(g, "items")) all.add(i);
+        for (java.util.Map.Entry<String, JsonElement> w : form.getAsJsonObject("windows")
+            .entrySet()) for (JsonElement i : SettingsColumn.arr(w.getValue(), "items")) all.add(i);
+        for (JsonElement e : all) {
+            JsonObject i = e.getAsJsonObject();
+            String key = SettingsColumn.str(i, "key"), text = SettingsColumn.str(i, "text");
+            if (!key.isEmpty()) controls.putIfAbsent(key, i);
+            if (SettingsColumn.is(i, "type", "hint") && SettingsColumn.bool(i, "fold")
+                && !SettingsColumn.bool(i, "hidden")
+                && SettingsColumn.has(i, "for")
+                && !text.isEmpty()) notes.put(SettingsColumn.str(i, "for"), text);
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------- Blocks
 
     @Override
     public int custom(SettingsColumn col, String key, JsonObject item, int X, int yy, int cw, int mx, int my) {
+        int drawn = menu.draw(col, key, X, yy, cw, mx, my);
+        if (drawn >= 0) return drawn;
         switch (key) {
             case "theme":
                 return BlocksPanel.theme(col, item, blocks, adaptNote, this, X, yy, cw, mx, my);
@@ -466,6 +533,11 @@ public class PlannerScreen extends GuiScreen
 
     // a change made by the core from the settings (a theme, a part's block): applied, then the form and the base
     private void change(java.util.function.Function<String, Future<String>> how) {
+        change(how, false);
+    }
+
+    // ownSet: say so when one detail of a theme's set was changed, which makes the set chosen by hand
+    private void change(java.util.function.Function<String, Future<String>> how, boolean ownSet) {
         queue(() -> {
             String before = session.settings();
             if (before == null) {
@@ -475,6 +547,11 @@ public class PlannerScreen extends GuiScreen
             run(how.apply(before), s -> {
                 changing = false;
                 if (s != null) {
+                    if (ownSet && SettingsColumn.is(parse(before), "detailSet", "theme")
+                        && SettingsColumn.is(parse((String) s), "detailSet", "own")) {
+                        session.pushUndo(before);
+                        say(I18n.format("baseplanner.menu.nowOwn"));
+                    }
                     session.setSettings((String) s);
                     adaptNote = null;
                     buildIn = ClientConfig.autoBuild ? ClientConfig.buildDelay : -1;
@@ -687,6 +764,16 @@ public class PlannerScreen extends GuiScreen
                 if (n < formShown) return;
                 formShown = n;
                 form = parse((String) o);
+                learnForm();
+            },
+            null);
+        run(
+            session.formEngine()
+                .menus(s),
+            o -> {
+                if (n < menusShown) return;
+                menusShown = n;
+                menu.use(parse((String) o));
             },
             null);
         run(
@@ -760,6 +847,7 @@ public class PlannerScreen extends GuiScreen
         tip = new ArrayList<>();
         column.begin();
         winColumn.begin();
+        menu.begin();
         NeiLink.frame(mx, my);
         map.use(shown);
         if (side) drawSide(mx, my);
@@ -789,6 +877,8 @@ public class PlannerScreen extends GuiScreen
             if (!b.enabled && b.whyOff != null && b.over(mx, my)) tip = Draw.wrap(b.whyOff, 220);
         }
         if (tip.isEmpty()) tip = window != null ? winColumn.tooltip() : column.tooltip();
+        if (tip.isEmpty() && window == null) tip = menu.head.tooltip();
+        if (tip.isEmpty() && window == null) tip = menu.body.tooltip();
         Draw.tooltip(tip, mx, my, width, height);
     }
 
@@ -817,7 +907,35 @@ public class PlannerScreen extends GuiScreen
         int top = BAND + STRIPE, rail = rail(SECTIONS, top, mx, my);
         int col = Math.max(rail + 140, Math.min(Math.round(width * .43f), rail + 1 + 240));
         drawColumn(rail + 1, top, col - rail - 1, height - top, mx, my);
-        drawPreview(col, top, width - col, height - top, mx, my);
+        if (menu.galleryOpen()) {
+            // the gallery takes the map's place
+            String said = busy() == null ? status : null; // under the choices, not over them
+            int nh = said == null ? 0
+                : Draw.wrap(said, width - col - 20)
+                    .size() * 10 + 8;
+            Draw.rect(col, height - STATS - nh, width - col, nh, Theme.PANEL);
+            menu.gallery(col, top, width - col, height - top - STATS - nh, false, mx, my, this::menuButton);
+            if (said != null) note(col, height - STATS, width - col);
+            stats(col, height - STATS, width - col);
+        } else drawPreview(col, top, width - col, height - top, mx, my);
+    }
+
+    private void menuButton(int x, int y, int w, int h, String label, Runnable click) {
+        buttons.add(new Button(x, y, w, h, label, false, true, click, null));
+    }
+
+    // what is being done, or the last word from a change, over the bottom of the map
+    private void note(int x, int bottom, int w) {
+        String note = busy() != null ? busy() : status;
+        if (note == null) return;
+        List<String> parts = Draw.wrap(note, w - 20);
+        int ny = bottom - 4 - parts.size() * 10;
+        Draw.rect(x + 6, ny - 3, w - 12, parts.size() * 10 + 4, Theme.alpha(Theme.BAND, 220));
+        for (int i = 0; i < parts.size(); i++) fontRendererObj.drawStringWithShadow(
+            parts.get(i),
+            x + 10,
+            ny + i * 10,
+            busy() != null ? Theme.GLOW : statusBad ? Theme.WARN : Theme.OK);
     }
 
     // the sections down the left: item icons with their labels under them, the website's rail
@@ -852,6 +970,7 @@ public class PlannerScreen extends GuiScreen
     private void pick(String k) {
         section = k;
         find = "";
+        menu.closeGallery();
         column.toTop();
     }
 
@@ -918,6 +1037,10 @@ public class PlannerScreen extends GuiScreen
         buttons.add(new Button(x + 4, y + 4, w - 8, 13, "", false, true, () -> finding = true, null));
         int top = y + 21;
         Draw.rect(x, top, w, 1, Theme.RULE);
+        if (side && menu.galleryOpen() && find.isEmpty()) { // beside the world, the gallery takes the list's place
+            menu.gallery(x, top + 1, w, y + h - top - 1, true, mx, my, this::menuButton);
+            return;
+        }
         JsonObject panel = panel(section);
         String title = !find.isEmpty() ? I18n.format("baseplanner.found")
             : I18n.format("baseplanner.section." + section);
@@ -943,6 +1066,9 @@ public class PlannerScreen extends GuiScreen
         } else if ("about".equals(section)) {
             column.place(x, bodyY, w, bodyH);
             column.draw(AboutPanel.groups(), parse(session.settings()), mx, my);
+        } else if (panel != null && menu.has(section)) {
+            column.place(x, bodyY, w, bodyH);
+            column.draw(PictureMenu.group(PictureMenu.TAB + section), plan(), mx, my);
         } else if (panel != null) {
             column.place(x, bodyY, w, bodyH);
             column.draw(SettingsColumn.arr(panel, "groups"), parse(session.settings()), mx, my);
@@ -1027,17 +1153,7 @@ public class PlannerScreen extends GuiScreen
         }
         if (stale())
             addAction("baseplanner.rebuild", x + w - 70, mapY + 4, 62, 16, I18n.format("baseplanner.rebuild"), true);
-        String note = busy() != null ? busy() : status;
-        if (note != null) {
-            List<String> parts = Draw.wrap(note, w - 20);
-            int ny = mapY + mapH - 4 - parts.size() * 10;
-            Draw.rect(x + 6, ny - 3, w - 12, parts.size() * 10 + 4, Theme.alpha(Theme.BAND, 220));
-            for (int i = 0; i < parts.size(); i++) f.drawStringWithShadow(
-                parts.get(i),
-                x + 10,
-                ny + i * 10,
-                busy() != null ? Theme.GLOW : statusBad ? Theme.WARN : Theme.OK);
-        }
+        note(x, mapY + mapH, w);
         stats(x, y + h - STATS, w);
     }
 
@@ -1399,6 +1515,7 @@ public class PlannerScreen extends GuiScreen
         for (JsonElement pe : form.getAsJsonArray("panels")) {
             JsonObject p = pe.getAsJsonObject();
             JsonArray items = new JsonArray();
+            for (JsonObject i : menu.found(SettingsColumn.str(p, "key"), q)) items.add(i);
             for (JsonElement g : SettingsColumn.arr(p, "groups")) {
                 if (SettingsColumn.bool(g.getAsJsonObject(), "hidden")) continue;
                 for (JsonElement i : SettingsColumn.arr(g, "items")) if (matches(i.getAsJsonObject(), q)) items.add(i);
@@ -1422,8 +1539,9 @@ public class PlannerScreen extends GuiScreen
         return out;
     }
 
-    private static boolean matches(JsonObject i, String q) {
+    private boolean matches(JsonObject i, String q) {
         String type = SettingsColumn.str(i, "type");
+        if (menu.galleryOf(SettingsColumn.str(i, "key")) != null) return false; // (a row of its menu, above)
         if (SettingsColumn.bool(i, "hidden") || "hint".equals(type) || "more".equals(type) || "custom".equals(type))
             return false;
         return (SettingsColumn.str(i, "label") + " " + SettingsColumn.str(i, "help")).toLowerCase(Locale.ROOT)
@@ -1457,7 +1575,12 @@ public class PlannerScreen extends GuiScreen
             if (!winColumn.click(mx, my, button) && !winColumn.inside(mx, my)) window = null;
             return;
         }
-        if (column.click(mx, my, button)) {
+        // (an open dropdown takes the press wherever it is; else each of them hears it, to end what is typed there)
+        SettingsColumn open = column.dropdown() != null ? column : menu.body.dropdown() != null ? menu.body : null;
+        boolean used = false;
+        for (SettingsColumn c : new SettingsColumn[] { column, menu.head, menu.body })
+            if (open == null || c == open) used |= c.click(mx, my, button);
+        if (used) {
             finding = false;
             return;
         }
@@ -1494,10 +1617,12 @@ public class PlannerScreen extends GuiScreen
     @Override
     protected void mouseClickMove(int mx, int my, int button, long time) {
         (window != null ? winColumn : column).dragTo(mx, my);
+        if (window == null) menu.body.dragTo(mx, my);
     }
 
     @Override
     protected void mouseMovedOrUp(int mx, int my, int which) {
+        if (which == 0 || which == 1) menu.body.release();
         if (which == 1) { // (erasing on a drawing's grid)
             column.release();
             winColumn.release();
@@ -1526,15 +1651,19 @@ public class PlannerScreen extends GuiScreen
         int mx = Mouse.getEventX() * width / mc.displayWidth,
             my = height - Mouse.getEventY() * height / mc.displayHeight - 1;
         if (window != null) winColumn.wheel(mx, my, d);
-        else if (!column.wheel(mx, my, d) && !side && map.layers() > 0)
-            layer = Math.max(0, Math.min(map.layers() - 1, layer + Integer.signum(d)));
+        else if (menu.head.inside(mx, my) && menu.pinned()) menu.body.wheel(menu.body.x + 1, menu.body.y + 1, d);
+        else if (!column.wheel(mx, my, d) && !menu.body.wheel(mx, my, d)
+            && !menu.galleryOpen()
+            && !side
+            && map.layers() > 0) layer = Math.max(0, Math.min(map.layers() - 1, layer + Integer.signum(d)));
     }
 
     @Override
     protected void keyTyped(char c, int code) {
         // NEI's Recipe and Usage keys over a block, unless the keys are typing into a box
         boolean typing = picker != null ? picker.typesLetters()
-            : overlay != null ? overlay.typing() : column.typing() || winColumn.typing() || finding;
+            : overlay != null ? overlay.typing()
+                : column.typing() || winColumn.typing() || menu.body.typing() || finding;
         if (!typing && NeiLink.key(code)) return;
         if (picker != null) {
             picker.key(c, code);
@@ -1551,7 +1680,7 @@ public class PlannerScreen extends GuiScreen
                 return;
             }
         }
-        if (column.key(c, code)) return;
+        if (column.key(c, code) || menu.body.key(c, code)) return;
         if (finding) {
             if (code == Keyboard.KEY_ESCAPE || code == Keyboard.KEY_RETURN) finding = false;
             else if (code == Keyboard.KEY_BACK) {
@@ -1559,6 +1688,12 @@ public class PlannerScreen extends GuiScreen
             } else if (c >= ' ' && find.length() < 40) find += c;
             column.toTop();
             return;
+        }
+        if (menu.galleryOpen()) {
+            if (code == Keyboard.KEY_ESCAPE) menu.closeGallery();
+            else if (code == Keyboard.KEY_LEFT) menu.step(-1);
+            else if (code == Keyboard.KEY_RIGHT) menu.step(1);
+            if (code == Keyboard.KEY_ESCAPE || code == Keyboard.KEY_LEFT || code == Keyboard.KEY_RIGHT) return;
         }
         if (code == ClientProxy.openKey()) {
             mc.displayGuiScreen(null);

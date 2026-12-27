@@ -1,0 +1,17 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Pictures for the mod</title><body style="font:16px system-ui;margin:2em"><p id="s">Working...</p>
+<script type="module">
+import { SCENES } from '/docs/js/menuform.js';
+const s = document.getElementById('s'), picture = src => new Promise((ok, no) => Object.assign(new Image(), { onload() { ok(this); }, onerror: () => no(new Error(src)), src }));
+const send = async (name, img, w, h, type) => {
+  const c = Object.assign(document.createElement('canvas'), { width: w, height: h }); c.getContext('2d').drawImage(img, 0, 0, w, h);
+  const b = await new Promise(ok => c.toBlob(ok, type, .8)), r = await fetch('/' + name, { method: 'POST', body: b }); if (!r.ok) throw new Error(name); return b.size;
+};
+try {
+  const all = await (await fetch('/list')).json(); let n = 0, size = 0;
+  for (const f of all) { const i = await picture(`/docs/img/${f}.webp`); size += await send(f + '.jpg', i, i.naturalWidth, i.naturalHeight, 'image/jpeg'); if (++n % 20 === 0) s.textContent = `${n} of ${all.length}`; }
+  // the room and the building, four times their drawn size (the ground of each as its menu draws it)
+  const ground = { room: '<path d="M0 194h224v12H0z" fill="#5d4128"/>', building: '<path d="M0 182h320v24H0z" fill="#5d4128"/>' };
+  for (const [k, parts] of Object.entries(SCENES)) size += await send(k + '.png', await picture('data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="960" height="618" viewBox="0 0 320 206"><path d="M0 0h320v206H0z" fill="#101a22"/>${ground[k]}${parts.map(p => p[1]).join('')}</svg>`)), 960, 618, 'image/png');
+  s.textContent = `Done: ${n} pictures and 2 drawings, ${(size / 1e6).toFixed(1)} MB; ${await (await fetch('/tidy')).text()} old ones removed.`;
+} catch (e) { s.textContent = 'Failed: ' + e.message; }
+</script>

@@ -76,6 +76,19 @@ public final class Engine implements AutoCloseable {
         return run(() -> core.invokeString("form", settingsJson));
     }
 
+    /**
+     * The picture menus of Plan, Details and Tiles for this plan (the planner's menuform.js): each one's parts, and
+     * every setting in use with its value, its choices and the picture of each; as JSON. Null with an older core.
+     */
+    public Future<String> menus(String settingsJson) {
+        return run(() -> core.has("menus") ? core.invokeString("menus", settingsJson) : null);
+    }
+
+    /** A choice made in them ({key, value}), or the fine detail's mode ({mode}), as JSON. Null if refused. */
+    public Future<String> pickMenu(String settingsJson, String opJson) {
+        return run(() -> orNull(core.invoke("pickMenu", settingsJson, opJson)));
+    }
+
     /** One setting changed as the page's control changes it; null when the value isn't one it takes. */
     public Future<String> set(String settingsJson, String key, String valueJson) {
         return run(() -> {

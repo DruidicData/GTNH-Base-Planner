@@ -34,6 +34,10 @@ project.findProperty("autotestBig")?.let { file ->
 }
 if (project.hasProperty("autotest")) {
     tasks.withType<JavaExec>().configureEach { systemProperty("baseplanner.autotest", "true") }
+    // -PautotestMenus: only the picture menus of Plan, Details and Tiles, in about two minutes
+    if (project.hasProperty("autotestMenus")) {
+        tasks.withType<JavaExec>().configureEach { systemProperty("baseplanner.autotest.menus", "true") }
+    }
     // -PautotestCycles=25: Build now and its undo that many times over, while the far chunks unload
     project.findProperty("autotestCycles")?.let { n ->
         tasks.withType<JavaExec>().configureEach { systemProperty("baseplanner.autotest.cycles", n.toString()) }

@@ -215,6 +215,7 @@ final class SettingsColumn {
 
     private int groupHeader(JsonObject g, int X, int yy, int cw, int mx, int my) {
         String label = str(g, "label");
+        if (label.isEmpty()) return yy;
         if (bool(g, "shut") && seen.add(label)) collapsed.add(label); // closed until opened
         boolean shut = collapsed.contains(label), ctx = bool(g, "ctx");
         int c = ctx ? Theme.GLOW : Theme.MUTE, hh = Draw.smallHeight() + 5;
@@ -228,7 +229,8 @@ final class SettingsColumn {
         return yy + hh;
     }
 
-    private int item(JsonObject i, JsonObject s, Map<String, String> notes, int X, int yy, int cw, int mx, int my) {
+    /** Draws one control; notes are those that fold into an "i", by setting. Gives the y under it. */
+    int item(JsonObject i, JsonObject s, Map<String, String> notes, int X, int yy, int cw, int mx, int my) {
         String type = str(i, "type"), key = str(i, "key");
         FontRenderer f = Draw.font();
         List<String> help = help(i, notes.get(key));
@@ -877,6 +879,11 @@ final class SettingsColumn {
     int[] where(String name) {
         for (Hit hit : hits) if (name.equals(hit.name)) return new int[] { hit.x, hit.y, hit.w, hit.h };
         return null;
+    }
+
+    /** What is typed so far in a text box of the screen's own, or null when it isn't being typed in. */
+    String editing(String name) {
+        return name.equals(editKey) ? editText : null;
     }
 
     /** The open dropdown's list, as {x, y, w, h, rows}, or null. */
