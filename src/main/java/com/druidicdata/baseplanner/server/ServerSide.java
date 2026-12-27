@@ -50,7 +50,9 @@ public final class ServerSide {
 
     static Tiles survivalTiles = Tiles.OFF;
     static boolean worldEditUpload = true;
-    static int maxUploadBytes = 4 << 20;
+    /** The most anyone may send, and what the owner of a single player world always may. */
+    private static final int MOST_KB = 65536;
+    static int maxUploadBytes = 32 << 20;
     static int maxCells = 8 << 20;
     static Who buildNow = Who.CREATIVE;
     static int blocksPerTick = 2000;
@@ -79,13 +81,24 @@ public final class ServerSide {
             true,
             "Let players send a placed base to their WorldEdit clipboard (needs WorldEdit for GTNH on the server, and"
                 + " WorldEdit's own permission to load schematics).");
+        // (up to 1.1.1 it was called maxUploadKB and began at 4096: too little for a large base with fine detail. One
+        // set
+        // by hand is kept)
+        int before = c.hasKey(cat, "maxUploadKB") ? c.get(cat, "maxUploadKB", 4096)
+            .getInt(4096) : 4096;
+        c.getCategory(cat)
+            .remove("maxUploadKB");
         maxUploadBytes = c.getInt(
-            "maxUploadKB",
+            "maxBaseKB",
             cat,
-            4096,
+            before == 4096 ? 32768 : Math.max(16, Math.min(MOST_KB, before)),
             16,
-            65536,
-            "The largest base a player may send, in KB as sent (gzipped); planner bases are well under 1 MB.") * 1024;
+            MOST_KB,
+            "The largest base a player may send, in KB as sent (gzipped). Most are under 1 MB, large ones with fine detail"
+                + " 5 to 15 MB. The owner of a single player world may always send "
+                + MOST_KB
+                + ".")
+            * 1024;
         maxCells = c.getInt(
             "maxBlocks",
             cat,
@@ -143,11 +156,20 @@ public final class ServerSide {
         return buildNow == Who.CREATIVE && p.capabilities.isCreativeMode;
     }
 
+    // playing in a world of their own
+    private static boolean owner(EntityPlayerMP p) {
+        MinecraftServer s = MinecraftServer.getServer();
+        return s.isSinglePlayer() && p.getCommandSenderName()
+            .equals(s.getServerOwner());
+    }
+
+    static int maxBytes(EntityPlayerMP p) {
+        return owner(p) ? MOST_KB * 1024 : maxUploadBytes;
+    }
+
     static boolean mayPlaceTiles(EntityPlayerMP p) {
         if (!Tiler.usable()) return false;
-        MinecraftServer s = MinecraftServer.getServer();
-        if (s.isSinglePlayer() && p.getCommandSenderName()
-            .equals(s.getServerOwner())) return true;
+        if (owner(p)) return true;
         return mayBuild(p) || survivalTiles == Tiles.EVERYONE
             || survivalTiles == Tiles.OPS && p.canCommandSenderUseCommand(2, "");
     }
@@ -175,7 +197,7 @@ public final class ServerSide {
             Net.HELLO,
             new Net.Out().i(Net.PROTOCOL)
                 .i(flags)
-                .i(maxUploadBytes)
+                .i(maxBytes(p))
                 .done());
     }
 
@@ -223,7 +245,7 @@ public final class ServerSide {
                 u.name = in.s();
                 uploads.remove(who);
                 String no = u.total <= 0
-                    || u.total > maxUploadBytes
+                    || u.total > maxBytes(p)
                         ? "baseplanner.server.tooBig"
                         : u.purpose == Net.CLIPBOARD ? (worldEdit() ? null : "baseplanner.server.noWorldEdit")
                             : u.purpose == Net.BUILD
@@ -234,7 +256,7 @@ public final class ServerSide {
                                         : busy(p) ? "baseplanner.server.busy" : null)
                                     : "baseplanner.server.bad";
                 if (no != null) {
-                    done(p, u.id, false, no, maxUploadBytes / 1024);
+                    done(p, u.id, false, no, maxBytes(p) / 1024, u.total / 1024);
                     return;
                 }
                 u.bytes = new byte[u.total];
@@ -284,7 +306,7 @@ public final class ServerSide {
         }
         long cells = (long) nbt.getShort("Width") * nbt.getShort("Height") * nbt.getShort("Length");
         if (cells <= 0 || cells > maxCells) {
-            done(p, u.id, false, "baseplanner.server.tooBig", maxUploadBytes / 1024);
+            done(p, u.id, false, "baseplanner.server.tooManyBlocks", cells, maxCells);
             return;
         }
         if (u.purpose == Net.CLIPBOARD) {

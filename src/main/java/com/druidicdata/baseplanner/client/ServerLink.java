@@ -134,7 +134,7 @@ final class ServerLink {
             return false;
         }
         if (gz.length > maxBytes) {
-            say(I18n.format("baseplanner.server.tooBig", maxBytes / 1024));
+            say(I18n.format("baseplanner.server.tooBig", maxBytes / 1024, gz.length / 1024));
             return false;
         }
         int id = nextId++;

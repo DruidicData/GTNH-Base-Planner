@@ -109,7 +109,8 @@ Build now to players who have the mod. Players without it can still join. `confi
   their materials from the inventory: `off`, `ops` or `everyone`. Whoever may use Build now may use it too, and in
   single player you always may. The server needs LittleTiles.
 - `blocksPerTick` (2000): how many blocks Build now and its undo change per tick.
-- `maxUploadKB` (4096) and `maxBlocks`: the largest base a player may send.
+- `maxBaseKB` (32768) and `maxBlocks`: the largest base a player may send. In a single player world its owner may
+  always send up to 65536 KB.
 
 Only each player's last build can be undone, and only until the server restarts. Tiles placed with Place tiles can be
 undone until the player leaves.

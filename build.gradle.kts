@@ -28,6 +28,10 @@ for (v in listOf(8, 21, 25)) {
 if (project.hasProperty("autotestTiles")) {
     tasks.withType<JavaExec>().configureEach { systemProperty("baseplanner.autotest.tiles", "true") }
 }
+// ./gradlew runClient -PautotestBig=C:/some.schematic: only sends that schematic to Build now (see BigTest.java)
+project.findProperty("autotestBig")?.let { file ->
+    tasks.withType<JavaExec>().configureEach { systemProperty("baseplanner.autotest.big", file.toString()) }
+}
 if (project.hasProperty("autotest")) {
     tasks.withType<JavaExec>().configureEach { systemProperty("baseplanner.autotest", "true") }
     // -PautotestCycles=25: Build now and its undo that many times over, while the far chunks unload

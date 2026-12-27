@@ -107,6 +107,7 @@ public class ClientProxy extends CommonProxy {
     @Override
     public void loadComplete(FMLLoadCompleteEvent e) {
         if (TilesTest.on()) TilesTest.start();
+        if (BigTest.on()) BigTest.start();
         else if (Boolean.getBoolean("baseplanner.autotest")) AutoTest.start();
     }
 
@@ -240,9 +241,10 @@ public class ClientProxy extends CommonProxy {
         }
         ServerLink.tick();
         Placement.tick();
-        if (TilesTest.on() || Boolean.getBoolean("baseplanner.autotest")) AutoTest.mute();
+        if (TilesTest.on() || BigTest.on() || Boolean.getBoolean("baseplanner.autotest")) AutoTest.mute();
         AutoTest.tick();
         TilesTest.tick();
+        BigTest.tick();
     }
 
     static void show() {
