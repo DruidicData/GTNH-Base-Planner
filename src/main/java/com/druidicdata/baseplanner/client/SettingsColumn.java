@@ -69,13 +69,25 @@ final class SettingsColumn {
     // a dropdown or text box of the screen's own (a room's floor design, its name): what a choice does
     private java.util.function.Consumer<String> openPick, editCommit;
 
-    // a pattern drawn by hand (16 by 16 letters, one for each pixel's ink): the ink picked, and the drawing while the
-    // mouse draws and until the setting has it
-    private String drawKey, drawn, ink = "1";
-    private String drawnOver; // the setting's before that
-    private final Set<String> drawnSent = new HashSet<>(); // sent to the setting, and not all there yet
+    // patterns drawn by hand (16 by 16 letters, one for each pixel's ink), one for each detail that can show one: the
+    // ink picked, and the grid the mouse draws on
+    private String ink = "1";
+    private final Map<String, Grid> grids = new HashMap<>();
+    private Grid at;
     private boolean drawing, erasing, mirror = true;
-    private int drawX, drawY, drawCell;
+
+    /** One pattern's grid: the drawing while the mouse draws and until the setting has it. */
+    private static final class Grid {
+
+        final String key;
+        String drawn, over; // over: the setting's before that
+        final Set<String> sent = new HashSet<>(); // sent to the setting, and not all there yet
+        int x, y, cell;
+
+        Grid(String key) {
+            this.key = key;
+        }
+    }
 
     private final List<Hit> hits = new ArrayList<>();
     private String naming;
@@ -337,13 +349,13 @@ final class SettingsColumn {
     /** The grid a pattern is drawn on, as the page's: its inks, Erase, Mirror and Clear, and four blocks of it. */
     private int drawingGrid(JsonObject i, String key, int X, int yy, int cw, int mx, int my) {
         String saved = str(i, "drawing");
-        if (!key.equals(drawKey) || drawn == null
-            || !drawing && (saved.equals(drawn) || !drawnSent.contains(saved))
-                && (saved.equals(drawn) || drawnSent.isEmpty() || !saved.equals(drawnOver))) {
-            drawKey = key;
-            drawn = drawnOver = saved;
-            drawnSent.clear();
+        Grid g = grids.computeIfAbsent(key, Grid::new);
+        if (g.drawn == null || !(drawing && g == at) && (saved.equals(g.drawn) || !g.sent.contains(saved))
+            && (saved.equals(g.drawn) || g.sent.isEmpty() || !saved.equals(g.over))) {
+            g.drawn = g.over = saved;
+            g.sent.clear();
         }
+        String drawn = g.drawn;
         if (drawn.length() != 256) return yy;
         JsonArray inks = arr(i, "inks");
         Map<Character, Integer> colours = new HashMap<>();
@@ -360,9 +372,9 @@ final class SettingsColumn {
         // (small enough for its colours to be in view under it)
         int cell = Math.max(5, Math.min(9, Math.min(cw - 56, h - 105) / 16)), size = 16 * cell, sx = X + size + 6,
             sw = X + cw - sx;
-        drawX = X;
-        drawY = yy;
-        drawCell = cell;
+        g.x = X;
+        g.y = yy;
+        g.cell = cell;
         Draw.rect(X - 1, yy - 1, size + 2, size + 2, 0xFF000000);
         Draw.rect(sx - 1, yy - 1, 34, 34, 0xFF000000);
         Draw.quads();
@@ -386,6 +398,7 @@ final class SettingsColumn {
         }
         naming = "draw:" + key;
         hit(X, yy, size, size, () -> {
+            at = g;
             drawing = true;
             drawAt(clickX, clickY);
         }, null);
@@ -396,8 +409,8 @@ final class SettingsColumn {
         }
         by = drawButton("draw:mirror", "baseplanner.draw.mirror", mirror, sx, by, sw, mx, my, () -> mirror = !mirror);
         drawButton("draw:clear", "baseplanner.draw.clear", false, sx, by, sw, mx, my, () -> {
-            drawn = new String(new char[256]).replace('\0', '0');
-            sendDrawn();
+            g.drawn = new String(new char[256]).replace('\0', '0');
+            sendDrawn(g);
         });
         yy += size + 5;
         for (JsonElement e : inks) {
@@ -457,21 +470,21 @@ final class SettingsColumn {
         return by + 15;
     }
 
-    private void sendDrawn() {
-        if (drawn.equals(drawnOver) && drawnSent.isEmpty()) return;
-        drawnSent.add(drawn);
-        act.set(drawKey, new JsonPrimitive(drawn));
+    private void sendDrawn(Grid g) {
+        if (g.drawn.equals(g.over) && g.sent.isEmpty()) return;
+        g.sent.add(g.drawn);
+        act.set(g.key, new JsonPrimitive(g.drawn));
     }
 
     // the pixel under the mouse, and its mirror image, in the ink picked
     private void drawAt(int mx, int my) {
-        int px = Math.floorDiv(mx - drawX, drawCell), py = Math.floorDiv(my - drawY, drawCell);
+        int px = Math.floorDiv(mx - at.x, at.cell), py = Math.floorDiv(my - at.y, at.cell);
         if (px < 0 || py < 0 || px > 15 || py > 15) return;
-        char[] d = drawn.toCharArray();
+        char[] d = at.drawn.toCharArray();
         char c = erasing ? '0' : ink.charAt(0);
         d[px + 16 * py] = c;
         if (mirror) d[15 - px + 16 * py] = c;
-        drawn = new String(d);
+        at.drawn = new String(d);
     }
 
     private int custom(JsonObject i, JsonObject s, List<String> help, int X, int yy, int cw, int mx, int my) {
@@ -649,12 +662,14 @@ final class SettingsColumn {
         clickY = my;
         // the right button erases on a drawing's grid
         if (button == 1 && openKey == null && inside(mx, my))
-            for (Hit hit : hits) if (hit.name != null && hit.name.equals("draw:" + drawKey) && hit.over(mx, my)) {
-                commitEdit();
-                erasing = true;
-                hit.click.run();
-                return true;
-            }
+            for (Hit hit : hits) if (hit.name != null && hit.name.startsWith("draw:")
+                && grids.containsKey(hit.name.substring(5))
+                && hit.over(mx, my)) {
+                    commitEdit();
+                    erasing = true;
+                    hit.click.run();
+                    return true;
+                }
         if (button != 0) return false;
         if (openKey != null) {
             int[] b = popupBox();
@@ -699,7 +714,7 @@ final class SettingsColumn {
     void release() {
         if (drawing) {
             drawing = erasing = false;
-            sendDrawn();
+            sendDrawn(at);
         }
         if (dragKey == null) return;
         String k = dragKey;
@@ -736,7 +751,7 @@ final class SettingsColumn {
             String t = net.minecraft.client.gui.GuiScreen.getClipboardString()
                 .replaceAll("\\p{Cntrl}", "");
             // (a pattern's code takes the place of the one there)
-            t = editKey.equals(drawKey) ? t.trim() : editText + t;
+            t = grids.containsKey(editKey) ? t.trim() : editText + t;
             editText = t.substring(0, Math.min(t.length(), editMax));
         } else if (editCommit != null && c == 3) { // Ctrl+C
             net.minecraft.client.gui.GuiScreen.setClipboardString(editText);

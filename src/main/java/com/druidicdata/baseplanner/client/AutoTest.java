@@ -1713,7 +1713,7 @@ final class AutoTest {
                 screen.showView(false);
                 patternPlan = ClientProxy.session()
                     .settings();
-                patternSection = sectionWith("ownPattern");
+                patternSection = sectionWith("ceilingPatternDrawing");
                 if (patternSection != null) { // a pattern of your own (not in a core from before it)
                     screen.set("fineDetail", new com.google.gson.JsonPrimitive("tiles"));
                     screen.set("ceilingPattern", new com.google.gson.JsonPrimitive("own"));
@@ -1741,7 +1741,7 @@ final class AutoTest {
                     if (!inView(ink)) break;
                     click(col.where(ink));
                 } else {
-                    if (!inView("draw:ownPattern")) break;
+                    if (!inView("draw:ceilingPatternDrawing")) break;
                     stroke(col, 2 + 5 * n, 0);
                 }
                 if (++strokes < 6) break;
@@ -1759,9 +1759,10 @@ final class AutoTest {
                         .filter(c -> c != '0')
                         .count() != 42)
                     throw new IllegalStateException("the grid drew " + d);
-                if (SettingsColumn.str(s, "ownPattern")
-                    .length() != 215) throw new IllegalStateException("the pattern's code is " + s.get("ownPattern"));
-                if (!inView("draw:ownPattern")) break;
+                if (SettingsColumn.str(s, "ceilingPatternDrawing")
+                    .length() != 215)
+                    throw new IllegalStateException("the pattern's code is " + s.get("ceilingPatternDrawing"));
+                if (!inView("draw:ceilingPatternDrawing")) break;
                 stroke(col, 2, 1);
                 step = 153;
                 wait = 60; // for the screenshot
@@ -1889,14 +1890,14 @@ final class AutoTest {
         for (com.google.gson.JsonElement p : SettingsColumn.arr(screen.form(), "panels"))
             for (com.google.gson.JsonElement g : SettingsColumn.arr(p, "groups"))
                 for (com.google.gson.JsonElement i : SettingsColumn.arr(g, "items"))
-                    if ("ownPattern".equals(SettingsColumn.str(i.getAsJsonObject(), "key")))
+                    if ("ceilingPatternDrawing".equals(SettingsColumn.str(i.getAsJsonObject(), "key")))
                         return SettingsColumn.str(i.getAsJsonObject(), "drawing");
         throw new IllegalStateException("no drawing in " + section);
     }
 
     // draws on the grid from pixel (0, y) to (6, y), pressing, moving and letting go as a player does
     private static void stroke(SettingsColumn col, int y, int button) {
-        int[] r = col.where("draw:ownPattern");
+        int[] r = col.where("draw:ceilingPatternDrawing");
         int cell = r[2] / 16;
         screen.mouseClicked(r[0] + cell / 2, r[1] + y * cell + cell / 2, button);
         for (int x = 1; x < 7; x++)
