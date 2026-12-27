@@ -61,7 +61,7 @@ public final class TilesTest {
     static void tick() {
         if (step == 0) return;
         try {
-            if (--wait > 0) return;
+            if (step > 2 && AutoTest.paused() || --wait > 0) return;
             wait = 10;
             run(Minecraft.getMinecraft());
         } catch (Throwable t) {
@@ -109,6 +109,8 @@ public final class TilesTest {
                     bz = (int) Math.floor(player().posZ) - 1;
                     return null;
                 });
+                // paused on purpose: the test must go on by itself
+                mc.displayGuiScreen(new net.minecraft.client.gui.GuiIngameMenu());
                 step = 3;
                 wait = 40;
                 break;

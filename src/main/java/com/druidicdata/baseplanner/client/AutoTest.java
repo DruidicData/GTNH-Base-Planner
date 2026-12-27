@@ -112,6 +112,19 @@ final class AutoTest {
     }
 
     /**
+     * A paused game's server does nothing, and the looks at its world wait for it: closes what paused the game (a click
+     * outside the test's window, another mod's screen) and says to wait a tick.
+     */
+    static boolean paused() {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (!mc.isGamePaused()) return false;
+        if (mc.currentScreen != null)
+            BasePlanner.LOG.info("BASEPLANNER AUTOTEST the game was paused by {}: going on", mc.currentScreen);
+        mc.displayGuiScreen(null);
+        return true;
+    }
+
+    /**
      * Runs a look at the world on the thread that owns it. In single player that is the server's, not this one:
      * reading its world from here can load a chunk while the server saves or changes that same chunk (a base reaches
      * past the view distance, where chunks come and go), and the changes to one of the two copies are lost.
@@ -2334,7 +2347,7 @@ final class AutoTest {
                         if (SERVER != null) connect(mc);
                         else world(mc);
                         step = 5;
-                    } else if (step >= 5) inWorld(mc);
+                    } else if (step >= 5 && !paused()) inWorld(mc);
         } catch (Exception e) {
             BasePlanner.LOG.error("BASEPLANNER AUTOTEST FAILED", e);
             shot("failed.png"); // (what was on the screen)
