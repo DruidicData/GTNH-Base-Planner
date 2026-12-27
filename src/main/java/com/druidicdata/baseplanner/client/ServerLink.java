@@ -119,24 +119,11 @@ final class ServerLink {
 
     /**
      * Sends a base (its schematic NBT, not gzipped) to the server: for WorldEdit's clipboard or to build, with its
-     * corner at x, y, z. {@code after} gets whether it worked. False if it could not be sent (too big, or busy).
+     * corner at x, y, z. {@code after} gets whether it worked. False if it could not be sent (busy). It is packed on
+     * another thread first, as a large base takes a second.
      */
     static boolean send(int purpose, String name, byte[] nbt, int x, int y, int z, Consumer<Boolean> after) {
         if (!hello || sentId != 0) return false;
-        byte[] gz;
-        try {
-            ByteArrayOutputStream b = new ByteArrayOutputStream(nbt.length / 4 + 64);
-            try (GZIPOutputStream out = new GZIPOutputStream(b)) {
-                out.write(nbt);
-            }
-            gz = b.toByteArray();
-        } catch (IOException e) {
-            return false;
-        }
-        if (gz.length > maxBytes) {
-            say(I18n.format("baseplanner.server.tooBig", maxBytes / 1024, gz.length / 1024));
-            return false;
-        }
         int id = nextId++;
         sentId = id;
         then = after;
@@ -146,6 +133,37 @@ final class ServerLink {
         status = I18n.format(
             startingTiles ? "baseplanner.tiles.sending"
                 : purpose == Net.BUILD ? "baseplanner.build.sending" : "baseplanner.we.sending");
+        Background.run(() -> {
+            byte[] gz = pack(nbt);
+            inbox.add(() -> sendPacked(id, purpose, name, gz, x, y, z));
+            return null;
+        });
+        return true;
+    }
+
+    private static byte[] pack(byte[] nbt) {
+        try {
+            ByteArrayOutputStream b = new ByteArrayOutputStream(nbt.length / 4 + 64);
+            try (GZIPOutputStream out = new GZIPOutputStream(b)) {
+                out.write(nbt);
+            }
+            return b.toByteArray();
+        } catch (IOException e) { // (never, in memory)
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void sendPacked(int id, int purpose, String name, byte[] gz, int x, int y, int z) {
+        if (id != sentId) return; // left the server meanwhile
+        if (gz.length > maxBytes) {
+            sentId = 0;
+            startingTiles = false;
+            Consumer<Boolean> t = then;
+            then = null;
+            say(status = I18n.format("baseplanner.server.tooBig", maxBytes / 1024, gz.length / 1024));
+            if (t != null) t.accept(false);
+            return;
+        }
         Net.toServer(
             Net.START,
             new Net.Out().i(id)
@@ -165,7 +183,6 @@ final class ServerLink {
                     .bytes(gz, off, n)
                     .done());
         }
-        return true;
     }
 
     /** Undoes this player's last build. */

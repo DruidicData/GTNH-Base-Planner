@@ -54,6 +54,15 @@ final class Placement {
     private static String shownKey, weKey;
     private static File file;
     private static boolean toSchematica, quiet;
+    // the preview being written and read on another thread: the base and facing it is of; and whether to say where the
+    // base is once it shows
+    private static Future<Object[]> loading;
+    private static Built loadingOf;
+    private static int loadingQ;
+    private static boolean tell;
+    // the file for WorldEdit being written, and the placement it is for
+    private static Future<File> weWriting;
+    private static String weWritingKey;
     static String note;
 
     private Placement() {}
@@ -64,6 +73,7 @@ final class Placement {
         ServerLink.stopTiles();
         cornerTo = null;
         session = s;
+        tell = false;
         plan = s.settings();
         name = baseName(plan);
         quiet = false;
@@ -106,6 +116,10 @@ final class Placement {
         if (file != null) SchematicaLink.unload(file.getName());
         built.clear();
         pending = null;
+        loading = null;
+        loadingOf = null;
+        weWriting = null;
+        tell = false;
     }
 
     /** The base for the current facing, or null while it is being built. */
@@ -152,6 +166,11 @@ final class Placement {
     // the corner to go back to, until the base is built and its middle is known (see placeBack)
     private static int[] cornerTo;
 
+    /** The base is built, and its preview in the world is still being loaded. */
+    static boolean previewing() {
+        return loading != null && current() != null;
+    }
+
     static boolean waiting() {
         return mode != Mode.OFF && current() == null;
     }
@@ -191,6 +210,7 @@ final class Placement {
             corner(b);
             show(b);
         }
+        if (weWriting != null && weWriting.isDone()) written();
         if (weDue > 0 && --weDue == 0 && b != null) toWorldEdit(b);
     }
 
@@ -224,20 +244,50 @@ final class Placement {
         y0 = ty - b.floorY;
     }
 
-    // Schematica: load the file for this facing once, then keep it at the corner
+    // Schematica: load the file for this facing once (written and read on another thread), then keep it at the corner
     private static void show(Built b) {
-        if (shownQ != q) {
-            shownQ = q;
-            try {
-                file = SchematicFile.write(session.schematicsDir(), name, b.nbt);
-                toSchematica = SchematicaLink.load(file);
-            } catch (Exception e) {
-                BasePlanner.LOG.error("Could not save the base for placing", e);
-                say(I18n.format("baseplanner.saveFailed", e.getMessage()));
-                toSchematica = false;
+        if (loading != null && loading.isDone()) {
+            Future<Object[]> l = loading;
+            loading = null;
+            if (loadingOf == b && loadingQ == q) {
+                shownQ = q;
+                try {
+                    Object[] r = l.get();
+                    file = (File) r[0];
+                    toSchematica = SchematicaLink.load(file, r[1]);
+                } catch (Exception e) {
+                    BasePlanner.LOG.error("Could not save the base for placing", e);
+                    say(I18n.format("baseplanner.saveFailed", String.valueOf(e.getCause())));
+                    toSchematica = tell = false;
+                }
             }
+            loadingOf = null;
+        }
+        if (shownQ != q && loading == null) {
+            // one of another facing would stand wrong until this one is there; an older plan's stays till then
+            if (shownQ >= 0 && file != null) SchematicaLink.unload(file.getName());
+            toSchematica = false;
+            shownQ = -1;
+            loadingOf = b;
+            loadingQ = q;
+            File dir = session.schematicsDir();
+            String n = name;
+            SchematicaLink.present(); // looked for here, once, and not on the other thread
+            loading = Background.run(() -> {
+                File f = SchematicFile.write(dir, n, b.nbt);
+                return new Object[] { f, SchematicaLink.read(f) };
+            });
         }
         if (toSchematica) SchematicaLink.move(x0, y0, z0);
+        if (tell && shownQ == q) {
+            tell = false;
+            String where = x0 + " " + y0 + " " + z0;
+            say(
+                toSchematica ? I18n.format("baseplanner.place.schematica", file.getName(), where)
+                    : I18n.format("baseplanner.place.saved", file == null ? name : file.getName()));
+            if (toSchematica && fineDetail(plan) && !SchematicaLink.drawsTiles())
+                say(I18n.format("baseplanner.place.oldSchematica"));
+        }
     }
 
     // the base is where it should be: remember the placement in the plan, and hand it on
@@ -251,6 +301,7 @@ final class Placement {
         }
         ServerLink.stopTiles();
         corner(b);
+        if (first) tell = true;
         show(b);
         JsonArray origin = new JsonArray();
         origin.add(new JsonPrimitive(x0));
@@ -260,15 +311,8 @@ final class Placement {
         session.setSettings(s);
         session.setBuilt(b);
         shownKey = q + "@" + x0 + "," + y0 + "," + z0;
-        if (first) {
-            String where = x0 + " " + y0 + " " + z0;
-            say(
-                toSchematica ? I18n.format("baseplanner.place.schematica", file.getName(), where)
-                    : I18n.format("baseplanner.place.saved", file == null ? name : file.getName()));
-            if (toSchematica && fineDetail(s) && !SchematicaLink.drawsTiles())
-                say(I18n.format("baseplanner.place.oldSchematica"));
-            if (y0 < 1 || y0 + b.height - 1 > 255) say(I18n.format("baseplanner.place.height", y0, y0 + b.height - 1));
-        }
+        if (first && (y0 < 1 || y0 + b.height - 1 > 255))
+            say(I18n.format("baseplanner.place.height", y0, y0 + b.height - 1));
         if (toFile() || ServerLink.worldEdit()) weDue = first ? 1 : 10; // after a nudge, wait for the keys to settle
     }
 
@@ -310,11 +354,33 @@ final class Placement {
                     ok -> { if (ok && key.equals(shownKey)) weKey = key; });
                 return;
             }
-            WorldEditLink.load(name, b.nbt, x0, y0, z0);
-            weKey = key;
+            if (weWriting != null) {
+                weDue = 10; // after the one being written
+                return;
+            }
+            File dir = WorldEditLink.folder();
+            String n = name;
+            int x = x0, y = y0, z = z0;
+            weWritingKey = key;
+            weWriting = Background.run(() -> WorldEditLink.write(dir, n, b.nbt, x, y, z));
         } catch (Exception e) {
             BasePlanner.LOG.error("Could not hand the base to WorldEdit", e);
             say(I18n.format("baseplanner.place.worldeditFailed", e.getMessage()));
+        }
+    }
+
+    // the file for WorldEdit is there: load it, unless the base has moved since (another is on its way then)
+    private static void written() {
+        Future<File> w = weWriting;
+        weWriting = null;
+        try {
+            File f = w.get();
+            if (!weWritingKey.equals(shownKey)) return;
+            WorldEditLink.load(f);
+            weKey = shownKey;
+        } catch (Exception e) {
+            BasePlanner.LOG.error("Could not hand the base to WorldEdit", e);
+            say(I18n.format("baseplanner.place.worldeditFailed", String.valueOf(e.getCause())));
         }
     }
 

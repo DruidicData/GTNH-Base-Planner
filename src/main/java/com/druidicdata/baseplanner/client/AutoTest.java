@@ -239,7 +239,8 @@ final class AutoTest {
         } else if (step == 7) {
             if (--wait <= 0) throw new IllegalStateException("placing took too long");
             Built b = Placement.current();
-            if (b == null || (Placement.worldEditReachable() && !Placement.inWorldEdit())) return;
+            if (b == null || Placement.previewing() || (Placement.worldEditReachable() && !Placement.inWorldEdit()))
+                return;
             if (facing >= 2 || SERVER != null) BasePlanner.LOG.info(
                 "BASEPLANNER AUTOTEST worldedit through the server: {}",
                 ServerLink.worldEdit() ? "OK" : "not offered");
@@ -268,7 +269,7 @@ final class AutoTest {
                 return;
             }
             step = 8;
-            wait = 40; // WorldEdit loads the clipboard in the background
+            wait = 40 + b.nbt.length / 100_000; // WorldEdit loads the clipboard in the background
         } else if (step == 8 && --wait <= 0) {
             WorldEditLink.paste();
             step = 9;
@@ -552,12 +553,19 @@ final class AutoTest {
         return onWorldThread(() -> compareHere(b, last, what));
     }
 
+    private static Built readOf;
+    private static Object read;
+
     private static boolean compareHere(Built b, boolean last, String what) throws Exception {
-        Object s = read(
-            new File(
-                ClientProxy.session()
-                    .schematicsDir(),
-                Placement.fileName()));
+        if (readOf != b) { // (once: a large one takes seconds)
+            read = read(
+                new File(
+                    ClientProxy.session()
+                        .schematicsDir(),
+                    Placement.fileName()));
+            readOf = b;
+        }
+        Object s = read;
         Class<?> api = Class.forName("com.github.lunatrius.schematica.api.ISchematic");
         java.lang.reflect.Method block = api.getMethod("getBlock", int.class, int.class, int.class),
             meta = api.getMethod("getBlockMetadata", int.class, int.class, int.class);

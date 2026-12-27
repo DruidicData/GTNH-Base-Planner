@@ -73,9 +73,29 @@ final class SchematicaLink {
         }
     }
 
-    /** Loads {@code file} into Schematica; true if it did. */
-    static boolean load(File file) {
+    /**
+     * Reads {@code file} for Schematica, on any thread ({@link #present} must have been asked before). Null if it can't
+     * be read that way: {@link #load} then has Schematica read it itself.
+     */
+    static Object read(File file) {
+        if (!ok) return null;
+        try {
+            return SchematicaPreview.read(file);
+        } catch (Throwable t) {
+            BasePlanner.LOG.warn("Schematica could not read {} ahead", file, t);
+            return null;
+        }
+    }
+
+    /** Loads {@code file} into Schematica, from what {@link #read} gave; true if it did. */
+    static boolean load(File file, Object read) {
         if (!present()) return false;
+        if (read != null) try {
+            SchematicaPreview.show(read, file.getName());
+            return true;
+        } catch (Throwable t) {
+            BasePlanner.LOG.warn("Schematica could not show {} as read ahead; it loads the file itself", file, t);
+        }
         try {
             return (Boolean) load.invoke(proxy, null, file.getParentFile(), file.getName());
         } catch (Throwable t) {

@@ -33,6 +33,7 @@ baseplanner.section.place=Placement
 baseplanner.place.how=Place here: the base follows where you look, its front towards you, until you lock it.
 baseplanner.place.needWorld=Open the planner in a world to place a base.
 baseplanner.place.building=Placing: building the base for this facing...
+baseplanner.place.previewing=The preview is loading. You can place the base meanwhile.
 baseplanner.place.following=Placing: front faces %s, corner %d %d %d. Look where the front should stand.
 baseplanner.place.locked=Placed: front faces %s, corner %d %d %d.
 baseplanner.place.keysFollow=%s: lock here    %s: stop    %s: planner

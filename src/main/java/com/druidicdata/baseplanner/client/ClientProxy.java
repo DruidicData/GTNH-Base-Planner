@@ -198,6 +198,7 @@ public class ClientProxy extends CommonProxy {
             line = next;
         }
         if (!line.isEmpty()) lines.add(line);
+        if (Placement.previewing()) lines.add(I18n.format("baseplanner.place.previewing"));
         if (ServerLink.tiles != null) for (String t : ServerLink.tiles)
             for (Object l : f.listFormattedStringToWidth(t, room)) lines.add((String) l);
         int w = 0;

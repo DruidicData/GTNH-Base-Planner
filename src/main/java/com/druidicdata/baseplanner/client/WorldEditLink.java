@@ -5,6 +5,7 @@ import java.io.DataOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 import net.minecraft.client.Minecraft;
 
@@ -59,15 +60,18 @@ final class WorldEditLink {
     }
 
     /**
-     * Writes the base for WorldEdit, with its origin at the placement's lowest north-west corner (x, y, z), and asks
-     * WorldEdit to load it into the clipboard. Returns the file.
+     * Writes the base for WorldEdit into its folder, with its origin at the placement's lowest north-west corner (x, y,
+     * z); on any thread. Returns the file, for {@link #load}.
      */
-    static File load(String name, byte[] nbt, int x, int y, int z) throws IOException {
-        File f = SchematicFile.write(folder(), safeName(name), withOrigin(nbt, x, y, z));
+    static File write(File folder, String name, byte[] nbt, int x, int y, int z) throws IOException {
+        return SchematicFile.write(folder, safeName(name), withOrigin(nbt, x, y, z));
+    }
+
+    /** Asks WorldEdit to load the file into the clipboard. */
+    static void load(File f) {
         command(
             "//schem load " + f.getName()
                 .replaceAll("\\.schematic$", ""));
-        return f;
     }
 
     /** Pastes the clipboard where it was placed. */
@@ -88,8 +92,7 @@ final class WorldEditLink {
      */
     static byte[] withOrigin(byte[] nbt, int x, int y, int z) throws IOException {
         if (nbt.length < 1 || nbt[nbt.length - 1] != 0) throw new IOException("not a compound");
-        ByteArrayOutputStream b = new ByteArrayOutputStream(nbt.length + 48);
-        b.write(nbt, 0, nbt.length - 1);
+        ByteArrayOutputStream b = new ByteArrayOutputStream(64);
         DataOutputStream out = new DataOutputStream(b);
         String[] names = { "WEOriginX", "WEOriginY", "WEOriginZ" };
         int[] values = { x, y, z };
@@ -102,6 +105,9 @@ final class WorldEditLink {
         }
         out.writeByte(0);
         out.flush();
-        return b.toByteArray();
+        byte[] tags = b.toByteArray(), all = Arrays.copyOf(nbt, nbt.length - 1 + tags.length); // (one copy: it can be
+                                                                                               // 100 MB)
+        System.arraycopy(tags, 0, all, nbt.length - 1, tags.length);
+        return all;
     }
 }
