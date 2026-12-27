@@ -393,6 +393,28 @@ public class PlannerScreen extends GuiScreen
     }
 
     @Override
+    public JsonObject roomItem(String k) {
+        results();
+        return RoomsPanel.item(rooms, k);
+    }
+
+    @Override
+    public void pickRoom(String k, String value) {
+        results();
+        RoomsPanel.choose(rooms, k, value, this);
+    }
+
+    @Override
+    public void openRoomChoices(String k) {
+        menu.open(PictureMenu.ROOMS, k);
+    }
+
+    @Override
+    public PictureMenu pictureMenu() {
+        return menu;
+    }
+
+    @Override
     public void pickRoomBlock(String title, JsonObject current, JsonObject op) {
         picker = new BlockPicker(pickerActions(), "room", title, current, null, null, ref -> {
             picker = null;

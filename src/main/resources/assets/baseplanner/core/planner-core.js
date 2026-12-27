@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.36.1 core (46c808346b52). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.36.1 core (e38fe939397c). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -5377,6 +5377,7 @@ var PlannerCore = (() => {
   }
   var YARD_LOOKS = [["", "As the building"], ["garden", "Garden"], ["water", "Water court"], ["monument", "Monument court"], ["tech", "Greenhouse"]];
   var yardKey = (name2) => `#yard ${name2}`;
+  var HALLS = "#halls";
   var lookOf = (S, name2) => {
     const k = S.roomOverrides?.[yardKey(name2)]?.yard;
     return YARD_LOOKS.some(([v]) => v && v === k) ? k : "";
@@ -28063,7 +28064,9 @@ var PlannerCore = (() => {
       const ov = S.roomOverrides[roomKey(f, s.name)] || {};
       out[s.id] = { accent: ov.accent || acc, bar: ov.bar || bar2, floor: ov.floor || null, ...ov.piece && { piece: ov.piece } };
     }
-    for (const s of lay.spaces) if (s.kind === "corridor") out[s.id] = hub ? out[hub.id] : null;
+    const own = S.roomOverrides[HALLS], base = hub ? out[hub.id] : null;
+    const halls = own && (own.accent || own.bar) ? { floor: null, ...base, accent: own.accent || base?.accent || S.palette.accent, bar: own.bar || base?.bar || S.palette.bar } : base;
+    for (const s of lay.spaces) if (s.kind === "corridor") out[s.id] = halls;
     return out;
   }
   function makeFloors(S, cat3, bump) {
@@ -28159,14 +28162,20 @@ var PlannerCore = (() => {
     for (const k of st2.locks || []) for (const key2 of [k, ...LOCK_WITH[k] || []]) fixed[key2] = clone(st2[key2] ?? null);
     return fixed;
   }
+  var MONUMENT_TRIES = 4;
+  var HALL_STYLES = ["cross", "pavilion", "ring", "grid", "spine"];
+  var isMonumentNote = (w) => /^(A grand hall does not fit|There is no room for a monument)/.test(w);
   function randomBase(before2, cat3, rand) {
     const all = Object.keys(presets(cat3)).filter((n) => !RANDOM_LATER.includes(n)), p = progressIndex(before2, cat3);
     setProgress(p);
     const fit = p < 0 ? all : all.filter((n) => presetTier(cat3, n) <= p);
     const names = fit.length ? fit : all, later = RANDOM_LATER.filter((n) => presets(cat3)[n] && (p < 0 || presetTier(cat3, n) <= p));
-    let tried = 0, found = null, last = [], S = null;
+    let tried = 0, found = null, last = [], S = null, near2 = null;
+    const lock2 = before2.locks || [], hall = before2.fineDetail === "tiles" && before2.monumentAt === "hall" && !lock2.includes("style") && (!matching(before2) || lock2.includes("monument")) && monumentName(before2);
     for (; tried < 15 && !found; tried++) {
-      S = { ...clone(before2), ...randomSettings(rand, names, lockedValues(before2), { symmetric: before2.symmetric, mirror: before2.mirror, later, details: matching(before2) }) };
+      const fixed = lockedValues(before2);
+      if (hall) fixed.style = HALL_STYLES[Math.floor(rand() * HALL_STYLES.length)];
+      S = { ...clone(before2), ...randomSettings(rand, names, fixed, { symmetric: before2.symmetric, mirror: before2.mirror, later, details: matching(before2) }) };
       if (!(before2.locks || []).includes("preset")) {
         S.palette = { ...presets(cat3)[S.preset] };
         S.gradients = {};
@@ -28184,14 +28193,20 @@ var PlannerCore = (() => {
           if (r.plan.lays.some((l) => l.plot && Math.max(...l.plot) > RANDOM_PLOT)) last.push(`The room sizes set grow the plot past ${RANDOM_PLOT} blocks, the largest Randomize makes.`);
           if (before2.allowSeams) last = last.filter((w) => !isSeamWarning(w));
         };
+        const usable3 = () => last.every(isMonumentNote);
         check();
-        if (!last.length) {
+        if (!last.length || !near2 && usable3()) {
           lightUp(S, r);
           check();
+          if (last.length && usable3()) near2 = { S, r };
         }
         if (!last.length) found = r;
       } catch (e) {
         last = [String(e.message || e)];
+      }
+      if (!found && near2 && tried + 1 >= MONUMENT_TRIES) {
+        S = near2.S;
+        found = near2.r;
       }
     }
     return { S: found ? S : null, result: found, tried, last };
@@ -29056,7 +29071,7 @@ var PlannerCore = (() => {
     for (const [room2, ov] of Object.entries(S.roomOverrides || {}))
       for (const k of ["accent", "bar"]) {
         const i = ov[k] && info(ov[k]);
-        if (i && i.tier > p) out.push({ where: room2, row: i });
+        if (i && i.tier > p) out.push({ where: room2 === HALLS ? "Corridors" : room2, row: i });
       }
     return out;
   }
@@ -30721,9 +30736,14 @@ var PlannerCore = (() => {
           note: notes.length ? notes.join(" \xB7 ") : null
         });
       }
-      out.push({ f, label: label2, rooms });
+      out.push({ f, label: label2, rooms, halls: hallRow(S, lay, acc) });
     });
     return out;
+  }
+  function hallRow(S, lay, acc) {
+    const all = lay.spaces.filter((s) => s.kind === "corridor" && s.area > 0), a = acc[all[0]?.id] || {}, own = S.roomOverrides[HALLS] || {};
+    const tubes = all.filter((s) => s.bridge && s.spoke).length;
+    return all.length ? { name: tubes === all.length ? "Tunnels" : tubes ? "Corridors and tunnels" : "Corridors", n: all.length, accent: a.accent || S.palette.accent, bar: a.bar || S.palette.bar, changed: !!(own.accent || own.bar) } : null;
   }
   var kindOf = (name2) => name2.replace(/ \d+$/, "").replace(/^(North|South|East|West)(-(East|West))? (?=.)/, "");
   var MAP = { wall: -1, door: -2, floor: -3, court: -4 };
@@ -30825,6 +30845,10 @@ var PlannerCore = (() => {
       case "allsize":
         setAllRoomSize(S, ...size(S.allRoomSize));
         return true;
+      case "halls":
+        if (op.ref?.id && (op.which === "accent" || op.which === "bar")) S.roomOverrides[HALLS] = { ...S.roomOverrides[HALLS], [op.which]: op.ref };
+        else delete S.roomOverrides[HALLS];
+        return true;
       case "yard":
         setYardLook(S, op.name, op.value || "");
         return true;
@@ -30859,6 +30883,14 @@ var PlannerCore = (() => {
     else delete S.roomOverrides[roomKey(f, name2)];
   }
   var roomPieces = (S) => [...ROOM_PIECES, ...ownOptions(S)];
+  var AS = "As the building";
+  var floorChoices = (S) => ROOM_FLOORS.map(([v, l]) => [v, v ? l : AS, `choices/floorStyle-${v || S.floorStyle}`, ""]);
+  var pieceChoices = (S) => {
+    const all = withDetails(S).centerpiece, pic = (v) => /^own-/.test(v) ? v : `details/centerpiece-${v === "none" ? "off" : v}`;
+    return roomPieces(S).map(([v, l]) => [v, v ? l.replace(FAMILY, "") : AS, pic(v || all || "off"), FAMILIES2.find((f) => l.startsWith(`${f}:`)) || ""]);
+  };
+  var PIECE_FAMILIES = FAMILIES2;
+  var fitChoices = () => FIT_MACHINES.map(([n, ex]) => [String(fitMachine(n)), `${ex}: ${fitMachine(n)} \xD7 ${fitMachine(n)}`, `choices/padSize-${n}`, ""]);
   function setRoomPiece(S, f, name2, piece2) {
     const ov = { ...S.roomOverrides[roomKey(f, name2)] || {} };
     if (roomPieces(S).some(([v]) => v && v === piece2)) ov.piece = piece2;
@@ -30925,12 +30957,14 @@ var PlannerCore = (() => {
     return {
       floors: ROOM_FLOORS,
       pieces: roomPieces(S),
+      choices: Object.fromEntries([["floor", floorChoices(S)], ["piece", pieceChoices(S)], ["fit", fitChoices()]].map(([k, of]) => [k, of.map(([v, l, pic, fam]) => [v, l, "", pic, fam])])),
+      families: PIECE_FAMILIES,
       yards: { looks: YARD_LOOKS, list: yardRows(S, plan.lays[0]).map((y) => ({ ...y, label: turnedName(y.name, S.facing & 3) })) },
       perRoom: !!S.perRoom,
       maxSize: MAX_PLOT,
       fits: FIT_MACHINES.map((m) => [fitLabel(m), fitMachine(m[0])]),
       all: roomsSizable(S) ? { want: S.allRoomSize || null, note: allRoomsNote(S, plan.lays) } : null,
-      groups: roomRows(S, plan).map((g) => ({ label: g.label, y: storeys?.[g.f]?.y | 0, map: floorMap2(plan.lays[g.f], g.rooms, S.facing & 3), rooms: g.rooms.map((r) => ({ ...r, accent: show(r.accent), bar: show(r.bar) })) }))
+      groups: roomRows(S, plan).map((g) => ({ label: g.label, y: storeys?.[g.f]?.y | 0, map: floorMap2(plan.lays[g.f], g.rooms, S.facing & 3), halls: g.halls && { ...g.halls, accent: show(g.halls.accent), bar: show(g.halls.bar) }, rooms: g.rooms.map((r) => ({ ...r, accent: show(r.accent), bar: show(r.bar) })) }))
     };
   }
 

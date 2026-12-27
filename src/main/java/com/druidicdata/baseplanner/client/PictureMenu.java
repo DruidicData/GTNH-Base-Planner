@@ -48,12 +48,20 @@ final class PictureMenu {
 
         JsonObject plan();
 
+        /**
+         * A choice for the rooms picked, as a menu's setting ({@link RoomsPanel#item}); null when there is none for
+         * them.
+         */
+        JsonObject roomItem(String key);
+
+        void pickRoom(String key, String value);
+
         /** A menu's section shown (More in Tiles, a setting found). */
         void section(String key);
     }
 
     private static final String[] TABS = { "plan", "details", "tiles" };
-    static final String ROW = "menu-row:", HERO = "menu-hero", CARDS = "menu-cards", TAB = "menu:";
+    static final String ROW = "menu-row:", HERO = "menu-hero", CARDS = "menu-cards", TAB = "menu:", ROOMS = "rooms";
     // the part looked at in each section, kept while the game runs (as the section is)
     private static final Map<String, String> PART = new HashMap<>();
     private static final Map<String, String> FIRST = new HashMap<>();
@@ -178,6 +186,7 @@ final class PictureMenu {
     }
 
     private JsonObject item(String t, String k) {
+        if (ROOMS.equals(t)) return host.roomItem(k);
         JsonElement e = menu(t).getAsJsonObject("items")
             .get(k);
         return e == null ? null : e.getAsJsonObject();
@@ -240,7 +249,7 @@ final class PictureMenu {
             key = null;
             return;
         }
-        if (key == null || "style".equals(key)) return;
+        if (key == null || "style".equals(key) || ROOMS.equals(tab)) return;
         if (!menus.has(tab)) key = null;
         else if (item(tab, key) == null || partWith(tab, key) == null) {
             List<String> ks = strings(part(tab), "keys");
@@ -252,7 +261,8 @@ final class PictureMenu {
 
     /** Opens a setting's gallery. */
     void open(String t, String k) {
-        if (!has(t) || item(t, k) == null) return; // (gone with a change that has just been made)
+        if (menus == null || !ROOMS.equals(t) && !has(t) || item(t, k) == null) return; // (gone with a change that has
+                                                                                        // just been made)
         if (!k.equals(key)) {
             body.toTop();
             family = look = "";
@@ -262,7 +272,7 @@ final class PictureMenu {
         body.closeAll();
         tab = t;
         key = k;
-        JsonObject p = partWith(t, k);
+        JsonObject p = ROOMS.equals(t) ? null : partWith(t, k);
         if (p != null) PART.put(t, SettingsColumn.str(p, "id"));
     }
 
@@ -277,12 +287,16 @@ final class PictureMenu {
 
     /** Previous or Next: another setting of the same part. */
     void step(int d) {
-        if (key == null || "style".equals(key)) return;
+        if (key == null || "style".equals(key) || ROOMS.equals(tab)) return;
         List<String> ks = strings(part(tab), "keys");
         if (ks.size() > 1) open(tab, ks.get(Math.floorMod(ks.indexOf(key) + d, ks.size())));
     }
 
     private void pick(String k, String value) {
+        if (ROOMS.equals(tab)) {
+            host.pickRoom(k, value);
+            return;
+        }
         if ("style".equals(k) && !value.equals(SettingsColumn.str(item("plan", k), "value")))
             PART.put("plan", FIRST.getOrDefault(value, "rooms"));
         JsonObject op = new JsonObject();
@@ -397,6 +411,11 @@ final class PictureMenu {
     // a choice's picture; your own pattern as drawn; "?" where each seed picks
     private void example(String k, JsonObject i, String value, int x, int y, int w, int h, boolean large) {
         String name = at(choice(i, value), 3);
+        if (name.startsWith("own-")) { // (the building's, a piece of your own)
+            Draw.rect(x, y, w, h, Theme.WELL);
+            piece(name, x, y, w, h);
+            return;
+        }
         if (!name.isEmpty()) {
             if (large) pictures.drawLarge(name, x, y, w, h);
             else pictures.draw(name, x, y, w, h, w * scale());
@@ -547,6 +566,11 @@ final class PictureMenu {
         for (File f : files) when.put(f, f.lastModified());
         files.sort((a, b) -> Long.compare(when.get(b), when.get(a)));
         if (files.size() > 40) files = new ArrayList<>(files.subList(0, 40));
+    }
+
+    /** A room's choice in use, drawn small in the Rooms section. */
+    void example(JsonObject i, int x, int y, int w, int h) {
+        example("", i, SettingsColumn.str(i, "value"), x, y, w, h, false);
     }
 
     private void switchAt(Pen p, String k, JsonObject i, int x, int y) {
@@ -853,11 +877,17 @@ final class PictureMenu {
      */
     void gallery(int x, int y, int w, int h, boolean inColumn, int mx, int my, Buttons buttons) {
         side = inColumn;
+        boolean rooms = ROOMS.equals(tab);
+        if (rooms && item(tab, key) == null) { // (the rooms picked have none of it, or none is picked)
+            closeGallery();
+            return;
+        }
         Draw.rect(x, y, w, h, Theme.PANEL);
         Draw.rect(x, y, w, 16, Theme.BAND);
         Draw.rect(x, y + 16, w, 1, Theme.GLOW);
         boolean layout = "style".equals(key);
-        String title = layout ? I18n.format("baseplanner.section.plan") : SettingsColumn.str(part(tab), "name");
+        String title = layout ? I18n.format("baseplanner.section.plan")
+            : rooms ? SettingsColumn.str(item(tab, key), "title") : SettingsColumn.str(part(tab), "name");
         int bx = x + w - 4;
         if (inColumn) small(I18n.format("baseplanner.menu.back"), x + 4, y + 2, mx, my, buttons, this::closeGallery);
         else {
@@ -865,7 +895,7 @@ final class PictureMenu {
             buttons.add(bx, y + 2, 13, 12, "x", this::closeGallery);
             bx -= 4;
         }
-        if (!layout && strings(part(tab), "keys").size() > 1) {
+        if (!layout && !rooms && strings(part(tab), "keys").size() > 1) {
             String next = I18n.format("baseplanner.menu.next"), prev = I18n.format("baseplanner.menu.previous");
             bx -= chipWidth(next);
             small(next, bx, y + 2, mx, my, buttons, () -> step(1));
@@ -924,7 +954,7 @@ final class PictureMenu {
             p.f.drawStringWithShadow(l, tx, ty, Theme.INK);
             ty += 10;
         }
-        p.lock(host, label, SettingsColumn.bool(i, "locked"), p.X + p.w - 6, y + 1, key);
+        if (!ROOMS.equals(tab)) p.lock(host, label, SettingsColumn.bool(i, "locked"), p.X + p.w - 6, y + 1, key);
         for (String l : lines(at(c, 1), nw, 2)) {
             p.f.drawString(l, tx, ty + 1, Theme.GLOW);
             ty += 10;
@@ -976,7 +1006,8 @@ final class PictureMenu {
             if (blank) p.f.drawString(I18n.format("baseplanner.menu.look"), p.X + 4, y + 3, Theme.argb("btn-hi"));
             List<String[]> of = new ArrayList<>();
             of.add(new String[] { "", I18n.format("baseplanner.menu.all") });
-            for (String f : strings(menu(tab), "families")) of.add(new String[] { f, f });
+            for (String f : ROOMS.equals(tab) ? strings(i, "families") : strings(menu(tab), "families"))
+                of.add(new String[] { f, f });
             y = chips(p, "family:", of, family, y + 16, f -> family = f);
             String q = look.trim()
                 .toLowerCase(Locale.ROOT);

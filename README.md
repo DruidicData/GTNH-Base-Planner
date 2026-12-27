@@ -42,7 +42,8 @@ time.
    **Palette generator...** makes blocks for every part from one colour and a scheme. **Materials** lists every
    block to gather, with counts, stacks and the stage each needs.
    **Rooms** has a small map of the floor: click a room and change it underneath (name, accent and light-bar
-   blocks, floor design, centrepiece). Ctrl-click or **Pick several** changes rooms together, and **Copy look
+   blocks, and from pictures its floor design, centrepiece or a machine to fit). The list finds a room by name, shows
+   only the changed ones, and opens a room where you click it; corridors and tunnels share one line. Ctrl-click or **Pick several** changes rooms together, and **Copy look
    to...** gives a room's look to others. Type a width and length to size a room (or its building, or all rooms at
    once), or pick a machine to fit; the walls move and the plot grows to fit. **Light** shows how much of the indoor air is lit enough to stop mobs, by height.
    With **NEI**, point at any block in the planner (a part, the picker, the materials list, a room's swatch, a

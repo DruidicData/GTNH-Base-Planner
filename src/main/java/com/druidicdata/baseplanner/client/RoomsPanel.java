@@ -34,6 +34,11 @@ final class RoomsPanel {
 
         /** Opens the block picker for a room's accent or light bars; choosing sends op with the block as ref. */
         void pickRoomBlock(String title, JsonObject current, JsonObject op);
+
+        /** Opens the pictures of a choice for the rooms picked: floor, piece or fit. */
+        void openRoomChoices(String k);
+
+        PictureMenu pictureMenu();
     }
 
     private RoomsPanel() {}
@@ -54,6 +59,11 @@ final class RoomsPanel {
     private static int floor;
     private static final Set<String> PICKED = new LinkedHashSet<>();
     private static boolean several, list;
+    // the corridors' line picked in place of rooms, and the line open in the list folded away
+    private static boolean hall, shut;
+    // the list: the words looked for, and whether only changed rooms show
+    private static String find = "";
+    private static boolean only;
     // copying a look: the room it comes from, and the rooms picked to have it ("storey|first name")
     private static JsonObject from;
     private static final Set<String> TARGETS = new LinkedHashSet<>();
@@ -63,11 +73,15 @@ final class RoomsPanel {
     }
 
     private static boolean marked(JsonObject r) {
-        return from != null ? TARGETS.contains(key(r)) : PICKED.contains(str(r, "orig"));
+        return from != null ? TARGETS.contains(key(r)) : !hall && PICKED.contains(str(r, "orig"));
     }
 
     private static void press(JsonObject r, boolean add) {
         String k = str(r, "orig");
+        // (in the list, a click on the one line open folds it away)
+        boolean same = !hall && !add && !several && PICKED.size() == 1 && PICKED.contains(k);
+        shut = list && same && !shut;
+        hall = false;
         if (from != null) {
             if (!key(r).equals(key(from)) && !TARGETS.remove(key(r))) TARGETS.add(key(r));
         } else if (add || several) {
@@ -77,6 +91,12 @@ final class RoomsPanel {
             PICKED.clear();
             PICKED.add(k);
         }
+    }
+
+    private static void pressHalls() {
+        if (from != null) return;
+        shut = list && hall && !shut;
+        hall = true;
     }
 
     private static List<JsonObject> rows(JsonObject group) {
@@ -140,6 +160,9 @@ final class RoomsPanel {
             floor = storey(group);
             PICKED.clear();
         }
+        find = "";
+        only = false;
+        shut = true; // (so it opens, even if it was open)
         press(rows(group).get(n), add);
     }
 
@@ -149,7 +172,8 @@ final class RoomsPanel {
             if (n-- != 0) continue;
             floor = SettingsColumn.num(r, "f");
             from = null;
-            several = false;
+            several = hall = only = false;
+            find = "";
             PICKED.clear();
             press(r, false);
         }
@@ -250,19 +274,38 @@ final class RoomsPanel {
                 b.add("rooms:floor:" + f, str(g, "label"), f == floor, true, null, () -> {
                     if (f == floor) return;
                     floor = f;
+                    hall = false;
                     PICKED.clear();
                 });
             }
             yy = b.end();
         } else if (!str(group, "label").isEmpty())
             yy = note(I18n.format("baseplanner.rooms.alike", str(group, "label")), X, yy, cw);
-        if (maps) yy = new Buttons(col, X, yy, cw, mx, my)
-            .add("rooms:map", I18n.format("baseplanner.rooms.map"), !list, true, null, () -> list = false)
-            .add("rooms:list", I18n.format("baseplanner.rooms.list"), list, true, null, () -> list = true)
-            .end();
-        yy = list || !maps ? list(col, rs, maps, X, yy, cw, mx, my)
-            : map(col, block(group, "map"), rs, X, yy, cw, mx, my);
-        if (from != null) return copy(col, rooms, rs, act, X, yy, cw, mx, my);
+        JsonObject halls = block(group, "halls");
+        hall &= halls != null;
+        int n = halls != null && SettingsColumn.bool(halls, "changed") ? 1 : 0;
+        for (JsonObject r : rs) if (SettingsColumn.bool(r, "changed")) n++;
+        only &= n > 0;
+        if (maps) {
+            Buttons b = new Buttons(col, X, yy, cw, mx, my)
+                .add("rooms:map", I18n.format("baseplanner.rooms.map"), !list, true, null, () -> list = false)
+                .add("rooms:list", I18n.format("baseplanner.rooms.list"), list, true, null, () -> list = true);
+            if (list) b.add(
+                "rooms:only",
+                I18n.format("baseplanner.rooms.only", n),
+                only,
+                n > 0,
+                "baseplanner.rooms.only.help",
+                () -> only = !only);
+            yy = b.end();
+        }
+        Editor editor = y -> hall ? hallEditor(col, halls, act, X, y, cw, mx, my)
+            : editor(col, rooms, rs, maps, act, X, y, cw, mx, my);
+        if (from != null) {
+            if (list) return list(col, rs, null, null, X, copy(col, rooms, rs, act, X, yy, cw, mx, my), cw, mx, my);
+            return copy(col, rooms, rs, act, X, map(col, block(group, "map"), rs, null, X, yy, cw, mx, my), cw, mx, my);
+        }
+        if (maps && !list) yy = map(col, block(group, "map"), rs, halls, X, yy, cw, mx, my);
         JsonObject first = null;
         for (JsonObject r : rs) if (first == null && marked(r)) first = r;
         if (maps) {
@@ -275,18 +318,25 @@ final class RoomsPanel {
                 "baseplanner.rooms.several.help",
                 () -> {
                     several = !several;
-                    if (!several) {
+                    if (!several && one != null) {
                         PICKED.clear();
                         PICKED.add(str(one, "orig"));
                     }
                 });
             yy = more(b, rs, one, like -> {
+                hall = shut = false;
                 PICKED.clear();
                 for (JsonObject r : like) PICKED.add(str(r, "orig"));
             });
         }
-        yy = editor(col, rooms, rs, maps, act, X, yy, cw, mx, my);
+        yy = list || !maps ? list(col, rs, halls, editor, X, yy, cw, mx, my) : editor.draw(yy);
         return floor == 0 ? courtyards(col, block(rooms, "yards"), act, X, yy, cw) : yy;
+    }
+
+    /** The settings of what is picked, drawn from y; gives the y under them. */
+    private interface Editor {
+
+        int draw(int y);
     }
 
     // the courtyards with a way in, on the ground floor: a look of its own for each (none in an older core)
@@ -338,7 +388,7 @@ final class RoomsPanel {
             "baseplanner.rooms.whole.help",
             () -> mark.accept(rs));
         List<JsonObject> like = new ArrayList<>();
-        for (JsonObject r : rs) if (str(r, "kind").equals(str(one, "kind"))) like.add(r);
+        if (one != null) for (JsonObject r : rs) if (str(r, "kind").equals(str(one, "kind"))) like.add(r);
         if (like.size() > 1) b.add(
             "rooms:kind",
             I18n.format("baseplanner.rooms.kind", like.size()),
@@ -365,11 +415,26 @@ final class RoomsPanel {
     }
 
     // walls, doorways, corridors and courts, as rooms.js MAP numbers them from -1 down
+    private static final int HALL = -3;
     private static final int[] PLAN = { 0xFF6B7382, 0xFFB0964A, 0xFF343A46, 0xFF274030 };
 
-    // the floor's map: every room in its accent colour, with its number; those picked ringed in yellow
-    private static int map(SettingsColumn col, JsonObject map, List<JsonObject> rs, int X, int yy, int cw, int mx,
-        int my) {
+    // a room's name on as many lines as it takes, at a scale: null where it doesn't fit in w by h
+    private static List<String> nameLines(String name, double w, double h, float s) {
+        FontRenderer f = Draw.font();
+        List<String> out = new ArrayList<>();
+        for (String word : name.split(" ")) {
+            if (f.getStringWidth(word) * s > w) return null;
+            String last = out.isEmpty() ? null : out.get(out.size() - 1) + " " + word;
+            if (last != null && f.getStringWidth(last) * s <= w) out.set(out.size() - 1, last);
+            else out.add(word);
+        }
+        return out.size() * 9 * s <= h ? out : null;
+    }
+
+    // the floor's map: every room in its accent colour, with its name (its number where that doesn't fit); those
+    // picked ringed in yellow
+    private static int map(SettingsColumn col, JsonObject map, List<JsonObject> rs, JsonObject halls, int X, int yy,
+        int cw, int mx, int my) {
         int w = SettingsColumn.num(map, "w"), l = SettingsColumn.num(map, "l");
         if (w <= 0 || l <= 0) return yy;
         double k = Math.min((cw - 2) / (double) w, Math.min(190, col.h - 40) / (double) l);
@@ -379,7 +444,8 @@ final class RoomsPanel {
         Draw.rect(x0, y0, mw, mh, 0xFF14161B);
         double ring = Math.max(k, 1.5);
         Draw.quads();
-        for (int i = 0; i < q.length; i += 5) if (q[i] < 0) cell(x0, y0, k, q, i, 0, PLAN[Math.min(3, -1 - q[i])]);
+        for (int i = 0; i < q.length; i += 5)
+            if (q[i] < 0) cell(x0, y0, k, q, i, 0, hall && q[i] == HALL ? Theme.GLOW : PLAN[Math.min(3, -1 - q[i])]);
         for (int i = 0; i < q.length; i += 5) if (q[i] >= 0) {
             JsonObject r = rs.get(q[i]);
             if (from != null && key(r).equals(key(from))) cell(x0, y0, k, q, i, ring, 0xFFFFFFFF);
@@ -402,21 +468,33 @@ final class RoomsPanel {
             boolean half = Draw.halfText()
                 && (SettingsColumn.num(r, "l") * k < 10 || SettingsColumn.num(r, "w") * k < f.getStringWidth(t) + 5);
             float s = half ? 0.5f : 1;
+            double nw = SettingsColumn.num(r, "w") * k - 3, nh = SettingsColumn.num(r, "l") * k - 2;
+            List<String> lines = nameLines(str(r, "name"), nw, nh, 1);
+            if (lines != null) s = 1;
+            else if (Draw.halfText() && (lines = nameLines(str(r, "name"), nw, nh, 0.5f)) != null) s = 0.5f;
+            else lines = java.util.Collections.singletonList(t);
             GL11.glPushMatrix();
-            GL11.glTranslated(px - f.getStringWidth(t) * s / 2, py - 4 * s, 0);
+            GL11.glTranslated(px, py - (lines.size() * 9 - 1) * s / 2, 0);
             GL11.glScalef(s, s, 1);
-            f.drawStringWithShadow(t, 0, 0, 0xFFFFFFFF);
+            for (int i = 0; i < lines.size(); i++)
+                f.drawStringWithShadow(lines.get(i), -f.getStringWidth(lines.get(i)) / 2, 9 * i, 0xFFFFFFFF);
             if (SettingsColumn.bool(r, "changed")) {
-                Draw.rect(f.getStringWidth(t), -2, 4, 4, 0xFF000000);
-                Draw.rect(f.getStringWidth(t) + 1, -1, 2, 2, Theme.GLOW);
+                int right = (f.getStringWidth(lines.get(0)) + 1) / 2;
+                Draw.rect(right, -2, 4, 4, 0xFF000000);
+                Draw.rect(right + 1, -1, 2, 2, Theme.GLOW);
             }
             GL11.glPopMatrix();
         }
         int over = roomAt(q, (mx - x0) / k, (my - y0) / k);
         col.area("rooms:plan", x0, y0, mw, mh, () -> {
-            int n = roomAt(q, (col.clickX - x0 + 0.5) / k, (col.clickY - y0 + 0.5) / k);
+            double cx = (col.clickX - x0 + 0.5) / k, cy = (col.clickY - y0 + 0.5) / k;
+            int n = roomAt(q, cx, cy);
+            if (n < 0 && halls != null && at(q, cx, cy) == HALL) pressHalls();
             if (n >= 0) press(rs.get(n), GuiScreen.isCtrlKeyDown() || GuiScreen.isShiftKeyDown());
-        }, over >= 0 ? tip(rs.get(over), over + 1) : null);
+        },
+            over >= 0 ? tip(rs.get(over), over + 1)
+                : halls != null && at(q, (mx - x0) / k, (my - y0) / k) == HALL ? Draw.wrap(str(halls, "name"), 220)
+                    : null);
         return y0 + mh + 5;
     }
 
@@ -430,41 +508,206 @@ final class RoomsPanel {
     }
 
     private static int roomAt(int[] q, double x, double z) {
-        for (int i = 0; i < q.length; i += 5)
-            if (q[i] >= 0 && x >= q[i + 1] && x < q[i + 1] + q[i + 3] && z >= q[i + 2] && z < q[i + 2] + q[i + 4])
-                return q[i];
-        return -1;
+        return Math.max(-1, at(q, x, z));
     }
 
-    // the rooms, a line each: number, accent, name, a mark if changed, size
-    private static int list(SettingsColumn col, List<JsonObject> rs, boolean add, int X, int yy, int cw, int mx,
-        int my) {
+    // what is at a point of the map: a room's place in the list, or one of MAP; 0 and up are rooms, -99 is nothing
+    private static int at(int[] q, double x, double z) {
+        for (int i = 0; i < q.length; i += 5)
+            if (x >= q[i + 1] && x < q[i + 1] + q[i + 3] && z >= q[i + 2] && z < q[i + 2] + q[i + 4]) return q[i];
+        return -99;
+    }
+
+    // the rooms, a line each: number, accent, name, a mark if changed, size. Over them words to look for; under the
+    // last
+    // of those picked its editor (null while a look is copied); and at the end the corridors, all as one
+    private static int list(SettingsColumn col, List<JsonObject> rs, JsonObject halls, Editor editor, int X, int yy,
+        int cw, int mx, int my) {
         FontRenderer f = Draw.font();
+        String typed = col.editing("rooms-find");
+        if (typed != null) find = typed;
+        col.textBox("rooms-find", find, X, yy, cw, s -> find = s);
+        if (find.isEmpty() && typed == null)
+            f.drawString(I18n.format("baseplanner.rooms.find"), X + 4, yy + 3, Theme.argb("btn-hi"));
+        yy += 17;
+        int last = -1, shown = 0;
+        if (editor != null && !shut && !hall)
+            for (int n = 0; n < rs.size(); n++) if (marked(rs.get(n)) && listed(rs.get(n))) last = n;
         for (int n = 0; n < rs.size(); n++) {
             JsonObject r = rs.get(n);
-            boolean on = marked(r), over = mx >= X && my >= yy && mx < X + cw && my < yy + 12 && col.inside(mx, my);
-            if (on || over) Draw.rect(X, yy, cw, 12, on ? Theme.GLOW : Theme.HI);
-            int ink = on ? Theme.argb("pri-ink") : Theme.INK, mute = on ? ink : Theme.MUTE;
-            String t = String.valueOf(n + 1), size = str(r, "w") + " \u00d7 " + str(r, "l");
-            f.drawString(t, X + 14 - f.getStringWidth(t), yy + 2, mute);
-            Draw.rect(X + 17, yy + 2, 8, 8, 0xFF000000);
-            Draw.rect(X + 18, yy + 3, 6, 6, colour(block(r, "accent")));
-            int sw = f.getStringWidth(size);
-            f.drawString(size, X + cw - 2 - sw, yy + 2, mute);
-            boolean changed = SettingsColumn.bool(r, "changed");
-            if (changed) Draw.rect(X + cw - 9 - sw, yy + 4, 3, 3, on ? ink : Theme.GLOW);
-            f.drawString(Draw.fit(str(r, "name"), cw - 42 - sw), X + 29, yy + 2, ink);
-            col.area(
+            if (!listed(r)) continue;
+            shown++;
+            line(
+                col,
                 "roomrow:" + n,
+                String.valueOf(n + 1),
+                r,
+                str(r, "w") + " \u00d7 " + str(r, "l"),
+                marked(r),
+                () -> press(r, GuiScreen.isCtrlKeyDown() || GuiScreen.isShiftKeyDown()),
                 X,
                 yy,
                 cw,
-                12,
-                () -> press(r, add && (GuiScreen.isCtrlKeyDown() || GuiScreen.isShiftKeyDown())),
-                null);
+                mx,
+                my);
             yy += 12;
+            if (n == last) yy = editor.draw(yy + 2) + 2;
         }
+        if (halls != null && editor != null && listed(halls)) {
+            shown++;
+            String all = I18n.format("baseplanner.rooms.together", SettingsColumn.num(halls, "n"));
+            line(col, "rooms:halls", "", halls, all, hall, RoomsPanel::pressHalls, X, yy, cw, mx, my);
+            yy += 12;
+            if (hall && !shut) yy = editor.draw(yy + 2);
+        }
+        if (shown == 0) yy = note(I18n.format("baseplanner.rooms.noneNamed"), X, yy, cw);
         return yy + 5;
+    }
+
+    private static boolean listed(JsonObject r) {
+        java.util.Locale any = java.util.Locale.ROOT;
+        return (!only || SettingsColumn.bool(r, "changed")) && str(r, "name").toLowerCase(any)
+            .contains(
+                find.trim()
+                    .toLowerCase(any));
+    }
+
+    private static void line(SettingsColumn col, String name, String t, JsonObject r, String size, boolean on,
+        Runnable click, int X, int yy, int cw, int mx, int my) {
+        FontRenderer f = Draw.font();
+        boolean over = mx >= X && my >= yy && mx < X + cw && my < yy + 12 && col.inside(mx, my);
+        if (on || over) Draw.rect(X, yy, cw, 12, on ? Theme.GLOW : Theme.HI);
+        int ink = on ? Theme.argb("pri-ink") : Theme.INK, mute = on ? ink : Theme.MUTE, sw = f.getStringWidth(size);
+        f.drawString(t, X + 14 - f.getStringWidth(t), yy + 2, mute);
+        Draw.rect(X + 17, yy + 2, 8, 8, 0xFF000000);
+        Draw.rect(X + 18, yy + 3, 6, 6, colour(block(r, "accent")));
+        f.drawString(size, X + cw - 2 - sw, yy + 2, mute);
+        if (SettingsColumn.bool(r, "changed")) Draw.rect(X + cw - 9 - sw, yy + 4, 3, 3, on ? ink : Theme.GLOW);
+        f.drawString(Draw.fit(str(r, "name"), cw - 42 - sw), X + 29, yy + 2, ink);
+        col.area(name, X, yy, cw, 12, click, null);
+    }
+
+    // ------------------------------------------------------------------------------------------------- the choices
+
+    /**
+     * Floor, centrepiece or machine for the rooms picked, as a setting of the picture menus; null if they have none.
+     */
+    static JsonObject item(JsonObject rooms, String k) {
+        List<JsonObject> rs = chosen(rooms, k);
+        JsonObject choices = rooms == null ? null : block(rooms, "choices");
+        if (rs.isEmpty() || choices == null
+            || "piece".equals(k) && !rs.get(0)
+                .has("piece"))
+            return null;
+        JsonObject i = new JsonObject();
+        String label = I18n.format("baseplanner.rooms.pick." + k);
+        i.addProperty("label", label);
+        i.addProperty(
+            "title",
+            label + ": "
+                + (rs.size() > 1 ? I18n.format("baseplanner.rooms.count", rs.size()) : str(rs.get(0), "name")));
+        i.addProperty("help", I18n.format("baseplanner.rooms.pick." + k + ".help"));
+        i.addProperty("value", same(rs, r -> {
+            if (!"fit".equals(k)) return str(r, k);
+            JsonObject want = block(r, "want");
+            return want != null && str(want, "w").equals(str(want, "l")) ? str(want, "w") : "";
+        }));
+        i.add("choices", choices.get(k));
+        i.add("families", rooms.get("families"));
+        return i;
+    }
+
+    // the rooms picked on the floor shown (for a machine: those that can be sized)
+    private static List<JsonObject> chosen(JsonObject rooms, String k) {
+        List<JsonObject> out = new ArrayList<>();
+        if (rooms == null || hall || from != null) return out;
+        for (JsonElement g : SettingsColumn.arr(rooms, "groups"))
+            if (storey(g.getAsJsonObject()) == floor) for (JsonObject r : rows(g.getAsJsonObject()))
+                if (marked(r) && (!"fit".equals(k) || SettingsColumn.bool(r, "sizable"))) out.add(r);
+        return out;
+    }
+
+    /** One of those choices made. */
+    static void choose(JsonObject rooms, String k, String value, Actions act) {
+        List<JsonObject> rs = chosen(rooms, k);
+        if (rs.isEmpty()) return;
+        JsonObject op = op("fit".equals(k) ? "size" : k, rs);
+        if ("fit".equals(k)) {
+            op.addProperty("w", Integer.parseInt(value));
+            op.addProperty("l", Integer.parseInt(value));
+        } else op.addProperty("value", value);
+        act.room(op);
+    }
+
+    // the three choices in the editor, each with a picture of the one in use
+    private static int pictures(SettingsColumn col, JsonObject rooms, Actions act, int X, int yy, int cw, int mx,
+        int my) {
+        FontRenderer f = Draw.font();
+        int w = (cw - 6) / 3, ih = Math.round((w - 2) * 2 / 3f), h = ih + 24, x = X;
+        for (String k : new String[] { "floor", "piece", "fit" }) {
+            JsonObject i = item(rooms, k);
+            if (i == null) continue;
+            String value = str(i, "value"), word = null, full = null;
+            for (JsonElement e : SettingsColumn.arr(i, "choices")) {
+                JsonArray c = e.getAsJsonArray();
+                if (c.get(0)
+                    .getAsString()
+                    .equals(value))
+                    full = c.get(1)
+                        .getAsString();
+            }
+            if ("~".equals(value)) word = I18n.format("baseplanner.rooms.mixed");
+            else if (full == null) word = I18n.format("baseplanner.rooms.pickOne");
+            else word = value.isEmpty() ? I18n.format("baseplanner.rooms.asBuilding.short") : full;
+            boolean over = mx >= x && my >= yy && mx < x + w && my < yy + h && col.inside(mx, my);
+            PictureMenu menu = act.pictureMenu();
+            Draw.rect(x, yy, w, h, over || k.equals(menu.shown()) ? Theme.GLOW : Theme.LO);
+            Draw.rect(x + 1, yy + 1, w - 2, h - 2, Theme.PLATE);
+            menu.example(i, x + 1, yy + 1, w - 2, ih);
+            String label = I18n.format("baseplanner.rooms.tile." + k);
+            f.drawString(Draw.fit(label, w - 6), x + 3, yy + ih + 3, Theme.INK);
+            f.drawString(Draw.fit(word, w - 6), x + 3, yy + ih + 13, Theme.MUTE);
+            col.area(
+                "room:" + k,
+                x,
+                yy,
+                w,
+                h,
+                () -> act.openRoomChoices(k),
+                Draw.wrap(str(i, "label") + ": " + (full == null ? word : full), 220));
+            x += w + 3;
+        }
+        return x == X ? yy : yy + h + 4;
+    }
+
+    // the corridors and tunnels: a pair of colours for all of them, on every floor
+    private static int hallEditor(SettingsColumn col, JsonObject halls, Actions act, int X, int yy, int cw, int mx,
+        int my) {
+        boolean changed = SettingsColumn.bool(halls, "changed");
+        Draw.rect(X, yy, cw, 1, Theme.RULE);
+        yy += 4;
+        Draw.font()
+            .drawString(Draw.fit(str(halls, "name"), cw), X, yy + 3, Theme.INK);
+        yy = note(I18n.format(changed ? "baseplanner.rooms.halls.own" : "baseplanner.rooms.halls"), X, yy + 15, cw);
+        List<JsonObject> one = java.util.Collections.singletonList(halls);
+        for (String which : new String[] { "accent", "bar" })
+            yy = colourRow(col, which, one, str(halls, "name"), () -> {
+                JsonObject op = new JsonObject();
+                op.addProperty("do", "halls");
+                return op;
+            }, act, X, yy, cw, mx, my);
+        return new Buttons(col, X, yy, cw, mx, my).add(
+            "rooms:clear",
+            I18n.format("baseplanner.rooms.halls.clear"),
+            false,
+            changed,
+            "baseplanner.rooms.halls.clear.help",
+            () -> {
+                JsonObject op = new JsonObject();
+                op.addProperty("do", "halls");
+                act.room(op);
+            })
+            .end();
     }
 
     // ------------------------------------------------------------------------------------------------- copying a look
@@ -540,55 +783,15 @@ final class RoomsPanel {
             op.addProperty("value", v);
             act.room(op);
         }) + 4;
+        boolean pics = block(rooms, "choices") != null;
+        if (pics) yy = pictures(col, rooms, act, X, yy, cw, mx, my);
         int bx = X + LABEL, bw = cw - LABEL;
-        for (String which : new String[] { "accent", "bar" }) {
-            label(which, X, yy);
-            String title = I18n.format("baseplanner.rooms." + which);
-            JsonObject b = block(r, which);
-            boolean one = !"~".equals(
-                same(
-                    rs,
-                    o -> str(block(o, which), "id") + ":"
-                        + str(block(o, which), "meta")
-                        + str(block(o, which), "glow")));
-            boolean over = mx >= bx && my >= yy && mx < bx + bw && my < yy + 18 && col.inside(mx, my);
-            Draw.sunk(bx, yy, bw, 18);
-            if (over) Draw.rect(bx, yy, bw, 1, Theme.GLOW);
-            int sx = bx + 1;
-            for (int n = 0; n < (one ? 1 : Math.min(3, rs.size())); n++) {
-                JsonObject o = block(rs.get(n), which);
-                if (o != null) BlockIcon.draw(
-                    str(o, "id"),
-                    SettingsColumn.num(o, "meta"),
-                    str(o, "color"),
-                    SettingsColumn.bool(o, "glow"),
-                    sx,
-                    yy + 1,
-                    16);
-                sx += 17;
-            }
-            String text = one ? str(b, "label") : I18n.format("baseplanner.rooms.mixed");
-            f.drawString(Draw.fit(text, bx + bw - sx - 4), sx + 2, yy + 5, Theme.INK);
-            List<String> tip = new ArrayList<>(Draw.wrap("\u00a7e" + title, 220));
-            tip.addAll(Draw.wrap(text, 220));
-            tip.add("\u00a77" + I18n.format("baseplanner.blocks.change"));
-            if (one && b != null) {
-                tip = NeiLink.hint(tip);
-                if (over) NeiLink.offer(str(b, "id"), SettingsColumn.num(b, "meta"), bx, yy, bw, 18);
-            }
-            col.area("room:" + which, bx, yy, bw, 18, () -> {
-                JsonObject op = op("block", rs);
-                op.addProperty("which", which);
-                act.pickRoomBlock(
-                    title + ": " + (many ? I18n.format("baseplanner.rooms.count", rs.size()) : str(r, "name")),
-                    b,
-                    op);
-            }, tip);
-            yy += 21;
-        }
-        yy = choice(col, "floor", "roomFloor", SettingsColumn.arr(rooms, "floors"), rs, act, X, yy, cw);
+        String who = many ? I18n.format("baseplanner.rooms.count", rs.size()) : str(r, "name");
+        for (String which : new String[] { "accent", "bar" })
+            yy = colourRow(col, which, rs, who, () -> op("block", rs), act, X, yy, cw, mx, my);
+        if (!pics) yy = choice(col, "floor", "roomFloor", SettingsColumn.arr(rooms, "floors"), rs, act, X, yy, cw);
         // the centrepiece, with Fine detail on
-        if (r.has("piece"))
+        if (!pics && r.has("piece"))
             yy = choice(col, "piece", "roomPiece", SettingsColumn.arr(rooms, "pieces"), rs, act, X, yy, cw);
         label("size", X, yy);
         if (sized.isEmpty()) {
@@ -609,26 +812,28 @@ final class RoomsPanel {
             sizeBoxes(col, "roomSize", want, now[0], now[1], () -> op("size", sized), act, bx, yy, mx, my);
             yy += 17;
             // a size that holds a multiblock, with room for hatches and walkways
-            label("orfit", X, yy);
-            JsonArray opts = new JsonArray();
-            opts.add(pair("", I18n.format("baseplanner.rooms.fit")));
-            for (JsonElement e : SettingsColumn.arr(rooms, "fits")) {
-                JsonArray m = e.getAsJsonArray();
-                opts.add(
-                    pair(
-                        m.get(1)
-                            .getAsString(),
-                        m.get(0)
-                            .getAsString()));
+            if (!pics) {
+                label("orfit", X, yy);
+                JsonArray opts = new JsonArray();
+                opts.add(pair("", I18n.format("baseplanner.rooms.fit")));
+                for (JsonElement e : SettingsColumn.arr(rooms, "fits")) {
+                    JsonArray m = e.getAsJsonArray();
+                    opts.add(
+                        pair(
+                            m.get(1)
+                                .getAsString(),
+                            m.get(0)
+                                .getAsString()));
+                }
+                col.dropdown("roomFit", opts, "", bx, yy, bw, X, cw, v -> {
+                    if (v.isEmpty()) return;
+                    JsonObject op = op("size", sized);
+                    op.addProperty("w", Integer.parseInt(v));
+                    op.addProperty("l", Integer.parseInt(v));
+                    act.room(op);
+                });
+                yy += 17;
             }
-            col.dropdown("roomFit", opts, "", bx, yy, bw, X, cw, v -> {
-                if (v.isEmpty()) return;
-                JsonObject op = op("size", sized);
-                op.addProperty("w", Integer.parseInt(v));
-                op.addProperty("l", Integer.parseInt(v));
-                act.room(op);
-            });
-            yy += 17;
             if (!many) yy = sizeNote(r, X, yy, cw);
         }
         // the building it is in, whose size its front room keeps
@@ -668,6 +873,52 @@ final class RoomsPanel {
                 TARGETS.clear();
             });
         return buttons.end();
+    }
+
+    // the accent or the light bars of these, as a button that opens the block picker; the block goes with the change
+    private static int colourRow(SettingsColumn col, String which, List<JsonObject> rs, String who,
+        java.util.function.Supplier<JsonObject> of, Actions act, int X, int yy, int cw, int mx, int my) {
+        int bx = X + LABEL, bw = cw - LABEL;
+        FontRenderer f = Draw.font();
+        JsonObject r = rs.get(0);
+        label(which, X, yy);
+        String title = I18n.format("baseplanner.rooms." + which);
+        JsonObject b = block(r, which);
+        boolean one = !"~".equals(
+            same(
+                rs,
+                o -> str(block(o, which), "id") + ":" + str(block(o, which), "meta") + str(block(o, which), "glow")));
+        boolean over = mx >= bx && my >= yy && mx < bx + bw && my < yy + 18 && col.inside(mx, my);
+        Draw.sunk(bx, yy, bw, 18);
+        if (over) Draw.rect(bx, yy, bw, 1, Theme.GLOW);
+        int sx = bx + 1;
+        for (int n = 0; n < (one ? 1 : Math.min(3, rs.size())); n++) {
+            JsonObject o = block(rs.get(n), which);
+            if (o != null) BlockIcon.draw(
+                str(o, "id"),
+                SettingsColumn.num(o, "meta"),
+                str(o, "color"),
+                SettingsColumn.bool(o, "glow"),
+                sx,
+                yy + 1,
+                16);
+            sx += 17;
+        }
+        String text = one ? str(b, "label") : I18n.format("baseplanner.rooms.mixed");
+        f.drawString(Draw.fit(text, bx + bw - sx - 4), sx + 2, yy + 5, Theme.INK);
+        List<String> tip = new ArrayList<>(Draw.wrap("\u00a7e" + title, 220));
+        tip.addAll(Draw.wrap(text, 220));
+        tip.add("\u00a77" + I18n.format("baseplanner.blocks.change"));
+        if (one && b != null) {
+            tip = NeiLink.hint(tip);
+            if (over) NeiLink.offer(str(b, "id"), SettingsColumn.num(b, "meta"), bx, yy, bw, 18);
+        }
+        col.area("room:" + which, bx, yy, bw, 18, () -> {
+            JsonObject op = of.get();
+            op.addProperty("which", which);
+            act.pickRoomBlock(title + ": " + who, b, op);
+        }, tip);
+        return yy + 21;
     }
 
     // a dropdown for the rooms picked: what they share, or Mixed

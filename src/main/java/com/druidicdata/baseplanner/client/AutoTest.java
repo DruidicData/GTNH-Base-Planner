@@ -594,12 +594,18 @@ final class AutoTest {
         net.minecraft.world.World w = checked();
         // every cell, air too: WorldEdit pastes the air, so the flat world's ground inside the base must be gone
         int cells = 0, same = 0, solid = 0, solidSame = 0, sameMeta = 0, solidMeta = 0;
+        int turned = 0; // grass the base keeps the light from, gone to dirt since (the game does that by itself)
         String first = null;
         for (int x = 0; x < b.width; x++) for (int y = 0; y < b.height; y++) for (int z = 0; z < b.length; z++) {
             Object want = block.invoke(s, x, y, z);
             int wx = Placement.x0 + x, wy = Placement.y0 + y, wz = Placement.z0 + z;
             net.minecraft.block.Block got = w.getBlock(wx, wy, wz);
             boolean air = want == net.minecraft.init.Blocks.air;
+            if (want == net.minecraft.init.Blocks.grass && got == net.minecraft.init.Blocks.dirt
+                && w.getBlockLightOpacity(wx, wy + 1, wz) > 2) {
+                turned++;
+                got = net.minecraft.init.Blocks.grass;
+            }
             cells++;
             if (!air) solid++;
             if (got == want) {
@@ -621,7 +627,7 @@ final class AutoTest {
         boolean ok = same == cells && solidSame == solid;
         if (!ok && !last) return false;
         BasePlanner.LOG.info(
-            "BASEPLANNER AUTOTEST {} cells={} same={} sameMeta={} solid={} solidSame={} solidMeta={} firstDifference={}",
+            "BASEPLANNER AUTOTEST {} cells={} same={} sameMeta={} solid={} solidSame={} solidMeta={} grassToDirt={} firstDifference={}",
             what,
             cells,
             same,
@@ -629,6 +635,7 @@ final class AutoTest {
             solid,
             solidSame,
             solidMeta,
+            turned,
             first);
         if (ok && what.startsWith("build") && solidMeta != solid) ok = false; // Build now sets every block's meta
         if (!ok)
@@ -782,6 +789,7 @@ final class AutoTest {
                 click(screen.findBox());
                 for (char c : "moat".toCharArray()) screen.keyTyped(c, 0);
                 step = 48;
+                wait = 10; // (until it is drawn)
                 break;
             }
             case 48: {
@@ -1039,23 +1047,33 @@ final class AutoTest {
                 if (!String.valueOf(s.get("roomOverrides"))
                     .contains(picked))
                     throw new IllegalStateException("the accent is not " + picked + ": " + s.get("roomOverrides"));
-                if (!inView("select:roomFloor")) break;
-                click(col.where("select:roomFloor"));
-                if (col.dropdown() == null) throw new IllegalStateException("the floor design dropdown did not open");
+                if (!inView("room:floor")) break;
+                click(col.where("room:floor"));
+                if (!"floor".equals(
+                    screen.menu()
+                        .shown()))
+                    throw new IllegalStateException("the floor designs did not open");
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui rooms gallery");
                 step = 78;
+                wait = 60; // a picture of it
                 break;
             }
             case 78: {
-                int[] d = col.dropdown();
-                screen.mouseClicked(d[0] + 10, d[1] + 2 * 11 + 5, 0);
+                if (scrolls == 0) shot("rooms-gallery.png");
+                if (!inView(screen.menu().body, "pick:floor:tiles")) break;
+                click(screen.menu().body.where("pick:floor:tiles"));
                 step = 79;
                 break;
             }
             case 79: {
                 if (!settled()) break;
                 if (!String.valueOf(s.get("roomOverrides"))
-                    .contains("\"floor\""))
+                    .contains("\"floor\":\"tiles\""))
                     throw new IllegalStateException("no floor design: " + s.get("roomOverrides"));
+                if (!screen.menu()
+                    .galleryOpen()) throw new IllegalStateException("the floor designs closed with the change");
+                screen.menu()
+                    .closeGallery();
                 BasePlanner.LOG
                     .info("BASEPLANNER AUTOTEST ui rooms: {} {}", s.get("roomNames"), s.get("roomOverrides"));
                 step = floorMap() == null ? 120 : 140; // (a core from before the map has only the list)
@@ -1118,6 +1136,7 @@ final class AutoTest {
                 break;
             }
             case 144: {
+                if (scrolls == 0) shot("rooms-copy.png");
                 if (!inView("rooms:copygo")) break;
                 click(col.where("rooms:copygo"));
                 step = 145;
@@ -1140,6 +1159,7 @@ final class AutoTest {
                 break;
             }
             case 146: {
+                if (scrolls == 0) shot("rooms-several.png");
                 if (!inView("rooms:clear")) break;
                 click(col.where("rooms:clear"));
                 step = 147;
@@ -1152,7 +1172,100 @@ final class AutoTest {
                     || !"{}".equals(String.valueOf(s.get("roomNames"))))
                     throw new IllegalStateException("the rooms were not reset: " + s.get("roomOverrides"));
                 BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui room map OK: picked, copied to all, reset");
+                step = 148;
+                wait = 10;
+                break;
+            }
+            case 148: { // the list: a room opens in place, and the corridors' line has a pair of colours
+                if (!inView("rooms:list")) break;
+                click(col.where("rooms:list"));
+                RoomsPanel.pick(screen.roomList(), 1);
+                step = 149;
+                wait = 60; // a picture of it
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui rooms list");
+                break;
+            }
+            case 149: {
+                if (scrolls == 0) shot("rooms-list.png");
+                step = 252;
+                break;
+            }
+            case 255: { // (a castle has no corridors: a ring for these)
+                if (!settled()) break;
+                if (!inView("rooms:halls")) break;
+                click(col.where("rooms:halls"));
+                step = 250;
+                wait = 10;
+                break;
+            }
+            case 256: {
+                if (!settled()) break;
+                if (!"{}".equals(String.valueOf(s.get("roomOverrides"))))
+                    throw new IllegalStateException("the corridors were not reset: " + s.get("roomOverrides"));
+                screen.set("style", new com.google.gson.JsonPrimitive("castle"));
+                step = 257;
+                wait = 10;
+                break;
+            }
+            case 257: {
+                if (!settled()) break;
+                RoomsPanel.pick(screen.roomList(), 0);
+                if (!inView("rooms:map")) break;
+                click(col.where("rooms:map"));
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui room list OK: opened in place, found, corridors");
                 step = 120;
+                wait = 10;
+                break;
+            }
+            case 250: {
+                if (!inView("room:accent")) break;
+                click(col.where("room:accent"));
+                for (char c : "black concrete".toCharArray()) screen.keyTyped(c, 0);
+                step = 251;
+                break;
+            }
+            case 251: {
+                if (screen.picker() != null) {
+                    BlockPicker p = screen.picker();
+                    if (p.list() == null || !p.upToDate() || p.where("row:0") == null) break;
+                    click(p.where("row:0"));
+                    wait = 20;
+                    break;
+                }
+                if (!settled()) break;
+                if (!String.valueOf(s.get("roomOverrides"))
+                    .contains("#halls"))
+                    throw new IllegalStateException("the corridors have no colour: " + s.get("roomOverrides"));
+                step = 253;
+                wait = 60; // a picture of it
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui rooms halls");
+                break;
+            }
+            case 253: {
+                if (scrolls == 0) shot("rooms-halls.png");
+                if (!inView("rooms:clear")) break;
+                click(col.where("rooms:clear"));
+                step = 256;
+                wait = 10;
+                break;
+            }
+            case 252: { // words to look for: one line left
+                if (!settled()) break;
+                if (!inView("text:rooms-find")) break;
+                click(col.where("text:rooms-find"));
+                for (char c : "keep".toCharArray()) screen.keyTyped(c, 0);
+                screen.keyTyped('\r', org.lwjgl.input.Keyboard.KEY_RETURN);
+                step = 254;
+                wait = 10;
+                break;
+            }
+            case 254: {
+                int lines = 0;
+                for (int n = 0; n < floorRooms().size(); n++) if (col.where("roomrow:" + n) != null) lines++;
+                if (lines != 1) throw new IllegalStateException("looking for the keep leaves " + lines + " rooms");
+                RoomsPanel.pick(screen.roomList(), 0); // (which clears the words)
+                screen.set("style", new com.google.gson.JsonPrimitive("ring"));
+                step = 255;
                 wait = 10;
                 break;
             }
@@ -1179,15 +1292,17 @@ final class AutoTest {
                     .contains("allRoomSize")) throw new IllegalStateException("All rooms is not locked");
                 sizable = firstRoom("sizable"); // (not a castle's corner tower, which keeps its size)
                 RoomsPanel.pick(screen.roomList(), sizable);
-                if (!inView("select:roomFit")) break;
-                click(col.where("select:roomFit"));
-                if (col.dropdown() == null) throw new IllegalStateException("the machine list did not open");
+                if (!inView("room:fit")) break;
+                click(col.where("room:fit"));
                 step = 122;
+                wait = 10;
                 break;
             }
             case 122: { // the second machine: 5 x 5, so 13 x 13 inside
-                int[] d = col.dropdown();
-                screen.mouseClicked(d[0] + 10, d[1] + 2 * 11 + 5, 0);
+                if (!inView(screen.menu().body, "pick:fit:13")) break;
+                click(screen.menu().body.where("pick:fit:13"));
+                screen.menu()
+                    .closeGallery();
                 step = 123;
                 wait = 10;
                 break;
@@ -2213,7 +2328,7 @@ final class AutoTest {
                         formCheck();
                         step = 40;
                         wait = 5;
-                    } else if (step >= 40 && step < 160) {
+                    } else if (step >= 40 && step < 160 || step >= 250 && step < 260) {
                         ui();
                     } else if (step == 4 && --wait <= 0) {
                         if (SERVER != null) connect(mc);
