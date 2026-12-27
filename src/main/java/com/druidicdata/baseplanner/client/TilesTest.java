@@ -129,7 +129,23 @@ public final class TilesTest {
                         .contains("Quartz"),
                     "quartz is not asked for");
                 AutoTest.onWorldThread(() -> {
-                    player().inventory.addItemStackToInventory(st(Blocks.quartz_block, 0, 2));
+                    // (in LittleTiles' own bag, beside a block of something else)
+                    net.minecraft.item.ItemStack bag = new net.minecraft.item.ItemStack(
+                        (net.minecraft.item.Item) net.minecraft.item.Item.itemRegistry
+                            .getObject("littletiles:littleBag"));
+                    NBTTagCompound in = new NBTTagCompound();
+                    for (String b : new String[] { "minecraft:quartz_block", "minecraft:obsidian" }) {
+                        NBTTagCompound t = new NBTTagCompound();
+                        t.setString("block", b);
+                        t.setInteger("meta", 0);
+                        t.setInteger("count", 8192);
+                        in.setTag(b + "@0", t);
+                    }
+                    bag.setTagCompound(new NBTTagCompound());
+                    bag.getTagCompound()
+                        .setTag("tiles", in);
+                    player().inventory.addItemStackToInventory(bag);
+                    given.merge("minecraft:obsidian|0", 2L * 4096, Long::sum);
                     given.merge("minecraft:quartz_block|0", 2L * 4096, Long::sum);
                     return null;
                 });
@@ -366,7 +382,16 @@ public final class TilesTest {
             for (ItemStack s : player().inventory.mainInventory) {
                 if (s == null) continue;
                 NBTTagCompound t = s.stackTagCompound;
-                if (t != null)
+                if (t != null && t.hasKey("tiles", 10)) {
+                    NBTTagCompound in = t.getCompoundTag("tiles");
+                    for (Object k : in.func_150296_c()) {
+                        NBTTagCompound b = in.getCompoundTag((String) k);
+                        m.merge(
+                            b.getString("block") + "|" + b.getInteger("meta"),
+                            (long) b.getInteger("count"),
+                            Long::sum);
+                    }
+                } else if (t != null)
                     m.merge(t.getString("block") + "|" + t.getInteger("meta"), (long) t.getInteger("count"), Long::sum);
                 else if (Block.getBlockFromItem(s.getItem()) != Blocks.dirt) m.merge(
                     Block.blockRegistry.getNameForObject(Block.getBlockFromItem(s.getItem())) + "|" + s.getItemDamage(),

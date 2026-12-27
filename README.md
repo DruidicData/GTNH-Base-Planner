@@ -94,8 +94,14 @@ Schematica's printer doesn't place LittleTiles, so the mod does. Build the plain
 printer. Then, with the base placed and locked, press **Place tiles** in the Export section and walk through it: the
 details within 5 blocks are placed from your inventory, and the top left says what is still to go and which blocks are
 missing. You pay what the tiles are cut from, by volume; what is left of a block comes back as LittleTiles' own partial
-tiles. **Undo last build** takes them back and returns the materials of every block that has not changed since. To go on
+tiles. Partial tiles go first, then what a LittleTiles bag you carry holds, then whole blocks. **Undo last build** takes them back and returns the materials of every block that has not changed since. To go on
 another day, **Place where it was** puts the plan back on its last spot.
+
+### Pieces of your own
+
+Under **Tiles**, the centrepiece and the monument have a **Your own** group. It lists the schematics (`.schematic`) and 3D
+models (`.obj`, `.stl`, `.vox`) in your schematics folders. Pick one and it stands where a centrepiece or monument would.
+The piece is kept in the plan, so a shared plan has it too.
 
 ### Doors that open
 
@@ -149,9 +155,11 @@ The version comes from the latest git tag. Without one, set it: `VERSION=1.1.0-d
   randomizes as the website does.
 - `./gradlew test` also checks the placing rules against the planner's turn rule (`FacingTest`).
 - `./gradlew runClient -PautotestTiles` tests Place tiles alone, in about 40 seconds: what a survival player pays, gets
-  back and is told, with too little, a full inventory, a claim and a block in the way.
+  back and is told, with too little, from LittleTiles' bag, with a full inventory, a claim and a block in the way.
 - `./gradlew runClient -Pautotest "-PautotestWorks=C:/a.schematic;C:/b.schematic"` builds each base and clicks its doors
   (from both sides), chairs, beds and ladders, puts one of each up again by hand, and undoes it all with a door open.
+  It also pastes dirt paths into a hillside with WorldEdit. Add `-PautotestOwn=C:/statue.schematic` (or a 3D model) to
+  read that file in as a centrepiece and a monument.
 - `./gradlew runClient` (Java 8) and `runClient17`, `runClient21`, `runClient25` start a dev client with
   Schematica, WorldEdit for GTNH and NEI. Add `-Pautotest` and it opens the planner at the main menu, randomizes with a
   fixed seed, saves the base and loads it back with Schematica's reader; changes settings through the screen

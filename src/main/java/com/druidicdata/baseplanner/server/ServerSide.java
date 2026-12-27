@@ -135,6 +135,15 @@ public final class ServerSide {
             .register(new ServerSide.Events());
     }
 
+    /** Once every mod is there: WorldEdit's edits are watched for dirt paths. */
+    public static void ready() {
+        if (Loader.isModLoaded("worldedit")) try {
+            WorldEditPaths.start();
+        } catch (Exception | LinkageError e) {
+            BasePlanner.LOG.error("Could not watch WorldEdit's edits: dirt paths may turn to dirt in hillsides", e);
+        }
+    }
+
     /** From the network thread: handled on the next server tick. */
     public static void receive(EntityPlayerMP p, byte kind, byte[] data) {
         work.add(() -> {

@@ -36,6 +36,10 @@ project.findProperty("autotestBig")?.let { file ->
 project.findProperty("autotestWorks")?.let { files ->
     tasks.withType<JavaExec>().configureEach { systemProperty("baseplanner.autotest.works", files.toString()) }
 }
+// -PautotestOwn=C:/statue.schematic beside it: also reads that file in as a centrepiece and a monument
+project.findProperty("autotestOwn")?.let { file ->
+    tasks.withType<JavaExec>().configureEach { systemProperty("baseplanner.autotest.own", file.toString()) }
+}
 if (project.hasProperty("autotest")) {
     tasks.withType<JavaExec>().configureEach { systemProperty("baseplanner.autotest", "true") }
     // -PautotestMenus: only the picture menus of Plan, Details and Tiles, in about two minutes

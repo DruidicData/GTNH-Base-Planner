@@ -1,18 +1,25 @@
 package com.druidicdata.baseplanner.engine;
 
+import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.PushbackInputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.zip.GZIPInputStream;
 
 import com.caoccao.javet.interop.V8Host;
 import com.caoccao.javet.interop.V8Runtime;
@@ -87,6 +94,58 @@ public final class Engine implements AutoCloseable {
     /** A choice made in them ({key, value}), or the fine detail's mode ({mode}), as JSON. Null if refused. */
     public Future<String> pickMenu(String settingsJson, String opJson) {
         return run(() -> orNull(core.invoke("pickMenu", settingsJson, opJson)));
+    }
+
+    /** The largest file read as a piece of your own, once unzipped. */
+    private static final int OWN_LIMIT = 8 << 20;
+
+    /**
+     * A schematic or 3D model as a piece of the plan's own, chosen for that setting (the planner's readschematic.js):
+     * {settings: the plan or null, note: what to say} as JSON. A model is made so many blocks long.
+     */
+    public Future<String> addOwn(String settingsJson, String key, File file, int blocks) {
+        return run(() -> {
+            byte[] b = read(file);
+            if (b == null) return "{\"settings\":null,\"note\":\"That file is too large to be a piece of your own.\"}";
+            String name = file.getName(), mtl = "";
+            if (name.toLowerCase(Locale.ROOT)
+                .endsWith(".obj")) {
+                File m = new File(file.getParentFile(), name.substring(0, name.length() - 4) + ".mtl");
+                byte[] text = m.isFile() ? read(m) : null;
+                if (text != null) mtl = new String(text, StandardCharsets.UTF_8);
+            }
+            return core.invokeString(
+                "addOwn",
+                settingsJson,
+                key,
+                name,
+                Base64.getEncoder()
+                    .encodeToString(b),
+                blocks,
+                mtl);
+        });
+    }
+
+    /** One of the plan's own pieces taken out. */
+    public Future<String> dropOwn(String settingsJson, String id) {
+        return run(() -> core.invokeString("dropOwn", settingsJson, id));
+    }
+
+    // a file, unzipped if it is zipped; null when it is over the limit
+    private static byte[] read(File file) throws IOException {
+        try (PushbackInputStream in = new PushbackInputStream(new BufferedInputStream(new FileInputStream(file)), 2)) {
+            int a = in.read(), b = in.read();
+            if (b >= 0) in.unread(b);
+            if (a >= 0) in.unread(a);
+            InputStream from = a == 0x1f && b == 0x8b ? new GZIPInputStream(in) : in;
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[1 << 16];
+            for (int n; (n = from.read(buf)) > 0;) {
+                out.write(buf, 0, n);
+                if (out.size() > OWN_LIMIT) return null;
+            }
+            return out.toByteArray();
+        }
     }
 
     /** One setting changed as the page's control changes it; null when the value isn't one it takes. */

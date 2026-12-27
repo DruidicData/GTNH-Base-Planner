@@ -45,6 +45,7 @@ public class BasePlanner {
 
     @Mod.EventHandler
     public void loadComplete(FMLLoadCompleteEvent e) {
+        com.druidicdata.baseplanner.server.ServerSide.ready();
         proxy.loadComplete(e);
     }
 

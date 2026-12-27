@@ -791,6 +791,101 @@ public final class WorksTest {
         return n;
     }
 
+    /** Dirt paths pasted into a hill by WorldEdit stay paths, but not under what stays solid; and undo works. */
+    private static final class Hillside {
+
+        static void check(int x, int z) throws Exception {
+            net.minecraft.block.Block path = net.minecraft.block.Block.getBlockFromName("etfuturum:grass_path"),
+                dirt = net.minecraft.init.Blocks.dirt;
+            int y = 90, n = 5;
+            String got = server(() -> {
+                for (int i = 0; i < n; i++) for (int k = 0; k < n; k++)
+                    for (int h = 0; h < 4; h++) w().setBlock(x + i, y + h, z + k, dirt, 0, 2);
+                com.sk89q.worldedit.world.World world = com.sk89q.worldedit.forge.ForgeWorldEdit.inst.getWorld(w());
+                com.sk89q.worldedit.EditSession e = com.sk89q.worldedit.WorldEdit.getInstance()
+                    .getEditSessionFactory()
+                    .getEditSession(world, -1);
+                e.enableQueue();
+                int id = net.minecraft.block.Block.getIdFromBlock(path);
+                for (int h = 0; h < 4; h++)
+                    for (int i = 0; i < n; i++) for (int k = 0; k < n; k++) if (h < 2 || i + k > 0) e.setBlock(
+                        new com.sk89q.worldedit.Vector(x + i, y + h, z + k),
+                        new com.sk89q.worldedit.blocks.BaseBlock(h == 0 ? id : i + k == 0 ? 1 : 0));
+                e.flushQueue();
+                int paths = 0, over = 0;
+                for (int i = 0; i < n; i++) for (int k = 0; k < n; k++) {
+                    if (w().getBlock(x + i, y, z + k) == path) paths++;
+                    if (i + k > 0 && w().isAirBlock(x + i, y + 1, z + k)) over++;
+                }
+                String s = paths + " paths, " + over + " open";
+                com.sk89q.worldedit.EditSession u = com.sk89q.worldedit.WorldEdit.getInstance()
+                    .getEditSessionFactory()
+                    .getEditSession(world, -1);
+                e.undo(u);
+                u.flushQueue();
+                int back = 0;
+                for (int i = 0; i < n; i++) for (int k = 0; k < n; k++) for (int h = 0; h < 4; h++) {
+                    if (w().getBlock(x + i, y + h, z + k) == dirt) back++;
+                    w().setBlock(x + i, y + h, z + k, net.minecraft.init.Blocks.air, 0, 2);
+                }
+                return s + ", " + back + " dirt after undo";
+            });
+            say("24 paths, 24 open, 100 dirt after undo".equals(got), "WorldEdit into a hillside: " + got);
+        }
+    }
+
+    // a schematic of your own as the centrepiece, through the menu's own list
+    private static void own(java.io.File f) throws Exception {
+        PlannerScreen s = client(() -> {
+            PlannerScreen g = new PlannerScreen(ClientProxy.session());
+            mc.displayGuiScreen(g);
+            return g;
+        });
+        if (!until(
+            1200,
+            () -> ClientProxy.session()
+                .built() != null && !s.isBusy()))
+            throw new IllegalStateException("no base");
+        for (String k : new String[] { "centerpiece", "monument" }) {
+            client(() -> {
+                s.section("tiles");
+                s.menu()
+                    .open("tiles", k);
+                return null;
+            });
+            pause(20);
+            client(() -> {
+                s.addOwn(k, f, 3);
+                return null;
+            });
+            pause(20);
+            until(2400, () -> !s.isBusy());
+            say(
+                ClientProxy.session()
+                    .settings()
+                    .contains("\"" + k + "\":\"own-"),
+                "a piece of your own as the " + k
+                    + " ("
+                    + s.menu().ownNote
+                    + "), "
+                    + ClientProxy.session()
+                        .built().warnings);
+            shot("own-" + k);
+            client(() -> {
+                s.menu()
+                    .toOwn();
+                return null;
+            });
+            pause(10);
+            shot("own-" + k + "-list");
+        }
+        client(() -> {
+            mc.displayGuiScreen(null);
+            return null;
+        });
+        pause(20);
+    }
+
     private static void run() throws Exception {
         pause(60);
         client(() -> {
@@ -807,6 +902,9 @@ public final class WorksTest {
             return null;
         });
         int px = (int) mc.thePlayer.posX, pz = (int) mc.thePlayer.posZ, x0 = px + 4, z0 = pz + 4, y0 = 63;
+        if (cpw.mods.fml.common.Loader.isModLoaded("worldedit")) Hillside.check(px + 4, pz + 4);
+        String own = System.getProperty("baseplanner.autotest.own");
+        if (own != null) own(new java.io.File(own));
         for (String f : FILES.split(";")) {
             String name = new java.io.File(f).getName()
                 .replace(".schematic", "");

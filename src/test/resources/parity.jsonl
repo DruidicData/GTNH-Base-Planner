@@ -43,7 +43,7 @@
 {"kind":"randomize","settings":"{}","seed":702,"tried":1,"sha256":"ca723793c290f59862f847dc50f1e52ccc2283b42ccacf3051d5304bfc8dc101"}
 {"kind":"randomize","settings":"{\"progress\":\"EV\"}","seed":703,"tried":1,"sha256":"f06caad41b758cbf183dbe9784d8d14875d3a3a59e7542166e870587b274a3bc"}
 {"kind":"randomize","settings":"{\"fineDetail\":\"tiles\",\"detailSet\":\"theme\"}","seed":704,"tried":1,"sha256":"f3dfee92e43493ac5c11616535832f73d356eb2d2cdde5f2a6ad8e9682b80621"}
-{"kind":"randomize","settings":"{\"progress\":\"LuV\",\"fineDetail\":\"tiles\",\"detailSet\":\"theme\"}","seed":705,"tried":1,"sha256":"25d07f2d3103ad0a421d86b2717a1774aed016942c22b94628d2051cc2c6aff2"}
+{"kind":"randomize","settings":"{\"progress\":\"LuV\",\"fineDetail\":\"tiles\",\"detailSet\":\"theme\"}","seed":705,"tried":1,"sha256":"6d3ebbbbe5cc02ab77d1b2ea9e2b4caa8ac536b8658ca36c23f6deb48c1f40ca"}
 {"kind":"generate","settings":"{\"style\":\"pavilion\",\"width\":64,\"length\":64,\"rooms\":6,\"fineDetail\":\"tiles\",\"monument\":\"racks\",\"tunnels\":\"shell\"}","sha256":"ee587df4b8471632dab425cc264f5844701489abe9c36b88038f2f49320c0c05"}
 {"kind":"generate","settings":"{\"style\":\"cross\",\"width\":72,\"length\":72,\"rooms\":6,\"fineDetail\":\"tiles\",\"monument\":\"emblem\",\"preset\":\"Industrial\",\"monumentAt\":\"hall\"}","sha256":"4c3fc1c82eaf197c608b457e51690cec0758f74380dbdac93ad9dd19219a8792"}
 {"kind":"generate","settings":"{\"style\":\"castle\",\"width\":64,\"length\":64,\"rooms\":6,\"fineDetail\":\"tiles\",\"monument\":\"dragon\",\"preset\":\"Castle\"}","sha256":"a75fede7dc2241792661972cdee7deec0b0ec8f2dfc705a0a33d427f6963d3f5"}

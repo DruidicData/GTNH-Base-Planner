@@ -1,5 +1,6 @@
 package com.druidicdata.baseplanner.client;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -30,6 +31,14 @@ final class PictureMenu {
 
         /** A choice made in a gallery or with a switch. */
         void pickMenu(JsonObject op);
+
+        /** A file read as a piece of the plan's own, for that setting; a 3D model is made so many blocks long. */
+        void addOwn(String key, File file, int blocks);
+
+        void dropOwn(String id);
+
+        /** Where schematics are kept: the game's folder, and WorldEdit's. */
+        File[] folders();
 
         /** A control of the settings form, by its setting; null if the form has none. */
         JsonObject control(String key);
@@ -68,6 +77,10 @@ final class PictureMenu {
     private String[] over, pointed; // the choice under the mouse, in this frame and the last: {setting, value}
     private String family = "", look = "";
     private boolean side, pinned;
+    /** What to say about the piece of your own read last. */
+    String ownNote = "";
+    private List<File> files; // to pick one from, while the list is open
+    private final Map<String, Integer> blocks = new HashMap<>(); // how long a 3D model is made, by setting
     // the section and setting whose gallery has each setting, and the words each can be found by
     private final Map<String, String[]> galleries = new HashMap<>();
     private final Map<String, String> words = new HashMap<>();
@@ -243,6 +256,8 @@ final class PictureMenu {
         if (!k.equals(key)) {
             body.toTop();
             family = look = "";
+            files = null;
+            ownNote = "";
         }
         body.closeAll();
         tab = t;
@@ -388,6 +403,10 @@ final class PictureMenu {
             return;
         }
         Draw.rect(x, y, w, h, Theme.WELL);
+        if (value.startsWith("own-")) {
+            piece(value, x, y, w, h);
+            return;
+        }
         if (!"own".equals(value)) {
             Draw.font()
                 .drawString("?", x + (w - 5) / 2, y + (h - 7) / 2, Theme.MUTE);
@@ -413,6 +432,121 @@ final class PictureMenu {
             y + (r + 1) * cell,
             colours.getOrDefault(grid.charAt((q & 15) + 16 * (r & 15)), 0xFFA9ADB0));
         Draw.quadsEnd();
+    }
+
+    // a piece of your own, as the core drew it
+    private void piece(String value, int x, int y, int w, int h) {
+        for (JsonElement e : SettingsColumn.arr(menus, "own")) {
+            JsonObject o = e.getAsJsonObject();
+            if (!SettingsColumn.is(o, "key", value)) continue;
+            int pw = o.get("w")
+                .getAsInt(),
+                ph = o.get("h")
+                    .getAsInt();
+            String dots = SettingsColumn.str(o, "dots");
+            JsonArray cs = SettingsColumn.arr(o, "colours");
+            int[] colours = new int[cs.size()];
+            for (int i = 0; i < colours.length; i++) colours[i] = 0xFF000000 | Integer.parseInt(
+                cs.get(i)
+                    .getAsString(),
+                16);
+            double s = Math.min(w / (double) pw, h / (double) ph), left = x + (w - pw * s) / 2,
+                top = y + (h - ph * s) / 2;
+            Draw.quads();
+            for (int j = 0; j < ph; j++) for (int i = 0; i < pw;) { // (a run of one colour at a time)
+                char c = dots.charAt(i + pw * j);
+                int from = i;
+                while (i < pw && dots.charAt(i + pw * j) == c) i++;
+                if (c != ' ')
+                    Draw.quad(left + from * s, top + j * s, left + i * s, top + (j + 1) * s, colours[c - '0']);
+            }
+            Draw.quadsEnd();
+            return;
+        }
+    }
+
+    // the plan's own pieces: a file to add, how large a 3D model is made, and those there are
+    private int own(Pen p, int y) {
+        Draw.rect(p.X, y + 1, p.w, 1, Theme.RULE);
+        y += 6;
+        p.f.drawStringWithShadow(I18n.format("baseplanner.menu.own"), p.X, y, Theme.INK);
+        y += 12;
+        for (String l : Draw.wrap(I18n.format("baseplanner.menu.own.tip"), p.w)) {
+            p.f.drawString(l, p.X, y, Theme.MUTE);
+            y += 10;
+        }
+        y += 2;
+        int n = size(), x = p.X;
+        x += chip(p, "own:add", I18n.format("baseplanner.menu.own.add"), files != null, x, y, () -> {
+            if (files != null) files = null;
+            else find();
+        }) + 6;
+        String models = I18n.format("baseplanner.menu.own.models", n);
+        if (x + 32 + Draw.smallWidth(models) > p.X + p.w) {
+            x = p.X;
+            y += 14;
+        }
+        x += chip(p, "own:less", "-", false, x, y, () -> blocks.put(key, Math.max(1, size() - 1))) + 2;
+        x += chip(p, "own:more", "+", false, x, y, () -> blocks.put(key, Math.min(24, size() + 1))) + 4;
+        Draw.small(models, x, y + (Draw.halfText() ? 4 : 2), Theme.MUTE);
+        y += 16;
+        if (files != null) {
+            if (files.isEmpty()) for (String l : Draw.wrap(I18n.format("baseplanner.menu.own.none"), p.w)) {
+                p.f.drawString(l, p.X, y, Theme.MUTE);
+                y += 10;
+            }
+            for (File f : files) {
+                boolean hover = p.over(p.X, y, p.w, 12);
+                Draw.rect(p.X, y, p.w, 12, hover ? Theme.LO : Theme.WELL);
+                p.f.drawString(Draw.fit(f.getName(), p.w - 8), p.X + 4, y + 2, hover ? Theme.GLOW : Theme.INK);
+                p.c.area("own:file:" + f.getName(), p.X, y, p.w, 12, () -> {
+                    files = null;
+                    host.addOwn(key, f, size());
+                }, tip(f.getPath()));
+                y += 13;
+            }
+            y += 3;
+        }
+        if (!ownNote.isEmpty()) {
+            for (String l : Draw.wrap(ownNote, p.w)) {
+                p.f.drawString(l, p.X, y, Theme.GLOW);
+                y += 10;
+            }
+            y += 3;
+        }
+        List<String[]> of = new ArrayList<>();
+        for (JsonElement e : SettingsColumn.arr(menus, "own")) of.add(
+            new String[] { SettingsColumn.str(e.getAsJsonObject(), "id"),
+                I18n.format("baseplanner.menu.own.drop", SettingsColumn.str(e.getAsJsonObject(), "name")) });
+        return of.isEmpty() ? y : chips(p, "own:drop:", of, "", y, id -> {
+            ownNote = "";
+            host.dropOwn(id);
+        });
+    }
+
+    /** Scrolls to it with its files listed, for the autotest. */
+    void toOwn() {
+        find();
+        body.toEnd();
+    }
+
+    private int size() {
+        return blocks.getOrDefault(key, "monument".equals(key) ? 12 : 3);
+    }
+
+    // the files that can be read, the newest first
+    private void find() {
+        files = new ArrayList<>();
+        for (File d : host.folders()) {
+            File[] in = d.listFiles(
+                (dir, n) -> n.toLowerCase(Locale.ROOT)
+                    .matches(".*\\.(schematic|obj|stl|vox)"));
+            if (in != null) files.addAll(java.util.Arrays.asList(in));
+        }
+        Map<File, Long> when = new HashMap<>();
+        for (File f : files) when.put(f, f.lastModified());
+        files.sort((a, b) -> Long.compare(when.get(b), when.get(a)));
+        if (files.size() > 40) files = new ArrayList<>(files.subList(0, 40));
     }
 
     private void switchAt(Pen p, String k, JsonObject i, int x, int y) {
@@ -856,6 +990,7 @@ final class PictureMenu {
             }
         }
         y = cards(p, key, i, all, y, min);
+        if ("centerpiece".equals(key) || "monument".equals(key)) y = own(p, y + 3);
         if (SettingsColumn.has(i, "drawing")) y = plain(p, SettingsColumn.str(i, "drawing"), y + 3);
         for (String s : strings(i, "subs")) {
             Draw.rect(p.X, y + 1, p.w, 1, Theme.RULE);

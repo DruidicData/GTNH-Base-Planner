@@ -10,14 +10,15 @@ import net.minecraft.nbt.NBTTagCompound;
 
 /**
  * Pays for LittleTiles from a player's inventory, in 1/4096 blocks: from LittleTiles' own partial tiles first, then
- * by breaking whole blocks, whose rest goes back as partial tiles. So what is taken, what is placed and what is given
+ * from its bags, then by breaking whole blocks, whose rest goes back as partial tiles. So what is taken, what is placed
+ * and what is given
  * back always add up.
  */
 final class Purse {
 
     /** The parts LittleTiles cuts a block into. */
     static final int WHOLE = 4096;
-    private static final String PARTIAL = "littletiles:partialTiles";
+    private static final String PARTIAL = "littletiles:partialTiles", BAG = "littletiles:littleBag";
 
     /** A block tiles are cut from. */
     static final class Cut {
@@ -49,9 +50,34 @@ final class Purse {
         return (Item) Item.itemRegistry.getObject(PARTIAL);
     }
 
+    /** The amounts in a LittleTiles bag: a tag for each block, {block, meta, count}; null if it isn't one. */
+    private static NBTTagCompound bag(ItemStack s) {
+        return s != null && s.stackSize == 1
+            && s.stackTagCompound != null
+            && s.stackTagCompound.hasKey("tiles", 10)
+            && s.getItem() == Item.itemRegistry.getObject(BAG) ? s.stackTagCompound.getCompoundTag("tiles") : null;
+    }
+
+    // a block's own tag in a bag, or null
+    private static String inBag(NBTTagCompound bag, Cut c) {
+        for (Object k : bag.func_150296_c()) {
+            NBTTagCompound t = bag.getCompoundTag((String) k);
+            if (t.getInteger("meta") == c.meta && c.name.equals(t.getString("block")) && t.getInteger("count") > 0)
+                return (String) k;
+        }
+        return null;
+    }
+
     /** What a stack holds of a block (the whole stack's), 0 if it is something else. */
     private static long worth(ItemStack s, Cut c) {
         if (s == null || s.stackSize <= 0) return 0;
+        NBTTagCompound bag = bag(s);
+        if (bag != null) {
+            String k = inBag(bag, c);
+            return k == null ? 0
+                : bag.getCompoundTag(k)
+                    .getInteger("count");
+        }
         if (s.getItem() == c.item)
             return s.getItemDamage() == c.meta && (s.stackTagCompound == null || s.stackTagCompound.hasNoTags())
                 ? (long) s.stackSize * WHOLE
@@ -87,10 +113,18 @@ final class Purse {
 
     private static boolean take(ItemStack[] inv, Cut c, int need) {
         int rest = 0; // over from the last partial tiles or block broken
-        for (int pass = 0; pass < 2; pass++) for (int i = 0; i < inv.length && need > 0; i++) {
+        for (int pass = 0; pass < 3; pass++) for (int i = 0; i < inv.length && need > 0; i++) {
             long w = worth(inv[i], c);
-            if (w == 0 || (inv[i].getItem() == c.item) != (pass == 1)) continue;
-            if (pass == 0) {
+            if (w == 0 || (inv[i].getItem() == c.item ? 2 : bag(inv[i]) != null ? 1 : 0) != pass) continue;
+            if (pass == 1) { // (exactly what is needed)
+                NBTTagCompound bag = bag(inv[i]);
+                String k = inBag(bag, c);
+                int n = (int) Math.min(w, need);
+                if (n == w) bag.removeTag(k);
+                else bag.getCompoundTag(k)
+                    .setInteger("count", (int) w - n);
+                need -= n;
+            } else if (pass == 0) {
                 inv[i] = null;
                 need -= (int) w;
             } else {
@@ -125,12 +159,13 @@ final class Purse {
             Cut c = e.getKey();
             long n = e.getValue();
             ItemStack[] inv = p.inventory.mainInventory;
-            for (int i = 0; i < inv.length; i++) if (inv[i] != null && inv[i].getItem() != c.item) {
-                long w = worth(inv[i], c); // partial tiles it already has: into one with these
-                if (w == 0) continue;
-                n += w;
-                inv[i] = null;
-            }
+            for (int i = 0; i < inv.length; i++)
+                if (inv[i] != null && inv[i].getItem() != c.item && bag(inv[i]) == null) {
+                    long w = worth(inv[i], c); // partial tiles it already has: into one with these
+                    if (w == 0) continue;
+                    n += w;
+                    inv[i] = null;
+                }
             for (long blocks = n / WHOLE; blocks > 0;) {
                 ItemStack s = new ItemStack(c.item, 1, c.meta);
                 s.stackSize = (int) Math.min(blocks, s.getMaxStackSize());

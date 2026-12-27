@@ -243,6 +243,43 @@ public class PlannerScreen extends GuiScreen
     }
 
     @Override
+    public void addOwn(String key, java.io.File file, int blocks) {
+        queue(() -> {
+            String before = session.settings();
+            run(
+                session.formEngine()
+                    .addOwn(before, key, file, blocks),
+                o -> {
+                    changing = false;
+                    JsonObject r = parse((String) o);
+                    menu.ownNote = SettingsColumn.str(r, "note");
+                    if (SettingsColumn.has(r, "settings")) {
+                        session.pushUndo(before);
+                        session.setSettings(SettingsColumn.str(r, "settings"));
+                        buildIn = ClientConfig.autoBuild ? ClientConfig.buildDelay : -1;
+                    }
+                    askForm();
+                },
+                "baseplanner.menu.reading");
+        });
+    }
+
+    @Override
+    public void dropOwn(String id) {
+        change(before -> {
+            session.pushUndo(before);
+            return session.formEngine()
+                .dropOwn(before, id);
+        });
+    }
+
+    @Override
+    public java.io.File[] folders() {
+        return WorldEditLink.installed() ? new java.io.File[] { session.schematicsDir(), WorldEditLink.folder() }
+            : new java.io.File[] { session.schematicsDir() };
+    }
+
+    @Override
     public JsonObject control(String key) {
         return controls.get(key);
     }

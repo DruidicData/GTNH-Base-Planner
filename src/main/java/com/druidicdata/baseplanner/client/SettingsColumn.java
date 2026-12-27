@@ -147,6 +147,10 @@ final class SettingsColumn {
         return scroll > 0 && end < y + h - 8;
     }
 
+    void toEnd() {
+        scroll = 1 << 24;
+    }
+
     void toTop() {
         scroll = 0;
         closeAll();
