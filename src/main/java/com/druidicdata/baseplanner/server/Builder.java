@@ -58,6 +58,8 @@ final class Builder {
         final int x, y, z, meta;
         final Block block;
         final NBTTagCompound tile;
+        /** Not a block of the build, but one that a door or the like in its way stood in too. */
+        boolean beside;
 
         Old(int x, int y, int z, Block block, int meta, NBTTagCompound tile) {
             this.x = x;
@@ -319,6 +321,21 @@ final class Builder {
                     continue;
                 }
             }
+            // what was there of a door or the like stands in other blocks too: all of it goes, and comes back
+            WorkingTiles.takeAway(te, o -> {
+                if (o == te) return;
+                NBTTagCompound t = new NBTTagCompound();
+                o.writeToNBT(t);
+                Old b = new Old(
+                    o.xCoord,
+                    o.yCoord,
+                    o.zCoord,
+                    world.getBlock(o.xCoord, o.yCoord, o.zCoord),
+                    world.getBlockMetadata(o.xCoord, o.yCoord, o.zCoord),
+                    t);
+                b.beside = true;
+                old.add(b);
+            });
             // the old tile entity goes first, so a replaced chest or machine drops nothing (the undo keeps it)
             if (te != null) world.removeTileEntity(x, y, z);
             world.setBlock(x, y, z, want, meta, 2);
@@ -352,6 +369,7 @@ final class Builder {
         int most = ServerSide.blocksPerTick;
         for (int k = 0; k < most && undoAt > 0; k++) {
             Old o = old.get(--undoAt);
+            if (!o.beside) WorkingTiles.takeAway(world.getTileEntity(o.x, o.y, o.z), null);
             boolean tile = world.getTileEntity(o.x, o.y, o.z) != null;
             if (tile) world.removeTileEntity(o.x, o.y, o.z);
             world.setBlock(o.x, o.y, o.z, o.block, o.meta, 2);

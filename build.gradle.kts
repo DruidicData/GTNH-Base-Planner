@@ -32,6 +32,10 @@ if (project.hasProperty("autotestTiles")) {
 project.findProperty("autotestBig")?.let { file ->
     tasks.withType<JavaExec>().configureEach { systemProperty("baseplanner.autotest.big", file.toString()) }
 }
+// ./gradlew runClient -PautotestWorks=C:/a.schematic: clicks every door, chair, bed and ladder of it (see WorksTest.java)
+project.findProperty("autotestWorks")?.let { files ->
+    tasks.withType<JavaExec>().configureEach { systemProperty("baseplanner.autotest.works", files.toString()) }
+}
 if (project.hasProperty("autotest")) {
     tasks.withType<JavaExec>().configureEach { systemProperty("baseplanner.autotest", "true") }
     // -PautotestMenus: only the picture menus of Plan, Details and Tiles, in about two minutes

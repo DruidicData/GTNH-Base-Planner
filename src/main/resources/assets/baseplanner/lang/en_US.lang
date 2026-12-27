@@ -329,3 +329,4 @@ baseplanner.perf.spin=Turn the 3D view slowly on its own
 baseplanner.perf.max3d=3D view for bases up to %s blocks
 baseplanner.perf.max3dOff=3D view off (the Map tab still works)
 baseplanner.perf.file=Kept for this computer in config/baseplanner-client.cfg.
+baseplanner.door.stuck=Something is in the way: this door has no room to turn.

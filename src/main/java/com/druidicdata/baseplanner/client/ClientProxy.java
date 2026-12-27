@@ -107,7 +107,8 @@ public class ClientProxy extends CommonProxy {
     @Override
     public void loadComplete(FMLLoadCompleteEvent e) {
         if (TilesTest.on()) TilesTest.start();
-        if (BigTest.on()) BigTest.start();
+        if (WorksTest.on()) WorksTest.start();
+        else if (BigTest.on()) BigTest.start();
         else if (Boolean.getBoolean("baseplanner.autotest")) AutoTest.start();
     }
 
@@ -133,6 +134,17 @@ public class ClientProxy extends CommonProxy {
         while (right.isPressed()) Placement.nudge(0, 1, 0, 0);
         while (up.isPressed()) Placement.nudge(0, 0, 1, 0);
         while (down.isPressed()) Placement.nudge(0, 0, -1, 0);
+    }
+
+    /** A LittleTiles door with no room to turn either way would lose parts of itself: the click is stopped. */
+    @SubscribeEvent
+    public void onClick(net.minecraftforge.event.entity.player.PlayerInteractEvent e) {
+        if (!e.world.isRemote
+            || e.action != net.minecraftforge.event.entity.player.PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK
+            || !com.druidicdata.baseplanner.server.WorkingTiles.stuck(e.world, e.x, e.y, e.z, e.entityPlayer)) return;
+        e.setCanceled(true);
+        e.entityPlayer
+            .addChatComponentMessage(new net.minecraft.util.ChatComponentTranslation("baseplanner.door.stuck"));
     }
 
     @SubscribeEvent
@@ -242,10 +254,12 @@ public class ClientProxy extends CommonProxy {
         }
         ServerLink.tick();
         Placement.tick();
-        if (TilesTest.on() || BigTest.on() || Boolean.getBoolean("baseplanner.autotest")) AutoTest.mute();
+        if (TilesTest.on() || BigTest.on() || WorksTest.on() || Boolean.getBoolean("baseplanner.autotest"))
+            AutoTest.mute();
         AutoTest.tick();
         TilesTest.tick();
         BigTest.tick();
+        if (WorksTest.on()) WorksTest.tick();
     }
 
     static void show() {

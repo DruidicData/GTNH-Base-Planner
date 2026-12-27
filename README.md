@@ -97,6 +97,13 @@ missing. You pay what the tiles are cut from, by volume; what is left of a block
 tiles. **Undo last build** takes them back and returns the materials of every block that has not changed since. To go on
 another day, **Place where it was** puts the plan back on its last spot.
 
+### Doors that open
+
+A base's LittleTiles doors open once the mod has told LittleTiles where their hinges are. It does so by itself when you
+come within 8 blocks, however the base was built. In a world of your own that needs nothing more; on a server, the
+server needs the mod too. A door with no room to turn either way stays as it is and says so. Chairs, beds and ladders
+work without the mod.
+
 The client works on any server, with or without this mod on it.
 
 ## On a server
@@ -143,6 +150,8 @@ The version comes from the latest git tag. Without one, set it: `VERSION=1.1.0-d
 - `./gradlew test` also checks the placing rules against the planner's turn rule (`FacingTest`).
 - `./gradlew runClient -PautotestTiles` tests Place tiles alone, in about 40 seconds: what a survival player pays, gets
   back and is told, with too little, a full inventory, a claim and a block in the way.
+- `./gradlew runClient -Pautotest "-PautotestWorks=C:/a.schematic;C:/b.schematic"` builds each base and clicks its doors
+  (from both sides), chairs, beds and ladders, puts one of each up again by hand, and undoes it all with a door open.
 - `./gradlew runClient` (Java 8) and `runClient17`, `runClient21`, `runClient25` start a dev client with
   Schematica, WorldEdit for GTNH and NEI. Add `-Pautotest` and it opens the planner at the main menu, randomizes with a
   fixed seed, saves the base and loads it back with Schematica's reader; changes settings through the screen

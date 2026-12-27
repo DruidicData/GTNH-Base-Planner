@@ -184,6 +184,7 @@ public final class ServerSide {
         uploads.clear();
         Builder.clear();
         Tiler.clear();
+        WorkingTiles.clear();
     }
 
     static void hello(EntityPlayerMP p) {
@@ -343,6 +344,10 @@ public final class ServerSide {
             for (Runnable r; (r = work.poll()) != null;) r.run();
             Builder.tick(MinecraftServer.getServer());
             Tiler.tick(MinecraftServer.getServer());
+            if (MinecraftServer.getServer()
+                .getTickCounter() % 10 == 0) WorkingTiles.tick(
+                    MinecraftServer.getServer()
+                        .getConfigurationManager().playerEntityList);
         }
 
         @SubscribeEvent(priority = EventPriority.LOWEST)

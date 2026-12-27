@@ -1,11 +1,13 @@
 package com.druidicdata.baseplanner.server;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 import java.util.UUID;
 
 import net.minecraft.block.Block;
@@ -46,6 +48,8 @@ final class Tiler {
     /** The LittleTiles blocks still to place, by cell: as they were sent, and as read once a player is near them. */
     private final Map<Integer, NBTTagCompound> sent = new HashMap<>();
     private final Map<Integer, TileBlock> read = new HashMap<>();
+    /** The metadata of those that have any: which way a bed lies. */
+    private final Map<Integer, Integer> metas = new HashMap<>();
     /** When a refused block may be tried again. */
     private final Map<Integer, Integer> later = new HashMap<>();
     private int placed;
@@ -59,18 +63,24 @@ final class Tiler {
 
         final int dim, x, y, z, meta;
         final Block was;
-        final NBTTagCompound tile;
+        /** The blocks placed with it, itself among them: more than one for a door or a bed. */
+        final List<Laid> set;
+        final TileBlock block;
         final Map<Purse.Cut, Integer> paid;
+        /** What fills it as it was placed. */
+        int[] tiles;
+        boolean gone;
 
-        Laid(int dim, int x, int y, int z, Block was, int meta, NBTTagCompound tile, Map<Purse.Cut, Integer> paid) {
+        Laid(int dim, int x, int y, int z, Block was, int meta, List<Laid> set, TileBlock block, boolean free) {
             this.dim = dim;
             this.x = x;
             this.y = y;
             this.z = z;
             this.was = was;
             this.meta = meta;
-            this.tile = tile;
-            this.paid = paid;
+            this.set = set;
+            this.block = block;
+            paid = free ? Collections.<Purse.Cut, Integer>emptyMap() : block.cost;
         }
     }
 
@@ -94,6 +104,7 @@ final class Tiler {
         w = nbt.getShort("Width");
         h = nbt.getShort("Height");
         l = nbt.getShort("Length");
+        byte[] data = nbt.getByteArray("Data");
         NBTTagList tes = nbt.getTagList("TileEntities", 10);
         for (int i = 0; i < tes.tagCount(); i++) {
             NBTTagCompound t = tes.getCompoundTagAt(i);
@@ -103,7 +114,11 @@ final class Tiler {
                 && ty < h
                 && tz >= 0
                 && tz < l
-                && TileBlock.SAVED_ID.equals(t.getString("id"))) sent.put(tx + w * (tz + l * ty), t);
+                && TileBlock.SAVED_ID.equals(t.getString("id"))) {
+                int i1 = tx + w * (tz + l * ty);
+                sent.put(i1, t);
+                if (i1 < data.length && (data[i1] & 3) != 0) metas.put(i1, data[i1] & 3);
+            }
         }
     }
 
@@ -235,39 +250,45 @@ final class Tiler {
                         read.remove(cell);
                         continue;
                     }
-                    TileBlock t = read.get(cell);
-                    if (t == null) {
-                        t = TileBlock.read(raw);
-                        if (t == null) { // not one of ours, or a block this game lacks
-                            bad++;
-                            continue;
-                        }
-                        read.put(cell, t);
+                    // the block, and those a door or a bed goes on in: all at once or not at all
+                    Map<List<Integer>, TileBlock> set = together(cx, cy, cz);
+                    if (set == null) { // not ours, or a block this game lacks
+                        bad++;
+                        continue;
                     }
-                    if (!was.isReplaceable(world, x, y, z) || world.getTileEntity(x, y, z) != null) {
+                    if (!clear(world, set)) {
                         blocked++;
                         continue;
                     }
                     if (done >= AT_ONCE) continue;
-                    if (!free && !affords(p, t, purse, lack)) continue;
+                    Map<Purse.Cut, Integer> cost = new LinkedHashMap<>();
+                    for (TileBlock t : set.values()) t.cost.forEach((k, n) -> cost.merge(k, n, Integer::sum));
+                    if (!free && !affords(p, cost, purse, lack)) continue;
                     Integer wait = later.get(cell);
                     if (wait != null && server.getTickCounter() < wait) {
                         refused++;
                         continue;
                     }
-                    if (!free && !Purse.take(p, t.cost, false)) {
+                    if (!free && !Purse.take(p, cost, false)) {
                         full = true;
                         continue;
                     }
-                    if (someone(world, x, y, z, t)) continue; // stands in it: once they have moved
-                    if (!place(server, world, p, x, y, z, was, t, free)) {
+                    boolean stands = false; // someone in it: once they have moved
+                    for (Map.Entry<List<Integer>, TileBlock> e : set.entrySet()) {
+                        List<Integer> c = e.getKey();
+                        stands |= someone(world, ox + c.get(0), oy + c.get(1), oz + c.get(2), e.getValue());
+                    }
+                    if (stands) continue;
+                    if (!place(server, world, p, set, cost, free)) {
                         refused++;
                         later.put(cell, server.getTickCounter() + 100);
                     } else {
-                        done++;
-                        placed++;
-                        sent.remove(cell);
-                        read.remove(cell);
+                        done += set.size();
+                        placed += set.size();
+                        for (List<Integer> c : set.keySet()) {
+                            sent.remove(cell(c));
+                            read.remove(cell(c));
+                        }
                         purse.clear();
                     }
                 }
@@ -278,10 +299,51 @@ final class Tiler {
         return MathHelper.floor_double(v);
     }
 
-    private static boolean affords(EntityPlayerMP p, TileBlock t, Map<Purse.Cut, Long> purse,
+    private int cell(List<Integer> c) {
+        return c.get(0) + w * (c.get(2) + l * c.get(1));
+    }
+
+    // A block to place with all that its doors and the like go on in, by their cells; null if one of them can't be read
+    // or
+    // is missing, or they don't fit together
+    private Map<List<Integer>, TileBlock> together(int cx, int cy, int cz) {
+        Map<List<Integer>, TileBlock> set = new LinkedHashMap<>();
+        List<List<Integer>> todo = new ArrayList<>();
+        todo.add(Arrays.asList(cx, cy, cz));
+        while (!todo.isEmpty()) {
+            List<Integer> c = todo.remove(todo.size() - 1);
+            if (set.containsKey(c)) continue;
+            int x = c.get(0), y = c.get(1), z = c.get(2);
+            if (set.size() == 64 || x < 0 || x >= w || y < 0 || y >= h || z < 0 || z >= l) return null;
+            TileBlock t = read.get(cell(c));
+            if (t == null) {
+                NBTTagCompound raw = sent.get(cell(c));
+                t = raw == null ? null : TileBlock.read(raw);
+                if (t == null) return null;
+                read.put(cell(c), t);
+            }
+            set.put(c, t);
+            for (List<Integer> o : t.links) todo.add(Arrays.asList(x + o.get(0), y + o.get(1), z + o.get(2)));
+        }
+        return TileBlock.whole(set) ? set : null;
+    }
+
+    private boolean clear(WorldServer world, Map<List<Integer>, TileBlock> set) {
+        for (List<Integer> c : set.keySet()) {
+            int x = ox + c.get(0), y = oy + c.get(1), z = oz + c.get(2);
+            if (y < 0 || y > 255
+                || !world.blockExists(x, y, z)
+                || !world.getBlock(x, y, z)
+                    .isReplaceable(world, x, y, z)
+                || world.getTileEntity(x, y, z) != null) return false;
+        }
+        return true;
+    }
+
+    private static boolean affords(EntityPlayerMP p, Map<Purse.Cut, Integer> cost, Map<Purse.Cut, Long> purse,
         Map<Purse.Cut, Long> lack) {
         boolean all = true;
-        for (Map.Entry<Purse.Cut, Integer> c : t.cost.entrySet()) {
+        for (Map.Entry<Purse.Cut, Integer> c : cost.entrySet()) {
             Long has = purse.get(c.getKey());
             if (has == null) purse.put(c.getKey(), has = Purse.has(p, c.getKey()));
             if (has >= c.getValue()) continue;
@@ -304,46 +366,84 @@ final class Tiler {
         return false;
     }
 
-    // false if a protection refused it
-    private boolean place(MinecraftServer server, WorldServer world, EntityPlayerMP p, int x, int y, int z, Block was,
-        TileBlock t, boolean free) {
-        if (server.isBlockProtected(world, x, y, z, p)) return false;
-        int wasMeta = world.getBlockMetadata(x, y, z);
-        BlockSnapshot snap = new BlockSnapshot(world, x, y, z, was, wasMeta);
-        world.setBlock(x, y, z, block(), 0, 2);
-        if (ForgeEventFactory.onPlayerBlockPlace(p, snap, ForgeDirection.UP)
-            .isCanceled() || !free && !Purse.take(p, t.cost, true)) {
-            world.setBlock(x, y, z, was, wasMeta, 2);
+    // false if a protection refused any of it: then nothing is placed
+    private boolean place(MinecraftServer server, WorldServer world, EntityPlayerMP p,
+        Map<List<Integer>, TileBlock> set, Map<Purse.Cut, Integer> cost, boolean free) {
+        List<Laid> list = new ArrayList<>();
+        boolean ok = true;
+        for (Map.Entry<List<Integer>, TileBlock> e : set.entrySet()) {
+            List<Integer> c = e.getKey();
+            int x = ox + c.get(0), y = oy + c.get(1), z = oz + c.get(2);
+            if (server.isBlockProtected(world, x, y, z, p)) {
+                ok = false;
+                break;
+            }
+            Block was = world.getBlock(x, y, z);
+            int wasMeta = world.getBlockMetadata(x, y, z);
+            BlockSnapshot snap = new BlockSnapshot(world, x, y, z, was, wasMeta);
+            world.setBlock(x, y, z, block(), metas.getOrDefault(cell(c), 0), 2);
+            list.add(new Laid(dim, x, y, z, was, wasMeta, list, e.getValue(), free));
+            if (ForgeEventFactory.onPlayerBlockPlace(p, snap, ForgeDirection.UP)
+                .isCanceled()) {
+                ok = false;
+                break;
+            }
+        }
+        if (!ok || !free && !Purse.take(p, cost, true)) {
+            for (Laid a : list) world.setBlock(a.x, a.y, a.z, a.was, a.meta, 2);
             return false;
         }
-        NBTTagCompound saved = (NBTTagCompound) t.saved.copy();
-        saved.setInteger("x", x);
-        saved.setInteger("y", y);
-        saved.setInteger("z", z);
-        Builder.putTile(world, x, y, z, saved);
-        world.notifyBlockChange(x, y, z, block());
+        for (Laid a : list) {
+            NBTTagCompound saved = (NBTTagCompound) a.block.saved.copy();
+            saved.setInteger("x", a.x);
+            saved.setInteger("y", a.y);
+            saved.setInteger("z", a.z);
+            Builder.putTile(world, a.x, a.y, a.z, saved);
+        }
+        for (Laid a : list) {
+            world.notifyBlockChange(a.x, a.y, a.z, block());
+            a.tiles = tiles(world, a);
+        }
         boolean first = !laid.containsKey(p.getUniqueID());
-        laid.computeIfAbsent(p.getUniqueID(), k -> new ArrayList<>())
-            .add(
-                new Laid(
-                    dim,
-                    x,
-                    y,
-                    z,
-                    was,
-                    wasMeta,
-                    now(world, x, y, z),
-                    free ? Collections.<Purse.Cut, Integer>emptyMap() : t.cost));
+        laid.computeIfAbsent(p.getUniqueID(), q -> new ArrayList<>())
+            .addAll(list);
         if (first) ServerSide.hello(p); // there is something to undo now
         return true;
     }
 
-    // a block's tile entity as it is now
-    private static NBTTagCompound now(WorldServer world, int x, int y, int z) {
-        TileEntity te = world.getTileEntity(x, y, z);
+    // What fills each sixteenth of a block of tiles now: block, colour and whether it is part of a structure. Not the
+    // tiles themselves, as LittleTiles joins those of a door together when it shuts. Null if it is no block of tiles
+    private static int[] tiles(WorldServer world, Laid a) {
+        TileEntity te = world.getBlock(a.x, a.y, a.z) == block() ? world.getTileEntity(a.x, a.y, a.z) : null;
+        if (te == null) return null;
         NBTTagCompound t = new NBTTagCompound();
-        if (te != null) te.writeToNBT(t);
-        return t;
+        te.writeToNBT(t);
+        int[] out = new int[4096];
+        for (int i = 0; i < t.getInteger("tilesCount"); i++) {
+            NBTTagCompound c = t.getCompoundTag("t" + i);
+            boolean cut = false;
+            for (Object o : c.func_150296_c()) cut |= ((String) o).startsWith("cutout");
+            StringBuilder b = new StringBuilder();
+            for (Object o : new TreeSet<Object>(c.func_150296_c())) {
+                String k = (String) o;
+                // (a slope's shape goes by its whole box)
+                if (cut && (k.startsWith("bBox") || k.startsWith("cutout")) || k.equals("block")
+                    || k.equals("meta")
+                    || k.equals("color")
+                    || k.equals("isStructure"))
+                    b.append(k)
+                        .append('=')
+                        .append(c.getTag(k))
+                        .append(' ');
+            }
+            int is = b.toString()
+                .hashCode() | 1;
+            for (int x = Math.max(0, c.getInteger("bBox0minX")); x < Math.min(16, c.getInteger("bBox0maxX")); x++)
+                for (int y = Math.max(0, c.getInteger("bBox0minY")); y < Math.min(16, c.getInteger("bBox0maxY")); y++)
+                    for (int z = Math.max(0, c.getInteger("bBox0minZ")); z
+                        < Math.min(16, c.getInteger("bBox0maxZ")); z++) out[x + 16 * (z + 16 * y)] += is;
+        }
+        return out;
     }
 
     // how it goes, when that changed: placed, still to place, and what holds up those in reach
@@ -388,19 +488,33 @@ final class Tiler {
         int n = Math.min(100, ServerSide.blocksPerTick);
         for (; n > 0 && !u.list.isEmpty(); n--) {
             Laid a = u.list.remove(u.list.size() - 1);
+            if (a.gone) continue;
             WorldServer world = server.worldServerForDimension(a.dim);
-            // only a block still just as it was placed: one that lost a tile has given that tile already
-            if (world == null || world.getBlock(a.x, a.y, a.z) != block() || !a.tile.equals(now(world, a.x, a.y, a.z)))
-                continue;
-            if (server.isBlockProtected(world, a.x, a.y, a.z, p)) continue;
-            BlockEvent.BreakEvent ev = new BlockEvent.BreakEvent(a.x, a.y, a.z, world, block(), 0, p);
-            MinecraftForge.EVENT_BUS.post(ev);
-            if (ev.isCanceled()) continue;
-            world.removeTileEntity(a.x, a.y, a.z);
-            if (!world.setBlock(a.x, a.y, a.z, a.was == null ? Blocks.air : a.was, a.meta, 3)) continue;
-            world.func_147451_t(a.x, a.y, a.z);
-            Purse.add(give, a.paid);
-            u.back++;
+            // only what is still just as it was placed: a block that lost a tile has given that tile already, and a
+            // door
+            // that stands open stays
+            boolean same = world != null;
+            for (Laid b : a.set) {
+                b.gone = true;
+                same = same && b.tiles != null
+                    && Arrays.equals(b.tiles, tiles(world, b))
+                    && !server.isBlockProtected(world, b.x, b.y, b.z, p);
+            }
+            if (!same) continue;
+            boolean may = true;
+            for (Laid b : a.set) {
+                BlockEvent.BreakEvent ev = new BlockEvent.BreakEvent(b.x, b.y, b.z, world, block(), 0, p);
+                MinecraftForge.EVENT_BUS.post(ev);
+                may &= !ev.isCanceled();
+            }
+            if (!may) continue;
+            for (Laid b : a.set) {
+                world.removeTileEntity(b.x, b.y, b.z);
+                world.setBlock(b.x, b.y, b.z, b.was == null ? Blocks.air : b.was, b.meta, 3);
+                world.func_147451_t(b.x, b.y, b.z);
+                Purse.add(give, b.paid);
+                u.back++;
+            }
         }
         Purse.give(p, give);
         if (u.list.isEmpty()) {
