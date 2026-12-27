@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.36.1 core (90f5bff74882). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.36.1 core (b1d8417357b9). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -21320,10 +21320,10 @@ var PlannerCore = (() => {
         };
         cells((x, z, t) => {
           if (t === FLOOR) {
-            if (room2(x, z).kind !== "corridor") return;
+            if (room2(x, z).kind !== "corridor" || isTunnel(cfg, room2(x, z))) return;
             for (const [s, dx, dz] of DIRS3) if (T(x + dx, z + dz) === WALL && spaced(dx ? z : x, dx ? L : W2) && ![-1, 1].some((a) => T(x + dx + (dx ? 0 : a), z + dz + (dx ? a : 0)) === DOOR)) hang(x, z, s, dx, dz);
           } else if (t === DOOR) for (const [s, dx, dz] of DIRS3) {
-            if (T(x + dx, z + dz) !== OUT) continue;
+            if (T(x + dx, z + dz) !== OUT || T(x - dx, z - dz) === FLOOR && isTunnel(cfg, room2(x - dx, z - dz))) continue;
             for (const a of [-1, 1]) {
               const ax = dx ? 0 : a, az = dx ? a : 0;
               if (T(x + ax, z + az) !== WALL) continue;
