@@ -380,10 +380,11 @@ final class PictureMenu {
     }
 
     // a choice's picture; your own pattern as drawn; "?" where each seed picks
-    private void example(String k, JsonObject i, String value, int x, int y, int w, int h) {
+    private void example(String k, JsonObject i, String value, int x, int y, int w, int h, boolean large) {
         String name = at(choice(i, value), 3);
         if (!name.isEmpty()) {
-            pictures.draw(name, x, y, w, h, w * scale());
+            if (large) pictures.drawLarge(name, x, y, w, h);
+            else pictures.draw(name, x, y, w, h, w * scale());
             return;
         }
         Draw.rect(x, y, w, h, Theme.WELL);
@@ -559,7 +560,7 @@ final class PictureMenu {
         boolean on = "style".equals(key) || p.over(p.X, y, p.w, ih + 4);
         Draw.rect(p.X, y, p.w, ih + 4, on ? Theme.GLOW : Theme.LO);
         Draw.rect(p.X + 1, y + 1, p.w - 2, ih + 2, Theme.PLATE);
-        example("style", i, v, p.X + 2, y + 2, iw, ih);
+        example("style", i, v, p.X + 2, y + 2, iw, ih, true);
         p.f.drawStringWithShadow(Draw.fit(at(choice(i, v), 1), nw - 9), tx, y + 5, Theme.INK);
         int ty = y + 16;
         for (String l : lines(about, nw, (ih - 31) / 9)) {
@@ -582,7 +583,7 @@ final class PictureMenu {
             px = p.X + (p.w - pw) / 2;
         double r = h / 206.0;
         Draw.rect(p.X, y, p.w, h, 0xFF101A22);
-        pictures.draw(SettingsColumn.str(m, "art"), px, y, pw, h, 4096);
+        pictures.drawLarge(SettingsColumn.str(m, "art"), px, y, pw, h);
         JsonObject under = null, at = null;
         boolean in = p.over(px, y, pw, h);
         String sel = SettingsColumn.str(part(t), "id");
@@ -694,7 +695,7 @@ final class PictureMenu {
         if (sel || p.over(p.X, y, p.w, 23)) Draw.rect(p.X - 3, y, p.w + 5, 23, Theme.PLATE);
         if (sel) Draw.rect(p.X - 5, y, 2, 23, Theme.GLOW);
         Draw.rect(p.X, y + 1, 32, 21, 0xFF000000);
-        example(k, i, value, p.X + 1, y + 2, 30, 19);
+        example(k, i, value, p.X + 1, y + 2, 30, 19, false);
         p.f.drawString(Draw.fit(label, nw), p.X + 36, y + 3, Theme.INK);
         p.f.drawString(Draw.fit(word, nw), p.X + 36, y + 13, on ? Theme.GLOW : Theme.MUTE);
         boolean cut = p.f.getStringWidth(label) > nw || p.f.getStringWidth(word) > nw;
@@ -784,7 +785,7 @@ final class PictureMenu {
         int iw = Math.min(180, Math.round(p.w * .44f)), ih = heroHeight(p.w), tx = p.X + iw + 7, nw = p.w - iw - 7,
             ty = y + 1;
         Draw.rect(p.X, y, iw, ih, 0xFF000000);
-        example(key, i, v, p.X + 1, y + 1, iw - 2, ih - 2);
+        example(key, i, v, p.X + 1, y + 1, iw - 2, ih - 2, true);
         for (String l : lines(label, nw - 9, 2)) {
             p.f.drawStringWithShadow(l, tx, ty, Theme.INK);
             ty += 10;
@@ -893,7 +894,7 @@ final class PictureMenu {
             boolean on = v.equals(now), hover = p.over(x, cy, cw, ch);
             Draw.rect(x, cy, cw, ch, on ? Theme.GLOW : hover ? Theme.INK : Theme.LO);
             Draw.rect(x + 1, cy + 1, cw - 2, ch - 2, Theme.PLATE);
-            example(k, i, v, x + 1, cy + 1, cw - 2, ih);
+            example(k, i, v, x + 1, cy + 1, cw - 2, ih, false);
             int ty = cy + ih + 3;
             for (String l : lines(word, cw - 6, 2)) {
                 p.f.drawString(l, x + 4, ty, on ? Theme.GLOW : Theme.INK);
