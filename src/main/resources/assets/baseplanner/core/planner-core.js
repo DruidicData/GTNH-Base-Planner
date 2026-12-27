@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.36.1 core (b1d8417357b9). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.36.1 core (cd62538c5f85). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -2349,6 +2349,11 @@ var PlannerCore = (() => {
       }
       arms2[d] = { r: a.r, pieces };
     }
+    const clearOf = (rooms, a, b2, w) => {
+      const mid2 = Math.floor((a + b2 - w + 1) / 2), ok = (t) => t >= a && t + w - 1 <= b2 && rooms.some(([p2, q]) => p2 <= t && q >= t + w - 1);
+      for (let k2 = 0; k2 <= b2 - a; k2++) for (const t of [mid2 - k2, mid2 + k2]) if (ok(t)) return t;
+      return mid2;
+    };
     const cornerName = { NW: "North-West Lab", NE: "North-East Lab", SW: "South-West Lab", SE: "South-East Lab" };
     for (const c of cornerOrder) {
       const ns = c[0], ew = c[1];
@@ -2377,7 +2382,7 @@ var PlannerCore = (() => {
       const ov = (a0, a1, b0, b1) => [Math.max(a0, b0), Math.min(a1, b1)];
       const [oz0, oz1] = ov(r.z0, r.z1, A2.r.z0, A2.r.z1);
       if (oz1 - oz0 + 1 >= 2) {
-        const w = Math.min(cw, oz1 - oz0 + 1), zc = Math.floor((oz0 + oz1 - w + 1) / 2);
+        const w = Math.min(cw, oz1 - oz0 + 1), zc = clearOf(A2.pieces.map((s) => [s.rects[0].z0, s.rects[0].z1]), oz0, oz1, w);
         const cx0 = ew === "W" ? r.x1 + 2 : A2.r.x1 + 2, cx1 = ew === "W" ? A2.r.x0 - 2 : r.x0 - 2;
         const con = p.add("corridor", `${cornerName[c]} link`, [R(cx0, zc, cx1, zc + w - 1)]);
         const seg2 = A2.pieces.find((s) => s.rects[0].z0 <= zc && s.rects[0].z1 >= zc + w - 1) || A2.pieces[0];
@@ -2386,7 +2391,7 @@ var PlannerCore = (() => {
       }
       const [ox0, ox1] = ov(r.x0, r.x1, B3.r.x0, B3.r.x1);
       if (ox1 - ox0 + 1 >= 2) {
-        const w = Math.min(cw, ox1 - ox0 + 1), xc = Math.floor((ox0 + ox1 - w + 1) / 2);
+        const w = Math.min(cw, ox1 - ox0 + 1), xc = clearOf(B3.pieces.map((s) => [s.rects[0].x0, s.rects[0].x1]), ox0, ox1, w);
         const cz0 = ns === "N" ? r.z1 + 2 : B3.r.z1 + 2, cz1 = ns === "N" ? B3.r.z0 - 2 : r.z0 - 2;
         const con = p.add("corridor", `${cornerName[c]} link`, [R(xc, cz0, xc + w - 1, cz1)]);
         const seg2 = B3.pieces.find((s) => s.rects[0].x0 <= xc && s.rects[0].x1 >= xc + w - 1) || B3.pieces[0];
@@ -2690,11 +2695,12 @@ var PlannerCore = (() => {
     cells.sort((a, b2) => a.d - b2.d);
     const used = cells.slice(0, m);
     if (o.hallCore) {
-      const w = o.hallCore.hs, { i, j } = used[0];
-      p.W += Math.max(0, w - cols[i]);
-      p.L += Math.max(0, w - rows[j]);
-      cols[i] = Math.max(w, cols[i]);
-      rows[j] = Math.max(w, rows[j]);
+      const w = o.hallCore.hs, { i, j } = used[0], more = (n2) => Math.max(0, w - n2) || (n2 - w) % 2;
+      const [a, b2] = p.hallAdd = o.hallCore.add || [more(cols[i]), more(rows[j])];
+      p.W += a;
+      p.L += b2;
+      cols[i] += a;
+      rows[j] += b2;
     }
     const xs = [], zs = [];
     for (let i = 0, x = 1; i < c; i++) {
@@ -4147,6 +4153,10 @@ var PlannerCore = (() => {
     if (opt.atrium) {
       const ring5 = Math.max(2, opt.ring | 0 || 3);
       const dist2 = distTo(opt.atrium, W2, L, ring5 + 2);
+      if (cfg.hallCore?.add) {
+        const g = opt.ground, at7 = opt.atrium.findIndex((v) => v), hub = distTo(g.sid.map((s, i) => s === g.sid[at7] && g.type[i] === FLOOR ? 1 : 0), W2, L, 1);
+        for (let i = 0; i < dist2.length; i++) if (hub[i] <= 1) dist2[i] = Math.min(dist2[i], ring5 + hub[i]);
+      }
       mask = base.map((v, i) => v && dist2[i] > ring5 + 1 ? 1 : 0);
       atrium = { void: opt.atrium, dist: dist2, ring: ring5, base };
     }
@@ -4161,12 +4171,12 @@ var PlannerCore = (() => {
     let best = null;
     for (let t = 0; t < tries; t++) {
       const seed = (cfg.seed | 0) + t * 7919;
-      const g = n ? padLay(generate({ ...cfg, width: w, length: l, seed, pyramidFloor: true }, cm, ca), n) : generate({ ...cfg, width: W2, length: L, seed, tunnelBays: false }, mask, atrium);
+      const g = n ? padLay(generate({ ...cfg, width: w, length: l, seed, pyramidFloor: true }, cm, ca), n) : generate({ ...cfg, width: W2 - (cfg.hallCore?.add?.[0] || 0), length: L - (cfg.hallCore?.add?.[1] || 0), seed, tunnelBays: false }, mask, atrium);
       const rooms = g.spaces.filter((s) => s.area > 0 && s.kind !== "corridor").length;
       g.seedUsed = seed;
-      const score = g.unreachable.length * 1e3 + (g.oddLeft || 0) * 50 - rooms;
+      const tight = n ? 0 : g.tight || 0, score = g.unreachable.length * 1e3 + (g.oddLeft || 0) * 50 + tight * 20 - rooms;
       if (!best || score < best.score) best = { g, score };
-      if (!g.unreachable.length && rooms > 0 && !g.oddLeft) break;
+      if (!g.unreachable.length && rooms > 0 && !g.oddLeft && !tight) break;
     }
     return best.g;
   }
@@ -4673,6 +4683,7 @@ var PlannerCore = (() => {
     }
     if (ringAt) for (const i of ringAt) type[i] = WALL;
     const doors = [];
+    let tight = 0;
     for (const lk of plan.links) {
       const cand = { x: [], z: [] };
       for (let z = 1; z < L - 1; z++) for (let x = 1; x < W2 - 1; x++) {
@@ -4711,6 +4722,7 @@ var PlannerCore = (() => {
         continue;
       }
       const w = fitW(Math.min(lk.width, best.length), best.length);
+      if (w < Math.min(lk.width, 3)) tight++;
       const st2 = Math.floor((best.length - w) / 2);
       for (let j = st2; j < st2 + w; j++) {
         const [x, z] = best[j];
@@ -4927,6 +4939,7 @@ var PlannerCore = (() => {
       ...rounds?.length ? { rounds } : {},
       ...roundLines?.length ? { roundLines } : {},
       spaces: plan.spaces,
+      ...plan.hallAdd ? { hallAdd: plan.hallAdd } : {},
       doors,
       entrances,
       courts,
@@ -4936,6 +4949,7 @@ var PlannerCore = (() => {
       district: !!plan.district,
       ground,
       ...o.odd ? { oddLeft } : {},
+      ...mask && tight ? { tight } : {},
       ...sizeShort ? { sizeShort } : {},
       ...grew ? { grew } : {},
       ...sizeTwins ? { sizeTwins } : {},
@@ -5160,6 +5174,7 @@ var PlannerCore = (() => {
           return;
         }
         const [ax, line] = best.key.split("|");
+        if (best.len < Math.min(o.door, o.corridor, 3)) tight++;
         const w = fitW(Math.min(o.door, best.len), best.len), t0 = best.from + Math.floor((best.len - w) / 2);
         for (let t = t0; t < t0 + w; t++) type[ax === "x" ? at7(+line, t) : at7(t, +line)] = DOOR;
       }
@@ -16470,9 +16485,10 @@ var PlannerCore = (() => {
       }
       const opt = { ground: lays[0], overhang: pad2, atrium: well && k < atrium ? well.void : null, keep: rise ? massMask(rise, lays[0].W, lays[0].L, k, pad2) : null };
       const below = k === 1 && float ? withHalls : lays[k - 1];
+      const hallCore = !fp || S.style !== fp.style ? null : S.style === "cross" ? S.hallCore : S.style === "pavilion" && fp.rooms === S.rooms && lays[0]?.hallAdd ? { add: lays[0].hallAdd } : null;
       let l;
       if (!k) l = padLay(generate({ ...S, noHalls: float, roomSizes: roomSizes(S, 0), buildingSizes: buildingSizes(S), ...grow }), pad2);
-      else if (!opt.keep) l = generateUpper({ ...S, style: fp.style, hallCore: S.style === "cross" && fp.style === "cross" ? S.hallCore : null, rooms: fp.rooms, roomShape: fp.roomShape, seed: fp.seed + 104729 * (bump[k] || 0), roomSizes: roomSizes(S, k) }, below, 12, opt);
+      else if (!opt.keep) l = generateUpper({ ...S, style: fp.style, hallCore, rooms: fp.rooms, roomShape: fp.roomShape, seed: fp.seed + 104729 * (bump[k] || 0), roomSizes: roomSizes(S, k) }, below, 12, opt);
       else l = massFloor(S, fp, k, below, opt, rise, pad2, bump, lays[0]);
       if (!k && S.floors > 1 && (S.atrium | 0) > 1) well = atriumVoid(l, S.hallWell) || false;
       if (!k) rise = massRise(l, S);
