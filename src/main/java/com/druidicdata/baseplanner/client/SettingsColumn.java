@@ -55,7 +55,7 @@ final class SettingsColumn {
 
     private final Actions act;
     int x, y, w, h;
-    private int scroll, content;
+    private int scroll, content, end;
     private final Set<String> collapsed = new HashSet<>(), seen = new HashSet<>();
 
     // what the player is doing: dragging a slider, typing in a number box, choosing from a dropdown
@@ -130,6 +130,11 @@ final class SettingsColumn {
 
     private boolean shown;
 
+    /** Whether it is scrolled past its last line, onto nothing (for the autotest). */
+    boolean pastEnd() {
+        return scroll > 0 && end < y + h - 8;
+    }
+
     void toTop() {
         scroll = 0;
         closeAll();
@@ -183,7 +188,9 @@ final class SettingsColumn {
             yy += 2;
         }
         Draw.unclip();
-        content = yy + scroll - top + 6;
+        content = yy - top + 6; // (top is already moved up by the scroll)
+        end = yy;
+        scroll = Math.max(0, Math.min(scroll, content - h)); // the list may have become shorter
         if (content > h) {
             int bar = Math.max(16, h * h / content), by = y + (h - bar) * scroll / Math.max(1, content - h);
             Draw.rect(x + w - SCROLLBAR, y, 2, h, Theme.RULE);

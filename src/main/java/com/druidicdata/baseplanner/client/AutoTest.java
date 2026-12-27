@@ -941,10 +941,16 @@ final class AutoTest {
                         .size(),
                     SettingsColumn.str(l, "note"));
                 step = 72;
+                scrolls = 0;
                 wait = 60;
                 break;
             }
             case 72: { // the Rooms section: rename the first room
+                // (first, on down at the end of the light section: the list stops there)
+                col.wheel(col.x + 10, col.y + 10, -120);
+                if (++scrolls < 60) break;
+                if (col.pastEnd()) throw new IllegalStateException("the column scrolls past its end");
+                BasePlanner.LOG.info("BASEPLANNER AUTOTEST ui scroll OK: the column stops at its end");
                 screen.showSection("rooms");
                 RoomsPanel.pick(screen.roomList(), 0);
                 scrolls = 0;

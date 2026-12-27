@@ -227,7 +227,7 @@ final class BlockPicker {
             }
         } else f.drawString(I18n.format("baseplanner.starting"), lx + 4, ly + 4, Theme.MUTE);
         Draw.unclip();
-        content = ry + scroll - top + 4;
+        content = ry - top + 4; // (top is already moved up by the scroll)
         scroll = Math.max(0, Math.min(scroll, content - lh));
         if (content > lh) {
             int bar = Math.max(16, lh * lh / content), by = ly + (lh - bar) * scroll / Math.max(1, content - lh);
