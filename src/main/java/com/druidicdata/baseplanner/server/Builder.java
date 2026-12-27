@@ -210,12 +210,20 @@ final class Builder {
     // autosave, and one loaded again while its file is still being written comes back as it was in the file before,
     // without the blocks just set. So they stay until the base is done, and then until it is saved: from then on the
     // file has the whole base whenever it is read. Loading a chunk that is loaded only takes it off the list to
-    // unload.
+    // unload. Those round it stay as well until the build starts: a game that unloads what is out of view at once
+    // (GTNH's does) would let go of them faster than they are loaded, and the build would never start.
     private void keepLoaded() {
         WorldServer world = DimensionManager.getWorld(dim);
         if (world == null) return;
-        for (int cx = ox >> 4; cx <= ox + w - 1 >> 4; cx++) for (int cz = oz >> 4; cz <= oz + l - 1 >> 4; cz++)
-            if (world.theChunkProviderServer.chunkExists(cx, cz)) world.theChunkProviderServer.loadChunk(cx, cz);
+        int rim = rim();
+        for (int cx = (ox >> 4) - rim; cx <= (ox + w - 1 >> 4) + rim; cx++)
+            for (int cz = (oz >> 4) - rim; cz <= (oz + l - 1 >> 4) + rim; cz++)
+                if (world.theChunkProviderServer.chunkExists(cx, cz)) world.theChunkProviderServer.loadChunk(cx, cz);
+    }
+
+    // how many chunks round the base's own are needed: one before the build starts, so their trees grow before it
+    private int rim() {
+        return undoing || at > 0 ? 0 : 1;
     }
 
     /** Whether a build or undo holds this chunk loaded now. */
@@ -262,7 +270,7 @@ final class Builder {
     // Loads the base's chunks that are not, a few a tick; true once all are. Asking the world for a block does not do
     // it everywhere: in GTNH a chunk that is not loaded reads as air, and what is set in it is lost.
     private boolean allLoaded(WorldServer world) {
-        int few = 8, rim = undoing || at > 0 ? 0 : 1; // (with those round it, so their trees grow before the base)
+        int few = 8, rim = rim();
         for (int cx = (ox >> 4) - rim; cx <= (ox + w - 1 >> 4) + rim; cx++)
             for (int cz = (oz >> 4) - rim; cz <= (oz + l - 1 >> 4) + rim; cz++) {
                 if (world.theChunkProviderServer.chunkExists(cx, cz)) continue;

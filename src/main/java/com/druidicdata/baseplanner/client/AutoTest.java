@@ -123,6 +123,20 @@ final class AutoTest {
         LOOKS.add(task);
         try {
             return task.get(60, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (java.util.concurrent.TimeoutException e) { // what the server is at instead
+            for (java.util.Map.Entry<Thread, StackTraceElement[]> t : Thread.getAllStackTraces()
+                .entrySet()) {
+                if (!"Server thread".equals(
+                    t.getKey()
+                        .getName()))
+                    continue;
+                Throwable at = new Throwable(
+                    "the server thread, " + t.getKey()
+                        .getState());
+                at.setStackTrace(t.getValue());
+                BasePlanner.LOG.error("BASEPLANNER AUTOTEST the server did not answer for a minute", at);
+            }
+            throw e;
         } catch (java.util.concurrent.ExecutionException e) {
             throw e.getCause() instanceof Exception ? (Exception) e.getCause() : e;
         }
@@ -436,15 +450,23 @@ final class AutoTest {
         }
     }
 
+    // how far east of the last base the next one goes: a path laid under a block still there turns to dirt
+    private static double apart() {
+        Built b = Placement.current();
+        return Math.max(96, Math.max(b.width, b.length) + 32) + 0.5;
+    }
+
     // the next facing, or the end
     private static void next() {
+        // WorldEdit keeps each paste for its undo: four of a large base with LittleTiles fill the memory
+        Minecraft.getMinecraft().thePlayer.sendChatMessage("//clearhistory");
         if (++facing < 4) {
-            // the next facing on fresh ground, 96 blocks east, with the player there (as a player would stand)
+            // the next facing on fresh ground to the east, with the player there (as a player would stand)
             Minecraft mc = Minecraft.getMinecraft();
             mc.thePlayer.sendChatMessage(
                 "/tp " + mc.thePlayer.getCommandSenderName()
                     + " "
-                    + (Math.floor(mc.thePlayer.posX) + 96.5)
+                    + (Math.floor(mc.thePlayer.posX) + apart())
                     + " "
                     + (GROUND + 1)
                     + " "
@@ -452,12 +474,12 @@ final class AutoTest {
             step = 6;
             wait = 80; // let the chunks there load
         } else {
-            // then Build now, on fresh ground 96 blocks further east
+            // then Build now, on fresh ground further east
             Minecraft mc = Minecraft.getMinecraft();
             mc.thePlayer.sendChatMessage(
                 "/tp " + mc.thePlayer.getCommandSenderName()
                     + " "
-                    + (Math.floor(mc.thePlayer.posX) + 96.5)
+                    + (Math.floor(mc.thePlayer.posX) + apart())
                     + " "
                     + (GROUND + 1)
                     + " "
@@ -550,14 +572,7 @@ final class AutoTest {
 
     // every block of the schematic (as Schematica reads it) against the world WorldEdit pasted into
     private static boolean compare(Built b, boolean last, String what) throws Exception {
-        return onWorldThread(() -> compareHere(b, last, what));
-    }
-
-    private static Built readOf;
-    private static Object read;
-
-    private static boolean compareHere(Built b, boolean last, String what) throws Exception {
-        if (readOf != b) { // (once: a large one takes seconds)
+        if (readOf != b) { // (once, and not on the server's thread: a large one takes seconds)
             read = read(
                 new File(
                     ClientProxy.session()
@@ -565,6 +580,13 @@ final class AutoTest {
                     Placement.fileName()));
             readOf = b;
         }
+        return onWorldThread(() -> compareHere(b, last, what));
+    }
+
+    private static Built readOf;
+    private static Object read;
+
+    private static boolean compareHere(Built b, boolean last, String what) throws Exception {
         Object s = read;
         Class<?> api = Class.forName("com.github.lunatrius.schematica.api.ISchematic");
         java.lang.reflect.Method block = api.getMethod("getBlock", int.class, int.class, int.class),
