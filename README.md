@@ -8,12 +8,9 @@ This is an **optional add-on** for GT New Horizons 2.9 (Minecraft 1.7.10). It is
 blocks, items or recipes and changes no pack settings, so you can add it to an existing world, or take it out, at any
 time.
 
-> **Version 1.0.** The whole planner in game (settings, blocks and themes, rooms, gradients, palettes, light
-> levels, the materials list, NEI), placing in the world, the hand-off to Schematica and WorldEdit, the optional
-> server half (WorldEdit on a dedicated server, and Build now), saved plans and share links, and a 3D view, all
-> drawn in the website's colours. Next, in the planner's
-> [mod plan](https://github.com/DruidicData/base-generator/blob/main/MOD-PLAN.md): testing in a full GTNH 2.9
-> instance and server, and a listing on the GTNH wiki's Additional Mods page. Please report problems in Issues.
+> The whole planner is here: every setting, the materials list, NEI, saved plans and share links, a 3D view, placing in
+> the world, Schematica and WorldEdit, and an optional server half (WorldEdit on a dedicated server, and Build now).
+> Please report problems in Issues.
 
 ## Using it
 

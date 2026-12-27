@@ -172,8 +172,31 @@ final class AutoTest {
     // chunks the game unloaded while Build now or its undo was to hold them: there must be none
     private static final java.util.concurrent.atomic.AtomicInteger DROPPED = new java.util.concurrent.atomic.AtomicInteger();
 
-    /** A slow disk, while Build now is tested: each chunk far from the player takes 60 ms to write. */
+    /**
+     * A slow disk, while Build now is tested: each chunk far from the player takes 60 ms to write. Not while the game
+     * waits for all of it to be written, as JourneyMap has it do when a dimension unloads: that would take minutes.
+     */
     public static final class SlowDisk {
+
+        // the file writer's only boolean: something waits for it to finish
+        private static final java.lang.reflect.Field WAITED_FOR = waitedFor();
+
+        private static java.lang.reflect.Field waitedFor() {
+            for (java.lang.reflect.Field f : net.minecraft.world.storage.ThreadedFileIOBase.class.getDeclaredFields())
+                if (f.getType() == boolean.class) {
+                    f.setAccessible(true);
+                    return f;
+                }
+            throw new IllegalStateException("no flag in ThreadedFileIOBase");
+        }
+
+        private static boolean hurry() {
+            try {
+                return WAITED_FOR.getBoolean(net.minecraft.world.storage.ThreadedFileIOBase.threadedIOInstance);
+            } catch (IllegalAccessException e) {
+                return true;
+            }
+        }
 
         @cpw.mods.fml.common.eventhandler.SubscribeEvent
         public void onUnload(net.minecraftforge.event.world.ChunkEvent.Unload e) {
@@ -198,7 +221,7 @@ final class AutoTest {
                     public byte getId() { // asked for as the tag is written, by the thread that writes the files
                         if (Thread.currentThread()
                             .getName()
-                            .contains("File IO")) try {
+                            .contains("File IO") && !hurry()) try {
                                 Thread.sleep(30); // (asked twice)
                             } catch (InterruptedException x) {
                                 Thread.currentThread()
@@ -419,7 +442,7 @@ final class AutoTest {
             String first = null;
             for (int x = 0; x < b.width; x++) for (int y = 0; y < b.height; y++) for (int z = 0; z < b.length; z++) {
                 int was = before[i], now = after[i++];
-                if (was == now) same++;
+                if (was == now || leaves(was, now)) same++;
                 else if (turf(was) && turf(now)) { // grass the base covered, gone to dirt (Build now left it as it was)
                     same++;
                     turf++;
@@ -525,6 +548,12 @@ final class AutoTest {
     private static int[] before, hidden;
     private static String plan, shareLink;
     private static int tries;
+
+    // the same leaves, but for the game's own mark to look whether they decay (a tree stood there; it goes by itself)
+    private static boolean leaves(int was, int now) {
+        return (was & ~8) == (now & ~8)
+            && net.minecraft.block.Block.getBlockById(was >> 4) instanceof net.minecraft.block.BlockLeavesBase;
+    }
 
     // grass or dirt, as cell() gives them
     private static boolean turf(int c) {
