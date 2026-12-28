@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.36.1 core (88ec1ca37f56). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.36.1 core (c595a89a0844). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -656,7 +656,7 @@ var PlannerCore = (() => {
       return false;
     }
   }
-  function stretchRooms(g, want, max45 = MAX_PLOT, extra = [], opt = {}) {
+  function stretchRooms(g, want, max46 = MAX_PLOT, extra = [], opt = {}) {
     let { W: W2, L, type, sid, ground } = g;
     const { spaces } = g, sym = g.sym || [];
     const W0 = W2, L0 = L;
@@ -773,7 +773,7 @@ var PlannerCore = (() => {
     }
     function insert(ax, line) {
       const n = ax === "x" ? W2 : L, mir = sym.includes(ax) && !line.mid;
-      let k = Math.min(line.k, Math.floor((max45 - n) / (mir ? 2 : 1)));
+      let k = Math.min(line.k, Math.floor((max46 - n) / (mir ? 2 : 1)));
       if (opt.even) k -= k % 2;
       if (k < 1) return false;
       const at7 = line.at, im = n - 1 - at7;
@@ -2889,14 +2889,14 @@ var PlannerCore = (() => {
     for (let z = r.z0 - 1; z <= r.z1 + 1; z++) for (let x = r.x0 - 1; x <= r.x1 + 1; x++) if (gIn(p, x, z)) p.occ[x + z * p.W] = 1;
     return spaces[main];
   }
-  function runs(a, b2, m, gap2, min42, rand) {
+  function runs(a, b2, m, gap2, min43, rand) {
     const len = b2 - a + 1;
-    m = Math.max(0, Math.min(m, Math.floor((len + gap2) / (min42 + gap2))));
+    m = Math.max(0, Math.min(m, Math.floor((len + gap2) / (min43 + gap2))));
     if (!m) return [];
     const free = len - gap2 * (m - 1), w = [];
     for (let i = 0; i < m; i++) w.push(1 + (rand() * 2 - 1) * 0.3);
     const sum = w.reduce((s, v) => s + v, 0);
-    let parts = w.map((v) => Math.max(min42, Math.floor(free * v / sum)));
+    let parts = w.map((v) => Math.max(min43, Math.floor(free * v / sum)));
     let left = free - parts.reduce((s, v) => s + v, 0);
     for (let i = 0; left > 0; i = (i + 1) % m, left--) parts[i]++;
     while (left < 0) {
@@ -6494,6 +6494,8 @@ var PlannerCore = (() => {
   };
   var HUNG = /ladder|torch|sign|vine|lever|button|tripwire/i;
   var hung = (p) => !!p && HUNG.test(p.id);
+  var LADDER = { 2: "0,-1", 3: "0,1", 4: "-1,0", 5: "1,0" };
+  var hungOn = (p, dx, dz) => hung(p) && !(p.id === "minecraft:ladder" && LADDER[p.meta] && LADDER[p.meta] !== `${dx},${dz}`);
   function addLines(model, lines2, o) {
     const { W: W2, L, H: H2, vox, pal } = model, WL = W2 * L, made5 = /* @__PURE__ */ new Map(), blocks2 = { ...DETAIL_BLOCKS, ...o.blocks };
     const next = (i, dx, dz) => {
@@ -6557,7 +6559,7 @@ var PlannerCore = (() => {
         continue;
       }
       const p = pal[vox[i]], near2 = SIDES2.map(([s, dx, dz]) => [s, next(i, dx, dz)]);
-      const free = !near2.some(([, j]) => j >= 0 && vox[j] && HUNG.test(pal[vox[j]].id)) && !!q.line && !((q.line.flags | 0) & (4 | 16));
+      const held2 = near2.some(([, j], n2) => j >= 0 && vox[j] && hungOn(pal[vox[j]], SIDES2[n2][1], SIDES2[n2][2])), free = !held2 && !!q.line && !((q.line.flags | 0) & (4 | 16));
       if (q.kind === "panel" || q.kind === "slats") {
         const over = vox[i + WL], under = vox[i - WL];
         if (free && whole(p) && !under && (!over || whole(pal[over]))) open.set(i, near2);
@@ -6574,7 +6576,7 @@ var PlannerCore = (() => {
         continue;
       }
       if (dull(p) && free) open.set(i, near2.filter(([s, j]) => (j < 0 || !vox[j]) && (!q.sides || q.sides.includes(s))));
-      else if (may(q.full) && p && !p.glow && !p.light && p.shape == null) vox[i] = q.full;
+      else if (!held2 && may(q.full) && p && !p.glow && !p.light && p.shape == null) vox[i] = q.full;
     }
     let n = 0;
     for (const [i, near2] of open) {
@@ -18976,8 +18978,70 @@ var PlannerCore = (() => {
     }
   }
 
+  // ../../docs/js/corbels.js
+  var { abs: abs40, hypot: hypot35, max: max39, min: min36, atan2: atan227, PI: PI27 } = Math;
+  var RINGS3 = [0.02, 0.36, 0.66];
+  var RIBS = 8;
+  function corbelAt(x, h, z, R4, D, tech) {
+    const r = hypot35(x, z), g = h - D;
+    if (g > -0.5) {
+      if (g > 1.75) return null;
+      if (g < 0.25) return r < 0.3 ? "body" : null;
+      if (g < 0.5) return r < 0.5 ? "ink" : null;
+      if (g < 1.375) return hypot35(r, g - 0.875) < 0.52 ? "line" : null;
+      return r < 0.14 + (1.75 - g) * 0.2 ? "ink" : null;
+    }
+    const t = (h - 1) / (D - 1.5), wide2 = 0.28 + (R4 - 0.28) * max39(0, 1 - t) ** 0.85;
+    for (const q of RINGS3) {
+      const a = 1 + q * (D - 1.5), e = h - a;
+      if (e < 0 || e >= 0.5 || q && D < 5 && q > 0.5) continue;
+      const mid2 = e >= 0.125 && e < 0.375;
+      if (r < wide2 + (mid2 && tech ? 0.14 : 0.26)) return r > wide2 - 0.3 ? mid2 && tech ? "line" : "ink" : "body";
+      return null;
+    }
+    const turn = abs40(atan227(abs40(z), abs40(x))) / (2 * PI27) * RIBS, off = abs40(turn - 0.5 - Math.round(turn - 0.5)) * (2 * PI27 / RIBS) * r;
+    if (off < 0.14 + wide2 * 0.03 && r < wide2 + 0.14) return r > wide2 - 0.2 ? "ink" : "body";
+    return r < wide2 ? "body" : null;
+  }
+  function planCorbels({ notes, cfg, palette: palette2, v, add: add2, inside, idx, is }) {
+    const all = /* @__PURE__ */ new Set();
+    for (const q of notes || []) {
+      if (q.kind !== "corbel") continue;
+      for (const i of q.blocks) all.add(i);
+      if (!cfg.turretCorbels || q.D < 4) continue;
+      const tech = cfg.pillarCarve === "tech" || !!cfg.fasciaLines, ink = [palette2.frame, palette2.supportCap, palette2.pillar, palette2.wall].find((p) => p && dull(p) && !is(p, q.mat)) || q.mat, reach2 = Math.ceil(q.R + 1);
+      const x0 = Math.floor(q.x) - reach2, z0 = Math.floor(q.z) - reach2;
+      for (let h = 1; h <= q.D + 2; h++) for (let z = z0; z <= z0 + 2 * reach2 + 1; z++) for (let x = x0; x <= x0 + 2 * reach2 + 1; x++) {
+        const y = q.floor - 1 - h, i = idx(x, y, z);
+        if (!inside(x, y, z) || !q.ok(x, z) || v(x, y, z) && !q.blocks.has(i)) continue;
+        const at7 = (a, b2, c) => corbelAt(x + ((a >> 1) + 0.5) / 8 - q.x, h + (7 - (b2 >> 1) + 0.5) / 8, z + ((c >> 1) + 0.5) / 8 - q.z, q.R, q.D, tech);
+        let some = false, full = true;
+        for (let n = 0; n < 512; n++) {
+          const c = at7((n & 7) * 2, (n >> 6) * 2, (n >> 3 & 7) * 2);
+          if (c) some = true;
+          if (c !== "body") full = false;
+        }
+        if (!some) {
+          if (v(x, y, z)) add2(x, y, z, "grooves", "a corbel", "none", null, { clear: true });
+          continue;
+        }
+        if (full && v(x, y, z)) continue;
+        add2(x, y, z, "grooves", "Turret corbel", `corbel|${tech}|${q.R}|${q.D}|${x - q.x}|${h}|${z - q.z}`, (m) => {
+          const lit = m.line.light > 0 && /glowstone|lantern|lamp|light/i.test(m.line.id) ? m.block("amber") : m.line;
+          const f = (a, b2, c) => {
+            const k = at7(a, b2, c);
+            return k === "body" ? m.body : k === "ink" ? m.ink : k ? lit : null;
+          };
+          f.half = true;
+          return { at: f };
+        }, { air: true, mat: q.mat, ink, line: q.line, outside: true });
+      }
+    }
+    return all;
+  }
+
   // ../../docs/js/joints.js
-  var { abs: abs40, max: max39, min: min36, round: round10, floor: floor36, hypot: hypot35, atan2: atan227, PI: PI27 } = Math;
+  var { abs: abs41, max: max40, min: min37, round: round10, floor: floor36, hypot: hypot36, atan2: atan228, PI: PI28 } = Math;
   function netOf({ T, SID, list, w, kind, pitch }) {
     const tubes = /* @__PURE__ */ new Map(), half3 = 8 * w, reach2 = 16 * (w / 2 + 1);
     for (const t of list) {
@@ -19023,7 +19087,7 @@ var PlannerCore = (() => {
       }
       s[e] = m.c;
       m.zones.push([s.c - reach2, s.c + reach2]);
-      for (const f of ["lo", "hi"]) if (abs40(abs40(s.c - m[f]) - half3) < 9 && (f === "lo" ? s.c > m.lo - 1 : s.c < m.hi + 1) && m.ends[f] === "cap") m.meets[f].push([s, e]);
+      for (const f of ["lo", "hi"]) if (abs41(abs41(s.c - m[f]) - half3) < 9 && (f === "lo" ? s.c > m.lo - 1 : s.c < m.hi + 1) && m.ends[f] === "cap") m.meets[f].push([s, e]);
     }
     for (const m of all) for (const f of ["lo", "hi"]) {
       const by = m.meets[f];
@@ -19042,20 +19106,20 @@ var PlannerCore = (() => {
       s.cuts.push((x, z) => -side3(x, z));
     }
     for (const s of all) {
-      const z = s.zones.map(([a, b2]) => [max39(a, s.lo), min36(b2, s.hi)]).sort((a, b2) => a[0] - b2[0]), parts = [];
+      const z = s.zones.map(([a, b2]) => [max40(a, s.lo), min37(b2, s.hi)]).sort((a, b2) => a[0] - b2[0]), parts = [];
       let at7 = s.lo;
       for (const [a, b2] of z) {
         if (a > at7) parts.push([at7, a, false]);
         const last = parts[parts.length - 1];
         if (b2 <= at7) continue;
         if (last?.[2] && a < last[1]) last[1] = b2;
-        else parts.push([max39(a, at7), b2, true]);
+        else parts.push([max40(a, at7), b2, true]);
         at7 = b2;
       }
       if (at7 < s.hi) parts.push([at7, s.hi, false]);
       s.parts = parts;
       s.ribs = [...new Set(parts.flatMap(([a, b2, met]) => {
-        const n = met && kind !== "arcade" ? 1 : max39(1, round10((b2 - a) / pitch));
+        const n = met && kind !== "arcade" ? 1 : max40(1, round10((b2 - a) / pitch));
         return Array.from({ length: n + 1 }, (_, i) => i * 2 > n ? b2 - 8 * round10((n - i) * (b2 - a) / n / 8) : a + 8 * round10(i * (b2 - a) / n / 8));
       }))];
     }
@@ -19070,7 +19134,7 @@ var PlannerCore = (() => {
       if (r) return r;
       spots.set(key2, r = { bend: 9, run: [], end: null });
       for (const s of near2) {
-        const o = { half: half3, T, flat: s.flat, pitch: look2.pitch, bay: 0 }, t = s.ew ? x : z, a = abs40((s.ew ? z : x) - s.c), lo = t < s.lo, hi = t >= s.hi, past = lo ? s.lo - t : t - s.hi, e = s.ends[lo ? "lo" : "hi"];
+        const o = { half: half3, T, flat: s.flat, pitch: look2.pitch, bay: 0 }, t = s.ew ? x : z, a = abs41((s.ew ? z : x) - s.c), lo = t < s.lo, hi = t >= s.hi, past = lo ? s.lo - t : t - s.hi, e = s.ends[lo ? "lo" : "hi"];
         if ((lo || hi) && (past > 16 || e !== "gate" && e !== "cap")) continue;
         let ok = true;
         for (const c of s.cuts) {
@@ -19092,8 +19156,8 @@ var PlannerCore = (() => {
           if (q > t) break;
           from = q;
         }
-        o.pitch = max39(16, to - from);
-        r.run.push({ o, d: a - half3, u: min36(t - from, abs40(to - t)), D: 0, edge: s.ends.lo === "house" && t - s.lo < 4 || s.ends.hi === "house" && s.hi - t <= 4 });
+        o.pitch = max40(16, to - from);
+        r.run.push({ o, d: a - half3, u: min37(t - from, abs41(to - t)), D: 0, edge: s.ends.lo === "house" && t - s.lo < 4 || s.ends.hi === "house" && s.hi - t <= 4 });
       }
       return r;
     };
@@ -19112,7 +19176,7 @@ var PlannerCore = (() => {
       let onto = 0, within = false;
       for (const g of run) {
         g.D = skin2(g.d, y, g.o);
-        if (abs40(g.D) < 2.4) onto++;
+        if (abs41(g.D) < 2.4) onto++;
         if (look2.inside(g.d, y, g.o)) within = true;
       }
       if (onto > 1 && y > 5) return rib;
@@ -19135,34 +19199,34 @@ var PlannerCore = (() => {
     if (y < way) return null;
     if (way && y < way + 4) return past > 3 && past < 13 ? y < way + 1 && past > 6 && past < 10 ? "glow" : frame3 : null;
     if (past < 6 || past > 10) return null;
-    const v = y - (way ? way + 4 : 0), r = hypot35(a, v), turn = atan227(v, a) / (PI27 / 2) * 4 % 1, bar2 = min36(turn, 1 - turn) * (PI27 / 8) * r;
+    const v = y - (way ? way + 4 : 0), r = hypot36(a, v), turn = atan228(v, a) / (PI28 / 2) * 4 % 1, bar2 = min37(turn, 1 - turn) * (PI28 / 8) * r;
     if (r < 9) return r > 7 ? trim2 : past > 7 && past < 9 ? "glow" : null;
-    if (bar2 < 1 || abs40(D + (way ? 14 : 22)) < 1) return trim2;
+    if (bar2 < 1 || abs41(D + (way ? 14 : 22)) < 1) return trim2;
     return past > 7 && past < 8.5 ? "glass" : null;
   }
   var nearCell = (all, x, z, w) => all.filter((s) => {
     const t = 16 * (s.ew ? x : z), a = 16 * (s.ew ? z : x) + 8;
-    return t + 32 > s.lo && t - 16 < s.hi && abs40(a - s.c) < 8 * w + 32;
+    return t + 32 > s.lo && t - 16 < s.hi && abs41(a - s.c) < 8 * w + 32;
   });
 
   // ../../docs/js/tunnels.js
-  var { abs: abs41, hypot: hypot36, max: max40, min: min37, round: round11, sqrt: sqrt16, ceil: ceil5, floor: floor37, sin: sin27, atan2: atan228, PI: PI28 } = Math;
+  var { abs: abs42, hypot: hypot37, max: max41, min: min38, round: round11, sqrt: sqrt16, ceil: ceil5, floor: floor37, sin: sin27, atan2: atan229, PI: PI29 } = Math;
   var TUNNELS = ["shell", "arcade", "tube"];
   var chosen = (cfg) => (STREET_STYLES.includes(cfg.style) ? cfg.tunnelStreets : cfg.tunnels) || "off";
   var tunnelsOn = (cfg) => cfg.fineDetail === "tiles" && chosen(cfg) !== "off";
   var isTunnel = (cfg, sp) => !!sp?.bridge && tunnelsOn(cfg) && (cfg.skybridge !== false || !!sp.spoke);
   var outdoors = (t) => t === OUT || t === COURT;
   var tunnelLook = (cfg, theme = cfg.preset || "") => TUNNELS.includes(chosen(cfg)) ? chosen(cfg) : /castle|keep|timber|arcane|alchem|steam|brass|temple/i.test(theme) ? "arcade" : /tidecaller|nether|end city|industrial|warehouse|bunker|tomb/i.test(theme) ? "tube" : "shell";
-  var tunnelHigh = (w, h) => min37(h, max40(4, min37(7, ceil5(w / 2) + 3)));
+  var tunnelHigh = (w, h) => min38(h, max41(4, min38(7, ceil5(w / 2) + 3)));
   var LOOKS2 = {
     // white beams above and below, a line of light along each, and struts in a V outside the glass
     shell: { pitch: 80, at(d, b2, u, { half: half3, T, flat, bay }) {
-      const a = abs41(u);
+      const a = abs42(u);
       if (b2 < 9) return d >= 1 && d < (b2 > 5 ? 19 - b2 : 14) ? b2 < 3 ? "ink" : "body" : null;
       if (b2 < 11) return d >= 4 && d < 11 ? d >= 5 && d < 10 ? "glow" : "ink" : null;
       if (b2 < T - 6) {
         const f = (b2 - 11) / (T - 17);
-        if (d >= 9 && d < 13 && abs41(a - 3 - (bay ? floor37(f * 8) + 0.5 : f * 8)) < 2) return "body";
+        if (d >= 9 && d < 13 && abs42(a - 3 - (bay ? floor37(f * 8) + 0.5 : f * 8)) < 2) return "body";
         if (!bay && d >= 8 && d < 11 && a < 1 && f < 0.6) return "glow";
         return d >= 7 - bay && d < 8 ? "glass" : null;
       }
@@ -19170,45 +19234,45 @@ var PlannerCore = (() => {
       if (flat && b2 < T) return d >= 0 && d < 15 ? "body" : null;
       if (b2 < T + 13 && d >= (b2 < T + 2 ? 0 : -7) && d < 15) {
         const e = d - 6, f = b2 - T - 4;
-        return e > 0 && f > 0 && hypot36(e, f) > 9 ? null : "body";
+        return e > 0 && f > 0 && hypot37(e, f) > 9 ? null : "body";
       }
       if (d >= -10 && d < -7) return b2 >= T + 3 && b2 < T + 11 ? "ink" : null;
-      if (d < -10 && b2 >= T + 4 && b2 < T + 9 && (a < 1.5 || abs41(a - 6) < 1.5)) return "body";
+      if (d < -10 && b2 >= T + 4 && b2 < T + 9 && (a < 1.5 || abs42(a - 6) < 1.5)) return "body";
       return d < -10 && b2 >= T + 6 && b2 < T + 7 ? "glass" : null;
     }, inside: (d, b2, { T, flat }) => d < 0 && b2 < T - (flat ? 0 : 6) },
     // an iron arcade: a low wall, ribs of iron, and a pointed head to each window under a vault
     arcade: { pitch: 48, at(d, b2, u, o) {
-      const a = abs41(u), { half: half3, T, flat } = o, foot = T - 26, D = skin.arcade(d, b2, o);
+      const a = abs42(u), { half: half3, T, flat } = o, foot = T - 26, D = skin.arcade(d, b2, o);
       if (o.bay && b2 < 18) return d >= 3 && d < 13 ? "ink" : null;
       if (b2 < 13) return d >= 2 && d < 14 ? b2 < 3 && d >= 13 ? null : "body" : null;
       if (b2 < 15) return d >= 1 && d < 15 ? "ink" : null;
       if (flat && b2 >= T - 4) return d >= 4 && d < 14 ? "ink" : null;
-      if (abs41(D) < 2.5 && a < (o.bay ? 2.2 : 1.5)) return "ink";
+      if (abs42(D) < 2.5 && a < (o.bay ? 2.2 : 1.5)) return "ink";
       if (!flat && half3 + d < 2 && D > -2 && D < 3) return "ink";
-      if (!flat && a < 2.5 && hypot36(u, half3 + d, b2 - T - 17.5) < 2.6) return "gold";
+      if (!flat && a < 2.5 && hypot37(u, half3 + d, b2 - T - 17.5) < 2.6) return "gold";
       if (a < 2 && D >= -5 && D < -2.5 && b2 >= foot - 14 && b2 < foot - 8) return b2 < foot - 13 || b2 >= foot - 9 ? "ink" : "amberlight";
-      if (abs41(D) < 1.2) {
-        const w = o.pitch / 2, e = (w - a) / w, head = foot - 4 + 15 * sqrt16(max40(0, 4 - (1 + e) ** 2)) / 1.732;
-        if (abs41(b2 - head) < 1.4 || w - a < (o.bay ? 1.4 : 0.8) && b2 < head) return "ink";
-        return abs41(D) < (o.bay ? 1.2 : 0.6) ? "glass" : null;
+      if (abs42(D) < 1.2) {
+        const w = o.pitch / 2, e = (w - a) / w, head = foot - 4 + 15 * sqrt16(max41(0, 4 - (1 + e) ** 2)) / 1.732;
+        if (abs42(b2 - head) < 1.4 || w - a < (o.bay ? 1.4 : 0.8) && b2 < head) return "ink";
+        return abs42(D) < (o.bay ? 1.2 : 0.6) ? "glass" : null;
       }
       return null;
     }, inside: (d, b2, o) => d < 0 && skin.arcade(d, b2, o) < -1 },
     // a tube of glass in steel hoops, with a line of light inside each
     tube: { pitch: 64, at(d, b2, u, o) {
-      const a = abs41(u), { half: half3, flat, T } = o, D = skin.tube(d, b2, o);
+      const a = abs42(u), { half: half3, flat, T } = o, D = skin.tube(d, b2, o);
       if (o.bay && b2 < 18) return d >= 2 && d < 13 ? d < 6 ? "glow" : "ink" : null;
       if (b2 < 4) return d >= 0 && d < 13 ? "ink" : null;
       if (b2 < 6 && d >= 1 && d < 4) return "glow";
       if (flat && b2 >= T - 3) return d >= 3 && d < 13 ? "ink" : null;
       if (a < 3.5 && D > -1.6 && D < 2.6) return a < 1 && D < -0.4 ? "glow" : D > 1.6 && a > 2.5 ? null : "body";
-      if (!flat && half3 + d < 1.6 && abs41(D) < 1.6) return "ink";
-      return abs41(D) < (o.bay ? 1.2 : 0.6) ? "glass" : null;
+      if (!flat && half3 + d < 1.6 && abs42(D) < 1.6) return "ink";
+      return abs42(D) < (o.bay ? 1.2 : 0.6) ? "glass" : null;
     }, inside: (d, b2, o) => d < 1 && skin.tube(d, b2, o) < -1.6 }
   };
   var oval = (x, y, A2, B3) => {
-    const q = hypot36(x / A2, y / B3);
-    return q < 0.01 ? -min37(A2, B3) : (q - 1) * q / hypot36(x / (A2 * A2), y / (B3 * B3));
+    const q = hypot37(x / A2, y / B3);
+    return q < 0.01 ? -min38(A2, B3) : (q - 1) * q / hypot37(x / (A2 * A2), y / (B3 * B3));
   };
   var kept = /* @__PURE__ */ new Map();
   var SPAN = 512;
@@ -19238,24 +19302,24 @@ var PlannerCore = (() => {
       const h0 = T * 0.45, A2 = half3 + 13;
       return oval(half3 + d, b2 - h0, A2, b2 > h0 ? T + 13 - h0 : h0 / sqrt16(1 - ((half3 + 2) / A2) ** 2));
     }),
-    shell: (d, b2, { T }) => max40(d - 7.5, b2 - T - 7)
+    shell: (d, b2, { T }) => max41(d - 7.5, b2 - T - 7)
   };
   function drawing(look2, { N, w, h, flat, plan, mid: mid2 }, ribs2 = null) {
-    const { pitch, at: at7, inside } = LOOKS2[look2], T = 16 * h, half3 = 8 * w, long = 16 * N, m = max40(1, round11(long / pitch)), o = { half: half3, T, flat, pitch: long / m, bay: 0 };
-    if (!plan) return (t, a, b2) => at7(abs41(a) - half3, b2, t % o.pitch - o.pitch / 2, o);
-    const Rb = 8 * (plan.A + plan.B) - 16.6, n = 4 * max40(1, round11(2 * PI28 * Rb / pitch / 4)), B3 = { half: Rb, T, flat, bay: 1, pitch: 2 * PI28 * Rb / n };
+    const { pitch, at: at7, inside } = LOOKS2[look2], T = 16 * h, half3 = 8 * w, long = 16 * N, m = max41(1, round11(long / pitch)), o = { half: half3, T, flat, pitch: long / m, bay: 0 };
+    if (!plan) return (t, a, b2) => at7(abs42(a) - half3, b2, t % o.pitch - o.pitch / 2, o);
+    const Rb = 8 * (plan.A + plan.B) - 16.6, n = 4 * max41(1, round11(2 * PI29 * Rb / pitch / 4)), B3 = { half: Rb, T, flat, bay: 1, pitch: 2 * PI29 * Rb / n };
     return (t, a, b2) => {
-      const d = abs41(a) - half3, x = 2 * floor37((t - 16 * mid2) / 2) + 1, z = 2 * floor37(a / 2) + 1, y = 2 * floor37(b2 / 2) + 1, out = 16 * plan.out((t - 16 * mid2) / 16, a / 16);
+      const d = abs42(a) - half3, x = 2 * floor37((t - 16 * mid2) / 2) + 1, z = 2 * floor37(a / 2) + 1, y = 2 * floor37(b2 / 2) + 1, out = 16 * plan.out((t - 16 * mid2) / 16, a / 16);
       const straight = () => at7(d, b2, ribs2 ? ribs2(t) : t % o.pitch - o.pitch / 2, o);
       if (out >= 0) return straight();
       if (inside(d, b2, o)) return null;
-      const e = 16 * plan.out(x / 16, z / 16) + 16, turn = (atan228(z, x) / (2 * PI28) + 1) * n % 1;
+      const e = 16 * plan.out(x / 16, z / 16) + 16, turn = (atan229(z, x) / (2 * PI29) + 1) * n % 1;
       if (look2 === "shell") {
         if (d < e) return straight();
         if (flat || e >= -10 || b2 < T) return at7(e, b2, (turn - 0.5) * B3.pitch, B3);
-        const r = hypot36(x, z), f = y - T, s = (atan228(z, x) / (2 * PI28) * 8 + 8.5) % 1 - 0.5;
+        const r = hypot37(x, z), f = y - T, s = (atan229(z, x) / (2 * PI29) * 8 + 8.5) % 1 - 0.5;
         if (r >= 17 && r < 23 && f > 2 && f < 12) return f < 4 ? "glow" : "ink";
-        return r >= 22 && r * abs41(sin27(s * PI28 / 4)) < 2 && f > 4 && f < 10 ? "body" : f > 6 && f < 8 ? "glass" : null;
+        return r >= 22 && r * abs42(sin27(s * PI29 / 4)) < 2 && f > 4 && f < 10 ? "body" : f > 6 && f < 8 ? "glass" : null;
       }
       if (b2 < 16) return null;
       return at7(e, y, (turn - 0.5) * B3.pitch, B3) || (inside(e, y, B3) ? null : straight());
@@ -19270,7 +19334,7 @@ var PlannerCore = (() => {
         let best = 0;
         for (let i = 0; i < wide2[along2 ? 1 : 0]; i++) {
           const [x, z, a, b2] = along2 ? [e ? q.x1 + 1 : q.x0 - 1, q.z0 + i, e ? 1 : -1, 0] : [q.x0 + i, e ? q.z1 + 1 : q.z0 - 1, 0, e ? 1 : -1];
-          if (T(x, z) === DOOR) best = max40(best, T(x + a, z + b2) === FLOOR ? 3 : 1);
+          if (T(x, z) === DOOR) best = max41(best, T(x + a, z + b2) === FLOOR ? 3 : 1);
         }
         return n + best;
       }, 0), X = doors(true), Z = doors(false);
@@ -19336,15 +19400,15 @@ var PlannerCore = (() => {
       }, high0 = gate2 ? tall(...gate2) : 0;
       for (const { r, q, ew, N, flat, plan, own, mid: mid2 } of list) {
         const accent = [roleBlock("accent", r), palette2.accent].find(dull) || D.white, line = roleBlock("bar", r) || palette2.bar || accent, me = net.find((s) => s.t?.r === r), from = ew ? q.x0 : q.z0;
-        const bay = plan && me.parts.find(([a, b2]) => 16 * (from + mid2) > a && 16 * (from + mid2) < b2), step2 = bay && (bay[1] - bay[0]) / max40(1, round11((bay[1] - bay[0]) / LOOKS2[look2].pitch));
+        const bay = plan && me.parts.find(([a, b2]) => 16 * (from + mid2) > a && 16 * (from + mid2) < b2), step2 = bay && (bay[1] - bay[0]) / max41(1, round11((bay[1] - bay[0]) / LOOKS2[look2].pitch));
         const off = bay && bay[0] - 16 * from, old = bay && drawing(look2, { N, w, h, flat, plan, mid: mid2 }, (t) => {
           const u = ((t - off) % step2 + step2) % step2;
-          return min37(u, step2 - u);
+          return min38(u, step2 - u);
         }), reach2 = bay ? ceil5(plan.B - w / 2) : 0;
-        for (let i = -2; i <= N + 1; i++) for (let j = -max40(2, reach2); j < w + max40(2, reach2); j++) {
+        for (let i = -2; i <= N + 1; i++) for (let j = -max41(2, reach2); j < w + max41(2, reach2); j++) {
           const x = ew ? q.x0 + i : q.x0 + j, z = ew ? q.z0 + j : q.z0 + i, id = x + W2 * z;
           if (!inb(x, z) || done.has(id)) continue;
-          const round14 = bay && abs41(i + 0.5 - mid2) < plan.A + 1, type = T(x, z), end = i < 0 ? "lo" : i >= N ? "hi" : null, edge2 = j < 0 || j >= w;
+          const round14 = bay && abs42(i + 0.5 - mid2) < plan.A + 1, type = T(x, z), end = i < 0 ? "lo" : i >= N ? "hi" : null, edge2 = j < 0 || j >= w;
           if (!round14 && (j < -2 || j > w + 1) || end && me.ends[end] === "house") continue;
           const floor42 = street(x, z), wall2 = type === WALL && (i >= -1 && i <= N && (round14 || j >= -1 && j <= w)) || type === DOOR && (end ? (i === -1 || i === N) && !edge2 : j === -1 || j === w);
           if (floor42 && !own(x, z) || !floor42 && !wall2 && !outdoors(type) || (type === WALL || type === DOOR && !end) && housed(x, z)) continue;
@@ -19358,7 +19422,7 @@ var PlannerCore = (() => {
             const t = s.ew ? X : Z, near3 = look2 === "arcade" ? s.ribs.filter((q2, i2) => (s.ribs[i2 + 1] ?? q2) > t && (s.ribs[i2 - 1] ?? q2) < t + 16) : s.ribs.filter((q2) => q2 > t - pad2 && q2 < t + 16 + pad2);
             return [s.ew ? "x" : "z", s.c - (s.ew ? Z : X), s.lo > t - 17 ? s.lo - t : "", s.hi < t + 33 ? s.hi - t : "", s.flat ? 1 : 0, s.lo > t - 17 ? s.ends.lo : "", s.hi < t + 33 ? s.ends.hi : "", s.cuts.map((c) => {
               const q2 = [c(X, Z), c(X + 16, Z), c(X, Z + 16), c(X + 16, Z + 16)];
-              return min37(...q2) > 8 ? "" : q2.join("/");
+              return min38(...q2) > 8 ? "" : q2.join("/");
             }).join(), near3.map((q2) => q2 - t)].join(":");
           }).sort().join("|") + `|${doorH}`;
           for (let y = 1; y <= h + (flat ? 0 : 2); y++) {
@@ -19394,36 +19458,36 @@ var PlannerCore = (() => {
   }
 
   // ../../docs/js/vaults.js
-  var { abs: abs42, hypot: hypot37, max: max41, min: min38, round: round12, sqrt: sqrt17, ceil: ceil6, floor: floor38 } = Math;
+  var { abs: abs43, hypot: hypot38, max: max42, min: min39, round: round12, sqrt: sqrt17, ceil: ceil6, floor: floor38 } = Math;
   var vaultsOn = (cfg) => cfg.fineDetail === "tiles" && (cfg.corridorCeiling === "vault" || cfg.corridorCeiling === "glass");
   var glassOn = (cfg) => vaultsOn(cfg) && cfg.corridorCeiling === "glass";
   var vaultLook = (cfg) => tunnelLook({ preset: cfg.preset });
-  var CURVE2 = { round: (a) => sqrt17(max41(0, 1 - a * a)), pointed: (a) => sqrt17(max41(0, 4 - (1 + a) ** 2)) / 1.7321 };
+  var CURVE2 = { round: (a) => sqrt17(max42(0, 1 - a * a)), pointed: (a) => sqrt17(max42(0, 4 - (1 + a) ** 2)) / 1.7321 };
   var curveOf = (look2) => CURVE2[look2 === "arcade" ? "pointed" : "round"];
   var away = (walls, x, z, most) => {
     let d = most;
     for (const [a, b2] of walls) {
-      const u = max41(16 * a - x, 0, x - 16 * a - 16), v = max41(16 * b2 - z, 0, z - 16 * b2 - 16);
-      if (u < d && v < d) d = min38(d, u && v ? hypot37(u, v) : u + v);
+      const u = max42(16 * a - x, 0, x - 16 * a - 16), v = max42(16 * b2 - z, 0, z - 16 * b2 - 16);
+      if (u < d && v < d) d = min39(d, u && v ? hypot38(u, v) : u + v);
     }
     return d;
   };
   var ribAt = (c, x, z) => {
     let n = 99;
-    for (const [ew, m] of c.ribs) n = min38(n, abs42((ew ? x : z) - m));
+    for (const [ew, m] of c.ribs) n = min39(n, abs43((ew ? x : z) - m));
     if (c.cross) {
-      const [X, Z, R4, S] = c.cross, a = abs42(x - X), b2 = abs42(z - Z);
-      if (a < R4 + 1 && b2 < S + 1) n = min38(n, abs42(a * S - b2 * R4) / hypot37(R4, S));
+      const [X, Z, R4, S] = c.cross, a = abs43(x - X), b2 = abs43(z - Z);
+      if (a < R4 + 1 && b2 < S + 1) n = min39(n, abs43(a * S - b2 * R4) / hypot38(R4, S));
     }
     return n;
   };
   function vaultAt(c) {
-    const { look: look2, A: A2, B: B3 } = c, curve2 = curveOf(look2), top = (e) => B3 * curve2(1 - min38(1, max41(0, e) / A2));
+    const { look: look2, A: A2, B: B3 } = c, curve2 = curveOf(look2), top = (e) => B3 * curve2(1 - min39(1, max42(0, e) / A2));
     const wide2 = look2 === "arcade" ? 3.4 : 2.6, drop = look2 === "arcade" ? 4 : 3;
     return (x, b2, z) => {
       const e = away(c.walls, x, z, A2 + 8), n = ribAt(c, x, z), h = top(e);
       if (c.cross) {
-        const q = hypot37(x - c.cross[0], z - c.cross[1]), u = B3 - b2;
+        const q = hypot38(x - c.cross[0], z - c.cross[1]), u = B3 - b2;
         if (q < 9 && u < (look2 === "arcade" ? 7 - q * 0.45 : 3.5)) return look2 === "arcade" ? q < 3 && u > 4 ? "amberlight" : q > 6.6 ? "ink" : "gold" : q < 5.6 ? "glow" : "ink";
       }
       if (n < wide2 && (b2 > h - drop && (b2 < h + 1 || b2 >= 0) || b2 > top(e - drop) - 1)) {
@@ -19436,27 +19500,27 @@ var PlannerCore = (() => {
         return b2 < 1 || b2 >= 4 ? "ink" : e < 3.6 ? "glow" : null;
       }
       if (c.ridge && b2 > B3 - 2) {
-        const [ew, m, lo, hi] = c.ridge, q = abs42((ew ? z : x) - m), u = ew ? x : z, end = min38(lo ? u : 9, hi ? 16 - u : 9);
+        const [ew, m, lo, hi] = c.ridge, q = abs43((ew ? z : x) - m), u = ew ? x : z, end = min39(lo ? u : 9, hi ? 16 - u : 9);
         if (q < 4 && end > 1) return q < 2.6 && end > 2.4 ? b2 > B3 - 1 ? "top" : null : "ink";
       }
       if (c.cover && b2 > B3 - 1) return "body";
-      return b2 > h ? look2 === "tube" && b2 < h + 2 && abs42(e - A2 * 0.55) < 0.8 ? "ink" : "body" : null;
+      return b2 > h ? look2 === "tube" && b2 < h + 2 && abs43(e - A2 * 0.55) < 0.8 ? "ink" : "body" : null;
     };
   }
   var domed = (d, x, z) => {
     const a = x - d.X, b2 = z - d.Z, out = -16 * d.plan.out(a / 16, b2 / 16);
-    return [out, max41(d.arms[a > 0 ? 0 : 1] ? d.l - abs42(b2) : -99, d.arms[b2 > 0 ? 2 : 3] ? d.w - abs42(a) : -99), hypot37(a, b2), min38(abs42(abs42(a) - abs42(b2)) / 1.4142, abs42(a), abs42(b2)), abs42(abs42(a) - abs42(b2)) / 1.4142];
+    return [out, max42(d.arms[a > 0 ? 0 : 1] ? d.l - abs43(b2) : -99, d.arms[b2 > 0 ? 2 : 3] ? d.w - abs43(a) : -99), hypot38(a, b2), min39(abs43(abs43(a) - abs43(b2)) / 1.4142, abs43(a), abs43(b2)), abs43(abs43(a) - abs43(b2)) / 1.4142];
   };
   function domeAt(c) {
-    const { look: look2, A: A2, B: B3, d } = c, curve2 = curveOf(look2), top = (e, a = A2) => e <= 0 ? -99 : B3 * curve2(1 - min38(1, e / a)), deep = look2 === "arcade" ? 4 : 3, wide2 = look2 === "arcade" ? 3.4 : 2.6, ring5 = d.ring;
+    const { look: look2, A: A2, B: B3, d } = c, curve2 = curveOf(look2), top = (e, a = A2) => e <= 0 ? -99 : B3 * curve2(1 - min39(1, e / a)), deep = look2 === "arcade" ? 4 : 3, wide2 = look2 === "arcade" ? 3.4 : 2.6, ring5 = d.ring;
     return (x, b2, z) => {
-      const [e, g, q, n, m] = domed(d, x, z), h0 = top(e), h1 = top(g), h = max41(h0, h1), u = B3 - b2;
+      const [e, g, q, n, m] = domed(d, x, z), h0 = top(e), h1 = top(g), h = max42(h0, h1), u = B3 - b2;
       if (e <= 0 && g <= 0) return "body";
       if (q < 13 && u < (look2 === "arcade" ? 10 - q * 0.5 : 5)) return look2 === "arcade" ? q < 4 && u > 6 ? "amberlight" : q > 10 ? "ink" : "gold" : q > 7 && q < 10 && u > 3 ? "glow" : q > 3 || u < 4 ? "ink" : "glow";
-      if (abs42(q - ring5) < 4.5 && u < deep + 1) return u > deep ? abs42(q - ring5) < 1.5 && look2 !== "arcade" ? "glow" : abs42(q - ring5) < 3 ? "ink" : null : "ink";
+      if (abs43(q - ring5) < 4.5 && u < deep + 1) return u > deep ? abs43(q - ring5) < 1.5 && look2 !== "arcade" ? "glow" : abs43(q - ring5) < 3 ? "ink" : null : "ink";
       if (q < ring5 && n < wide2 - 0.6 && u < deep - 0.5) return look2 === "shell" ? "rib" : "ink";
       if (q > ring5 && h0 > h1 - 2 && m < wide2 && (b2 > h0 - deep || b2 > top(e - deep) - 1) && b2 >= 0) return look2 !== "arcade" && b2 < h0 - deep + 1.4 && m < 1 ? "glow" : look2 === "shell" ? "rib" : "ink";
-      const w = max41(e, g);
+      const w = max42(e, g);
       if (b2 < 5 && w < 4.5) {
         if (look2 === "arcade") return w < (b2 < 1 ? 1.6 : b2 < 3 ? 3 : 4.5) ? "ink" : null;
         return b2 < 1 || b2 >= 4 ? "ink" : w < 3.6 ? "glow" : null;
@@ -19466,9 +19530,9 @@ var PlannerCore = (() => {
     };
   }
   function glassDome(c) {
-    const { look: look2, A: A2, B: B3, d } = c, curve2 = curveOf(look2), R4 = 8 * (d.plan.A + d.plan.B), low = (e) => e <= 2 ? -99 : 16 + B3 * curve2(1 - min38(1, (e - 2) / A2)), up = (e) => e <= 2 ? -99 : 16 + d.rise * curve2(1 - min38(1, (e - 2) / (R4 - 2)));
+    const { look: look2, A: A2, B: B3, d } = c, curve2 = curveOf(look2), R4 = 8 * (d.plan.A + d.plan.B), low = (e) => e <= 2 ? -99 : 16 + B3 * curve2(1 - min39(1, (e - 2) / A2)), up = (e) => e <= 2 ? -99 : 16 + d.rise * curve2(1 - min39(1, (e - 2) / (R4 - 2)));
     return (x, b2, z) => {
-      const [e, g, q, n, m] = domed(d, x, z), h0 = up(e), h1 = low(g), h = max41(h0, h1), w = max41(e, g);
+      const [e, g, q, n, m] = domed(d, x, z), h0 = up(e), h1 = low(g), h = max42(h0, h1), w = max42(e, g);
       if (w <= 0) return b2 < 16 ? "body" : null;
       if (w < 4 && b2 < 17.5) {
         if (b2 >= 16) return "ink";
@@ -19477,15 +19541,15 @@ var PlannerCore = (() => {
       }
       if (w < 2) return null;
       if (q < 9 && b2 > h - 4 && b2 < h + 3) return look2 === "arcade" ? q < 5 && b2 < h - 1 ? "amberlight" : "gold" : q < 5 && b2 < h - 1 ? "glow" : "ink";
-      const sheet2 = (f, k) => abs42(b2 - f) < 1.1 || b2 < f && b2 > k - 0.6, near2 = h0 > h1 ? sheet2(h0, up(e - 3)) : sheet2(h1, low(g - 3));
+      const sheet2 = (f, k) => abs43(b2 - f) < 1.1 || b2 < f && b2 > k - 0.6, near2 = h0 > h1 ? sheet2(h0, up(e - 3)) : sheet2(h1, low(g - 3));
       if (h0 > h1 - 1 && m < 2 && b2 > h0 - 2.6 && b2 < h0 + 1.6 || h0 > h1 - 1 && m < 2 && b2 < h0 && b2 > up(e - 4.6)) return look2 !== "arcade" && m < 1 && b2 < h0 - 1 ? "glow" : look2 === "shell" ? "rib" : "ink";
-      if (h0 > h1 && abs42(q - R4 * 0.55) < 1.6 && abs42(b2 - h0) < 1.8) return look2 === "shell" ? "rib" : "ink";
-      if (abs42(h0 - h1) < 2.4 && abs42(b2 - h) < 1.8) return look2 === "shell" ? "rib" : "ink";
+      if (h0 > h1 && abs43(q - R4 * 0.55) < 1.6 && abs43(b2 - h0) < 1.8) return look2 === "shell" ? "rib" : "ink";
+      if (abs43(h0 - h1) < 2.4 && abs43(b2 - h) < 1.8) return look2 === "shell" ? "rib" : "ink";
       return near2 && b2 > 15 ? "glass" : null;
     };
   }
   function glassAt(c) {
-    const { look: look2, A: A2, B: B3 } = c, curve2 = curveOf(look2), top = (e) => 16 + B3 * curve2(1 - min38(1, max41(0, e) / A2));
+    const { look: look2, A: A2, B: B3 } = c, curve2 = curveOf(look2), top = (e) => 16 + B3 * curve2(1 - min39(1, max42(0, e) / A2));
     return (x, b2, z) => {
       const e = away(c.walls, x, z, A2 + 8), n = ribAt(c, x, z), h = top(e - 2);
       if (e < 4 && b2 < 17.5) {
@@ -19495,12 +19559,12 @@ var PlannerCore = (() => {
       }
       if (e < 2) return null;
       for (const [ew, m] of c.beams) {
-        const q = abs42((ew ? x : z) - m);
+        const q = abs43((ew ? x : z) - m);
         if (q < 3 && b2 > 5 && b2 < 15) return b2 < 6 ? q < 1 ? null : "ink" : q < 2 && b2 < 8 ? "top" : look2 === "shell" ? "rib" : "ink";
       }
-      const near2 = abs42(b2 - h) < 1.1 || b2 < h && b2 > top(e - 3) - 0.6;
+      const near2 = abs43(b2 - h) < 1.1 || b2 < h && b2 > top(e - 3) - 0.6;
       if (n < (look2 === "arcade" ? 1.6 : 2) && b2 > h - 2.6 && b2 < h + 1.6 || n < 2 && b2 < h && b2 > top(e - 4.6)) return look2 !== "arcade" && n < 1 && b2 < h - 1 ? "glow" : look2 === "shell" ? "rib" : "ink";
-      if (e > A2 - 1.2 && abs42(b2 - h) < 1.6) return look2 === "shell" ? "rib" : "ink";
+      if (e > A2 - 1.2 && abs43(b2 - h) < 1.6) return look2 === "shell" ? "rib" : "ink";
       return near2 && b2 > 15 ? "glass" : null;
     };
   }
@@ -19555,10 +19619,10 @@ var PlannerCore = (() => {
         for (const [x, z] of cells) for (const [a, b2] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (inb(x + a, z + b2) && T(x + a, z + b2) === DOOR) {
           let n = 0;
           while (n < high && !v(x + a, Y + n + 1, z + b2)) n++;
-          if (n < high) head = max41(head, n);
+          if (n < high) head = max42(head, n);
         }
         const signs = cfg.wayFinding === "white" || cfg.wayFinding === "lit";
-        const rows = min38(ceil6(w / 2), max41(1, high - (signs ? 4 : 3)), high - 3, 3, max41(1, high - head)), over = (x, z) => p(x, y + 1, z), light = (q) => !!q && (!!q.glow || q.light > 0);
+        const rows = min39(ceil6(w / 2), max42(1, high - (signs ? 4 : 3)), high - 3, 3, max42(1, high - head)), over = (x, z) => p(x, y + 1, z), light = (q) => !!q && (!!q.glow || q.light > 0);
         if (rows < 1) return;
         const slope = (x, h, z) => {
           const q = p(x, h, z);
@@ -19575,7 +19639,7 @@ var PlannerCore = (() => {
         const sky = glassOn(cfg) && skyOver({ model, inside, v, p }, cells, y) && cells.every(([x, z]) => clear(x, z, y));
         const good = new Set(cells.filter(([x, z]) => sound(x, z) && clear(x, z, sky ? y : y - rows + 1)).map((q) => at7(...q)));
         if (good.size < cells.length * 0.5) return;
-        const A2 = 8 * min38(w, 8), B3 = sky ? min38(A2, 28) : 16 * rows, R4 = ceil6(A2 / 16) + 1;
+        const A2 = 8 * min39(w, 8), B3 = sky ? min39(A2, 28) : 16 * rows, R4 = ceil6(A2 / 16) + 1;
         const ribs2 = /* @__PURE__ */ new Map(), ridge = /* @__PURE__ */ new Map(), beams = /* @__PURE__ */ new Map(), beam2 = (x, z, ew) => {
           const i = at7(x, z);
           if (!beams.has(i)) beams.set(i, []);
@@ -19590,7 +19654,7 @@ var PlannerCore = (() => {
           for (let i = 0; i < n; i++) if (line2(i).some(([x, z]) => light(over(x, z)))) lamps.push(i);
           const spots = [], open = (e) => !line2(e < 0 ? -1 : n).every(([x, z]) => wallish(x, z));
           const even = (a, b2) => {
-            const m = max41(1, round12((b2 - a) / 5));
+            const m = max42(1, round12((b2 - a) / 5));
             for (let i = 1; i < m; i++) spots.push(a + (b2 - a) * i / m);
           };
           if (lamps.length > 1 && n / lamps.length > 2.4) lamps.forEach((l, i) => {
@@ -19611,9 +19675,9 @@ var PlannerCore = (() => {
           }
           for (const e of [-1, 1]) {
             const s = e < 0 ? 0.17 : n - 0.17;
-            if (open(e) && !spots.some((q2) => abs42(q2 - s) < 1)) spots.push(s);
+            if (open(e) && !spots.some((q2) => abs43(q2 - s) < 1)) spots.push(s);
           }
-          for (const s of spots) for (let i = max41(0, floor38(s - 0.3)); i <= min38(n - 1, floor38(s + 0.3)); i++) line2(i).forEach(([x, z]) => mark(x, z, [ew, 16 * (s - i)]));
+          for (const s of spots) for (let i = max42(0, floor38(s - 0.3)); i <= min39(n - 1, floor38(s + 0.3)); i++) line2(i).forEach(([x, z]) => mark(x, z, [ew, 16 * (s - i)]));
         }
         const crosses = [], seen = /* @__PURE__ */ new Set();
         for (const [x, z] of cells) {
@@ -19624,20 +19688,20 @@ var PlannerCore = (() => {
           while (todo.length) {
             const [a, c] = todo.pop();
             n++;
-            b2[0] = min38(b2[0], a);
-            b2[1] = min38(b2[1], c);
-            b2[2] = max41(b2[2], a);
-            b2[3] = max41(b2[3], c);
+            b2[0] = min39(b2[0], a);
+            b2[1] = min39(b2[1], c);
+            b2[2] = max42(b2[2], a);
+            b2[3] = max42(b2[3], c);
             for (const [e, f] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (own(a + e, c + f) && !inRun.has(at7(a + e, c + f)) && !seen.has(at7(a + e, c + f))) {
               seen.add(at7(a + e, c + f));
               todo.push([a + e, c + f]);
             }
           }
           const X = b2[2] - b2[0] + 1, Z = b2[3] - b2[1] + 1;
-          if (n === X * Z && X > 1 && Z > 1 && max41(X, Z) < 1.7 * min38(X, Z) && max41(X, Z) < 11) crosses.push({ x: (b2[0] + b2[2] + 1) * 8, z: (b2[1] + b2[3] + 1) * 8, R: 8 * X, S: 8 * Z, b: b2 });
+          if (n === X * Z && X > 1 && Z > 1 && max42(X, Z) < 1.7 * min39(X, Z) && max42(X, Z) < 11) crosses.push({ x: (b2[0] + b2[2] + 1) * 8, z: (b2[1] + b2[3] + 1) * 8, R: 8 * X, S: 8 * Z, b: b2 });
         }
         const body = [roleBlock("ceiling", r), palette2.ceiling, palette2.base].find(dull) || D.white, solids = [palette2.frame, palette2.pillar, palette2.base, palette2.slope].filter(dull);
-        const ink = solids.sort((a, b2) => abs42(bright4(b2) - bright4(body)) - abs42(bright4(a) - bright4(body)))[0] || D.gray, line = roleBlock("bar", r) || palette2.bar || body, light0 = [palette2.slope, palette2.wall, palette2.base].filter(dull).sort((a, b2) => bright4(b2) - bright4(a))[0] || D.white;
+        const ink = solids.sort((a, b2) => abs43(bright4(b2) - bright4(body)) - abs43(bright4(a) - bright4(body)))[0] || D.gray, line = roleBlock("bar", r) || palette2.bar || body, light0 = [palette2.slope, palette2.wall, palette2.base].filter(dull).sort((a, b2) => bright4(b2) - bright4(a))[0] || D.white;
         const top = roleBlock("light", r) || palette2.light || line;
         for (const { all } of domes) for (const [x, z] of all) if (!own(x, z) && (sky || model.rounds)) {
           cells.push([x, z]);
@@ -19647,11 +19711,11 @@ var PlannerCore = (() => {
           if (!good.has(at7(x, z))) continue;
           const walls = [], dome = inDome.get(at7(x, z)), curved = !own(x, z);
           for (let b2 = -R4; b2 <= R4; b2++) for (let a = -R4; a <= R4; a++) if (inb(x + a, z + b2) ? wallish(x + a, z + b2) || sky && own(x + a, z + b2) && !good.has(at7(x + a, z + b2)) : true) {
-            if (max41(abs42(a) - 1, 0) * 16 < A2 + 1 && max41(abs42(b2) - 1, 0) * 16 < A2 + 1) walls.push([a, b2]);
+            if (max42(abs43(a) - 1, 0) * 16 < A2 + 1 && max42(abs43(b2) - 1, 0) * 16 < A2 + 1) walls.push([a, b2]);
           }
           const cross2 = crosses.find((q) => x >= q.b[0] && x <= q.b[2] && z >= q.b[1] && z <= q.b[3]);
-          const near2 = walls.filter(([a, b2]) => hypot37(max41(abs42(a) - 1, 0), max41(abs42(b2) - 1, 0)) * 16 < A2).filter(([a, b2], _, all) => !(abs42(a) + abs42(b2) > 1 && [[Math.sign(a), 0], [0, Math.sign(b2)]].some(([e, f]) => (e || f) && all.some((q) => q[0] === a - e && q[1] === b2 - f) && hypot37(max41(abs42(a - e) - (abs42(a - e) > 0), 0), max41(abs42(b2 - f) - (abs42(b2 - f) > 0), 0)) <= hypot37(max41(abs42(a) - 1, 0), max41(abs42(b2) - 1, 0)) && a - e === 0 === (a === 0) && b2 - f === 0 === (b2 === 0))));
-          const c = { look: look2, A: A2, B: B3, walls: dome ? [] : near2, ribs: dome ? [] : ribs2.get(at7(x, z)) || [], cross: cross2 ? [cross2.x - 16 * x, cross2.z - 16 * z, cross2.R, cross2.S] : null, ...dome && { d: { X: 16 * (dome.q.x - x), Z: 16 * (dome.q.z - z), A: dome.q.A, B: dome.q.B, w: 8 * (dome.q.x1 - dome.q.x0 + 1), l: 8 * (dome.q.z1 - dome.q.z0 + 1), arms: dome.q.arms, ring: max41(20, 8 * (dome.q.A + dome.q.B) - A2 - 4), rise: 40 } }, cover: !sky && (light(over(x, z)) || over(x, z).id !== body.id || (over(x, z).meta | 0) !== (body.meta | 0)), ridge: ridge.get(at7(x, z)) || null, ...sky && { beams: beams.get(at7(x, z)) || [] } };
+          const near2 = walls.filter(([a, b2]) => hypot38(max42(abs43(a) - 1, 0), max42(abs43(b2) - 1, 0)) * 16 < A2).filter(([a, b2], _, all) => !(abs43(a) + abs43(b2) > 1 && [[Math.sign(a), 0], [0, Math.sign(b2)]].some(([e, f]) => (e || f) && all.some((q) => q[0] === a - e && q[1] === b2 - f) && hypot38(max42(abs43(a - e) - (abs43(a - e) > 0), 0), max42(abs43(b2 - f) - (abs43(b2 - f) > 0), 0)) <= hypot38(max42(abs43(a) - 1, 0), max42(abs43(b2) - 1, 0)) && a - e === 0 === (a === 0) && b2 - f === 0 === (b2 === 0))));
+          const c = { look: look2, A: A2, B: B3, walls: dome ? [] : near2, ribs: dome ? [] : ribs2.get(at7(x, z)) || [], cross: cross2 ? [cross2.x - 16 * x, cross2.z - 16 * z, cross2.R, cross2.S] : null, ...dome && { d: { X: 16 * (dome.q.x - x), Z: 16 * (dome.q.z - z), A: dome.q.A, B: dome.q.B, w: 8 * (dome.q.x1 - dome.q.x0 + 1), l: 8 * (dome.q.z1 - dome.q.z0 + 1), arms: dome.q.arms, ring: max42(20, 8 * (dome.q.A + dome.q.B) - A2 - 4), rise: 40 } }, cover: !sky && (light(over(x, z)) || over(x, z).id !== body.id || (over(x, z).meta | 0) !== (body.meta | 0)), ridge: ridge.get(at7(x, z)) || null, ...sky && { beams: beams.get(at7(x, z)) || [] } };
           const id = `vault|${sky}|${JSON.stringify(c)}`, draw = (dome ? sky ? glassDome : domeAt : sky ? glassAt : vaultAt)(dome ? { ...c, d: { ...c.d, plan: dome.plan } } : c);
           const put = (h, f, more) => {
             const key2 = `${id}|${h - y}`, was = v(x, h, z);
@@ -20023,7 +20087,7 @@ var PlannerCore = (() => {
   };
   var hasVents = (cfg) => !!cfg.roofVents && cfg.style !== "tomb" && cfg.style !== "necropolis";
   function planCarving({ model, thin, cfg, palette: palette2, plans, roleBlock, onFloor, noLights, v, p, is, isHung, solid, add: add2, has, inside, heightOf, pieceOf: pieceOf2 = () => "", notes, idx, steps = [] }) {
-    const stairWay = stairWays(model, steps, notes);
+    const stairWay = stairWays(model, steps, notes), corbels = planCorbels({ notes, cfg, palette: palette2, v, add: add2, inside, idx, is });
     const { W: W2, L, H: H2, storeys } = model, near8 = [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b2) => [a, b2])).filter(([a, b2]) => a || b2);
     const signs = cfg.roomSigns === "white" || cfg.roomSigns === "lit" && !noLights ? cfg.roomSigns : cfg.roomSigns === "lit" ? "white" : null;
     const lit = cfg.techLit !== false && !noLights;
@@ -20908,7 +20972,7 @@ var PlannerCore = (() => {
         return sid(x + dx, z + dz) >= 0;
       });
       if (["groove", "flutes", "bands", "tech"].includes(cfg.pillarCarve)) cells((x, z) => {
-        const carvable = (y) => pillarish(p(x, y, z)) && solid(x, y, z) && !has(x, y, z) && carvedSides(x, y, z).length > 0 && (!stepped(x, y, z) || middle(x, y, z));
+        const carvable = (y) => pillarish(p(x, y, z)) && solid(x, y, z) && !has(x, y, z) && !corbels.has(idx(x, y, z)) && carvedSides(x, y, z).length > 0 && (!stepped(x, y, z) || middle(x, y, z));
         for (let y = Y + 1; y <= top; y++) {
           if (!carvable(y)) continue;
           const y0 = y;
@@ -21037,9 +21101,9 @@ var PlannerCore = (() => {
   }
 
   // ../../docs/js/lanterns.js
-  var { abs: abs43, max: max42, min: min39, hypot: hypot38, floor: floor39, atan2: atan229, PI: PI29 } = Math;
+  var { abs: abs44, max: max43, min: min40, hypot: hypot39, floor: floor39, atan2: atan230, PI: PI30 } = Math;
   var star2 = (a, y, R4, r) => {
-    const t = abs43((atan229(a, y) / (2 * PI29) * 5 + 5.5) % 1 - 0.5) * 2;
+    const t = abs44((atan230(a, y) / (2 * PI30) * 5 + 5.5) % 1 - 0.5) * 2;
     return r + (R4 - r) * (1 - t) ** 1.4;
   };
   var flame = (a, q, k, w) => k < 0 || q > w * (1 - k * k * 0.9) + 0.2 ? null : a < w * 0.62 * (1 - k * 1.3) ? "light" : "orangelight";
@@ -21047,25 +21111,25 @@ var PlannerCore = (() => {
   var WALLS = {
     // ---- halls and castles
     cage(a, y, D) {
-      const m = max42(a, abs43(D - 4.5)), arm2 = a < 1 && (y === 14 && D < 6 || D < 4 && abs43(y - 10 - D) < 1);
+      const m = max43(a, abs44(D - 4.5)), arm2 = a < 1 && (y === 14 && D < 6 || D < 4 && abs44(y - 10 - D) < 1);
       if (arm2) return "dark";
       if (y === 13) return m < 1 ? "dark" : null;
       if (y === 12 || y === 11) return m < (y === 12 ? 2 : 3.1) ? "dark" : null;
       if (y === 3 || y === 2) return m < (y === 3 ? 3.1 : 1) ? "dark" : null;
-      if (y > 3 && y < 11) return m < 2 ? "light" : m < 3 && min39(a, abs43(D - 4.5)) > 2 ? "dark" : m < 3 && y === 7 ? "dark" : null;
+      if (y > 3 && y < 11) return m < 2 ? "light" : m < 3 && min40(a, abs44(D - 4.5)) > 2 ? "dark" : m < 3 && y === 7 ? "dark" : null;
       return back(a, y, D, 2, 8, 15, "dark");
     },
     torch(a, y, D) {
-      const c = 2.2 + y * 0.22, q = hypot38(a, D - c);
+      const c = 2.2 + y * 0.22, q = hypot39(a, D - c);
       if (y < 9) return q < 1.3 ? "wood" : (y === 6 || y === 3) && a < 2 && D < c + 1.8 ? "dark" : back(a, y, D, 2, 2, 7, "dark");
-      if (y < 11) return max42(a, abs43(D - c)) < (y === 9 ? 1.6 : 2.6) ? "dark" : null;
+      if (y < 11) return max43(a, abs44(D - c)) < (y === 9 ? 1.6 : 2.6) ? "dark" : null;
       return flame(a, q, (y - 11) / 5, 2.7);
     },
     candles(a, y, D) {
       if (y < 3) return a < 1 && D < 2 + y ? "gold" : null;
       if (y === 3) return a < 6.6 && D > 1 && D < 6 && (a < 2 || D > 2 && D < 5) || a < 1 && D < 6 ? "gold" : null;
       for (const [c, h] of [[0, 9], [5, 7]]) {
-        const m = max42(abs43(a - c), abs43(D - 3.5));
+        const m = max43(abs44(a - c), abs44(D - 3.5));
         if (y === 4 && m < 1.6) return "gold";
         if (y > 3 && y <= h && m < 1) return "pale";
         if (y > h && y < h + 4 && m < (y > h + 2 ? 0.6 : 1)) return "light";
@@ -21077,42 +21141,42 @@ var PlannerCore = (() => {
       if (y < 1 || y > 14) return null;
       if (D < 2) return a < w - (D < 1 ? 1 : 0) ? "light" : null;
       if (D < 3) return a < w - 1.2 && y > 2 && y < 14 ? "body" : null;
-      if (D > 4 || a > w - 0.4 || y < 2 || y > 13) return D < 5 && D > 4 && hypot38(a, y - 8.5) < 1.7 ? "gold" : null;
+      if (D > 4 || a > w - 0.4 || y < 2 || y > 13) return D < 5 && D > 4 && hypot39(a, y - 8.5) < 1.7 ? "gold" : null;
       return a > w - 1.5 || y > 12 || y < 3 ? "gold" : a < 1 || y === 8 || y === 9 ? "pale" : "accent";
     },
     antler(a, y, D) {
-      if (D < 1.1 && a < 3 && y > 1 && y < 7 && a + abs43(y - 4) < 4.2) return "wood";
+      if (D < 1.1 && a < 3 && y > 1 && y < 7 && a + abs44(y - 4) < 4.2) return "wood";
       const h = 4 + (a / 6.6) ** 2 * 6, c = 2 + a * 0.35;
-      if (a > 5.4 && a < 7.4 && abs43(D - 4.4) < 1.1 && y > 9) return y === 10 ? "dark" : y < 14 ? "light" : null;
-      if (a < 7 && abs43(y - h) < 1 && abs43(D - c) < 1) return "sand";
-      if (abs43(a - 3.5) < 0.6 && y > 5 && y < 10 && abs43(D - 3.4) < 0.7) return "sand";
+      if (a > 5.4 && a < 7.4 && abs44(D - 4.4) < 1.1 && y > 9) return y === 10 ? "dark" : y < 14 ? "light" : null;
+      if (a < 7 && abs44(y - h) < 1 && abs44(D - c) < 1) return "sand";
+      if (abs44(a - 3.5) < 0.6 && y > 5 && y < 10 && abs44(D - 3.4) < 0.7) return "sand";
       return a < 1 && D < 4 && y > 4 && y < 9 ? y > 5 && D > 1.9 ? "light" : "dark" : null;
     },
     // ---- fire and bone
     firebowl(a, y, D) {
-      const r = 1.8 + (y - 2) * 0.95, q = hypot38(a, D);
+      const r = 1.8 + (y - 2) * 0.95, q = hypot39(a, D);
       if (y < 2) return a < 1 && D < 2 ? "body" : null;
       if (y < 7) return q < r ? y === 6 && q < r - 1.2 ? "orangelight" : y === 6 ? "gold" : "body" : null;
-      return flame(a, hypot38(a, D - 2.8), (y - 7) / 9, 3.6 + (y % 3 === 1 ? 0.6 : 0));
+      return flame(a, hypot39(a, D - 2.8), (y - 7) / 9, 3.6 + (y % 3 === 1 ? 0.6 : 0));
     },
     skull(a, y, D) {
       if (y < 1 || y > 14) return null;
-      if (a > 4.4 && y > 9 && abs43(a - 5.2 - (y - 10) * 0.45) < 0.8 && abs43(D - 2.5) < 1.1) return "dark";
+      if (a > 4.4 && y > 9 && abs44(a - 5.2 - (y - 10) * 0.45) < 0.8 && abs44(D - 2.5) < 1.1) return "dark";
       if (y < 5) {
         if (a > 2.8 || D > (y < 2 ? 4 : 5)) return null;
         return y === 3 ? D > 4 ? null : "dark" : D > 3 && y !== 1 && (a > 0.9 && a < 1.9) ? "dark" : "pale";
       }
-      if (hypot38(a / 5, (y - 9.2) / 5, max42(0, D - 2.2) / 4) > 1 || y < 7 && a > 3.4) return null;
+      if (hypot39(a / 5, (y - 9.2) / 5, max43(0, D - 2.2) / 4) > 1 || y < 7 && a > 3.4) return null;
       if (y > 6 && y < 10 && a > 0.9 && a < 3.6 && !(y === 9 && a > 2.9)) return D > 4 ? null : D > 2 ? "light" : "pale";
       return (y === 5 || y === 6) && a < 1 && D > 4 ? "dark" : "pale";
     },
     ember(a, y, D) {
-      const e = D - 4.2, s = hypot38(a, y - 6, e);
+      const e = D - 4.2, s = hypot39(a, y - 6, e);
       if (y === 15) return a < 1 && D < 5.5 ? "dark" : null;
-      if (y > 11) return a < 1 && abs43(e) < 1 && (y % 2 || a < 0.6 && abs43(e) < 0.6) ? "dark" : back(a, y, D, 2, 12, 15, "dark");
-      if (s < 3.3) return a < 1.6 && abs43(y - 6) < 1.6 || a > 2 && y > 6 ? "light" : "orangelight";
+      if (y > 11) return a < 1 && abs44(e) < 1 && (y % 2 || a < 0.6 && abs44(e) < 0.6) ? "dark" : back(a, y, D, 2, 12, 15, "dark");
+      if (s < 3.3) return a < 1.6 && abs44(y - 6) < 1.6 || a > 2 && y > 6 ? "light" : "orangelight";
       if (s > 5 || s < 3.7) return null;
-      return abs43(a - abs43(e)) < 0.7 || y === 6 || hypot38(a, e) < 1.6 ? "dark" : null;
+      return abs44(a - abs44(e)) < 0.7 || y === 6 || hypot39(a, e) < 1.6 ? "dark" : null;
     },
     grate(a, y, D) {
       if (y < 1 || y > 14 || a > 5) return null;
@@ -21125,55 +21189,55 @@ var PlannerCore = (() => {
     },
     // ---- brass and steam
     gaslamp(a, y, D) {
-      const e = D - 4.6, q = hypot38(a, e);
+      const e = D - 4.6, q = hypot39(a, e);
       if (y === 2 || y === 3) return a < 1 && D < 5.5 && y === 2 || y === 3 && q < 1.7 ? "gold" : null;
       if (y === 4) return q < 2.4 ? "gold" : null;
       if (y > 4 && y < 13) {
-        const r = 2.2 + 1.5 * Math.sin((y - 4) / 9 * PI29);
+        const r = 2.2 + 1.5 * Math.sin((y - 4) / 9 * PI30);
         return y > 4 && y < 11 && q < 1.2 ? "light" : q < r && q > r - 1 ? "glass" : null;
       }
       if (y > 12) return q < (y === 13 ? 2.7 : y === 14 ? 1.6 : 0.8) ? "gold" : null;
       return back(a, y, D, 2, 0, 5, "gold");
     },
     bulb(a, y, D) {
-      const r = hypot38(a, y - 7.5), s = hypot38(r, D * 0.95);
+      const r = hypot39(a, y - 7.5), s = hypot39(r, D * 0.95);
       if (D < 2) return r < 6.2 ? r > 4.4 ? D < 1 ? "body" : "gold" : "light" : null;
       if (s < 4.6) return "light";
-      return s < 5.7 && (a > 1.9 && a < 3 || abs43(abs43(y - 7.5) - 2) < 0.6) || r > 4.6 && r < 5.7 && D < 3 ? "dark" : null;
+      return s < 5.7 && (a > 1.9 && a < 3 || abs44(abs44(y - 7.5) - 2) < 0.6) || r > 4.6 && r < 5.7 && D < 3 ? "dark" : null;
     },
     gauge(a, y, D) {
-      const r = hypot38(a, y - 8.5);
+      const r = hypot39(a, y - 8.5);
       if (y < 3 && a < 1 && D < 3) return "copper";
       if (y < 2) return a < 2 && D < 3 && y === 1 ? "copper" : null;
       if (r > 6.4 || D > 4) return null;
       if (r > 5) return D < 4 ? "gold" : null;
       if (D < 2) return "body";
       if (D > 3) return a < 0.6 && y > 7 && y < 13 || r < 1.4 ? "red" : null;
-      return r > 3.8 && (a < 0.6 || abs43(y - 8.5) < 0.6 || abs43(a - abs43(y - 8.5)) < 0.6) && y > 5 ? "dark" : "light";
+      return r > 3.8 && (a < 0.6 || abs44(y - 8.5) < 0.6 || abs44(a - abs44(y - 8.5)) < 0.6) && y > 5 ? "dark" : "light";
     },
     valve(a, y, D) {
-      const e = D - 2.6, q = hypot38(a, e), w = hypot38(a, y - 7.5);
-      if (D > 5 && D < 6 && (w < 5.2 && w > 4.1 || w < 4.4 && (a < 0.6 || abs43(y - 7.5) < 0.6))) return "red";
+      const e = D - 2.6, q = hypot39(a, e), w = hypot39(a, y - 7.5);
+      if (D > 5 && D < 6 && (w < 5.2 && w > 4.1 || w < 4.4 && (a < 0.6 || abs44(y - 7.5) < 0.6))) return "red";
       if (D > 3 && D < 6 && w < 0.8) return "iron";
       if (y === 1 || y === 2 || y === 13 || y === 14) return q < 2.9 ? "gold" : null;
       return q < 2.4 ? y > 2 && y < 13 ? "light" : "copper" : null;
     },
     cog(a, y, D) {
-      const r = hypot38(a, y - 7.5), t = (atan229(a, y - 7.5) / PI29 * 5 + 10.25) % 1 < 0.5 ? 7.4 : 5.8;
+      const r = hypot39(a, y - 7.5), t = (atan230(a, y - 7.5) / PI30 * 5 + 10.25) % 1 < 0.5 ? 7.4 : 5.8;
       if (D < 1) return r < 5 ? "light" : null;
-      if (D < 3) return r > t ? null : r > 4 ? "gold" : r < 2.6 ? "light" : D < 2 ? "light" : a < 1 || abs43(y - 7.5) < 1 ? "copper" : null;
+      if (D < 3) return r > t ? null : r > 4 ? "gold" : r < 2.6 ? "light" : D < 2 ? "light" : a < 1 || abs44(y - 7.5) < 1 ? "copper" : null;
       return D < 4 && r < 2.6 ? r > 1.4 ? "gold" : "light" : null;
     },
     // ---- magic
     crystal(a, y, D) {
-      const e = abs43(D - 4), n = a + e;
+      const e = abs44(D - 4), n = a + e;
       if (y < 2) return a < 1 && D < 3 ? "gold" : null;
-      if (y < 5) return a < 1 && D < 5 || y > 2 && max42(a, e) < y - 1.3 && max42(a, e) > y - 2.6 ? "gold" : back(a, y, D, 2, 0, 5, "gold");
+      if (y < 5) return a < 1 && D < 5 || y > 2 && max43(a, e) < y - 1.3 && max43(a, e) > y - 2.6 ? "gold" : back(a, y, D, 2, 0, 5, "gold");
       const r = y < 8 ? 0.6 + (y - 5) * 1.05 : 3.7 - (y - 8) * 0.5;
-      return n < r ? n > r - 1.3 && a > e && a > 1 ? "accent" : "light" : a > 4.4 && a < 6 && e < 0.8 && abs43(y - 9) < 2 - (a > 5 ? 1 : 0) ? "light" : null;
+      return n < r ? n > r - 1.3 && a > e && a > 1 ? "accent" : "light" : a > 4.4 && a < 6 && e < 0.8 && abs44(y - 9) < 2 - (a > 5 ? 1 : 0) ? "light" : null;
     },
     flask(a, y, D) {
-      const e = D - 4.4, s = hypot38(a, y - 6, e), q = hypot38(a, e);
+      const e = D - 4.4, s = hypot39(a, y - 6, e), q = hypot39(a, e);
       if (y === 9 && (q > 2.6 && q < 3.8 || a < 1 && D < 2)) return "iron";
       if (s < 4.1 && y < 11) return s > 3.3 ? "glass" : y < 8 ? y === 7 && floor39(a * 2) % 3 === 1 ? "pale" : "light" : null;
       if (y > 9 && y < 14) return q < 1.7 && q > 0.8 ? "glass" : null;
@@ -21181,64 +21245,64 @@ var PlannerCore = (() => {
       return back(a, y, D, 2, 6, 12, "iron");
     },
     moon(a, y, D) {
-      const r = hypot38(a, y - 7.5), out = hypot38(a, y - 10.6), up = star2(a, y - 11.5, 3.6, 1.2) > hypot38(a, y - 11.5);
+      const r = hypot39(a, y - 7.5), out = hypot39(a, y - 10.6), up = star2(a, y - 11.5, 3.6, 1.2) > hypot39(a, y - 11.5);
       if (D < 1) return r < 7 ? "body" : null;
       if (D > 4) return null;
       if (up && D < 3) return "light";
       return r < 6.9 && out > 5.2 ? D < 3 ? "light" : r < 5.9 && out > 6.2 ? "light" : "gold" : null;
     },
     rune(a, y, D) {
-      const r = hypot38(a, y - 7.5), n = a + abs43(y - 7.5);
+      const r = hypot39(a, y - 7.5), n = a + abs44(y - 7.5);
       if (r > 7.3 || D > 3) return null;
       if (D < 2) return r < 6.6 || D < 1 ? r > 4.6 && r < 5.6 || n > 2.4 && n < 3.6 || a < 0.6 && n > 3 && r < 5 || r < 0.8 ? "light" : "body" : "body";
       return r > 5.7 && r < 6.7 ? "gold" : null;
     },
     // ---- the sea
     shell(a, y, D) {
-      const r = hypot38(a, y - 2), t = atan229(a, y - 2), rib = floor39(t * 4 + 0.5) % 2;
-      if (hypot38(a, y - 4.5, D - 3.6) < 2.1) return "light";
+      const r = hypot39(a, y - 2), t = atan230(a, y - 2), rib = floor39(t * 4 + 0.5) % 2;
+      if (hypot39(a, y - 4.5, D - 3.6) < 2.1) return "light";
       if (y < 2) return a < 2.4 && D < 2 ? "gold" : null;
       if (t > 1.25 || r > 11.4 + (rib ? 0 : 0.8)) return null;
       const lift = 0.6 + r * 0.24;
       return D < lift && D > lift - 1.6 ? r > 10 ? "pale" : rib ? "rose" : "pink" : D < lift - 1.5 ? "light" : null;
     },
     float(a, y, D) {
-      const e = D - 4.3, s = hypot38(a, y - 6.5, e), t = floor39((atan229(a, e) + 8) * 2.6), k = floor39(y);
-      if (y > 10) return y < 15 ? a < 0.6 && abs43(e) < 0.6 ? "sand" : null : a < 1 && D < 5.5 ? "wood" : null;
+      const e = D - 4.3, s = hypot39(a, y - 6.5, e), t = floor39((atan230(a, e) + 8) * 2.6), k = floor39(y);
+      if (y > 10) return y < 15 ? a < 0.6 && abs44(e) < 0.6 ? "sand" : null : a < 1 && D < 5.5 ? "wood" : null;
       if (s < 2.7) return "light";
       if (s > 4.6 || s < 3.6) return back(a, y, D, 2, 12, 15, "wood");
       return (t + k) % 4 === 0 || (k - t + 80) % 4 === 0 ? "sand" : "glass";
     },
     ship(a, y, D) {
-      const e = D - 4.6, q = hypot38(a, e);
-      if (y > 12) return abs43(e) < 0.6 && q < 2.4 && (y < 15 ? a > 1.4 : true) && D < 8 ? "gold" : null;
+      const e = D - 4.6, q = hypot39(a, e);
+      if (y > 12) return abs44(e) < 0.6 && q < 2.4 && (y < 15 ? a > 1.4 : true) && D < 8 ? "gold" : null;
       if (y > 9) return q < 4 - (y - 10) * 1.1 ? "copper" : null;
       if (y < 3) return y > 0 && q < (y === 2 ? 3.6 : 2.6) ? "copper" : y === 1 && a < 1 && D < 2 ? "dark" : null;
       if (q < 2.5) return "light";
-      if (q < 3.6 && (y === 6 || a > 2 && abs43(e) > 2)) return "gold";
+      if (q < 3.6 && (y === 6 || a > 2 && abs44(e) > 2)) return "gold";
       return a < 1 && D < 2 ? "dark" : back(a, y, D, 2, 3, 9, "dark");
     },
     starfish(a, y, D) {
-      const r = hypot38(a, y - 7), w = star2(a, y - 7, 7.8, 2.8);
+      const r = hypot39(a, y - 7), w = star2(a, y - 7, 7.8, 2.8);
       if (D < 1) return r < w + 0.5 ? "light" : null;
       if (r > w || D > 3.6 - r * 0.25) return null;
       return D > 1.8 && (r < 1.2 || floor39(r) % 2 === 0 && w - r > 1.6 && r > 2) ? "light" : "orange";
     },
     drop(a, y, D) {
-      const e = D - 4, q = hypot38(a, e), r = y < 6 ? Math.sqrt(max42(0, 12.5 - (y - 5) ** 2 * 0.62)) : 3.5 * (1 - (y - 5) / 9);
-      if (y > 12) return y < 15 && a < 1 && D < 5 && (y === 14 || abs43(e) < 1) ? "gold" : back(a, y, D, 2, 10, 15, "gold");
+      const e = D - 4, q = hypot39(a, e), r = y < 6 ? Math.sqrt(max43(0, 12.5 - (y - 5) ** 2 * 0.62)) : 3.5 * (1 - (y - 5) / 9);
+      if (y > 12) return y < 15 && a < 1 && D < 5 && (y === 14 || abs44(e) < 1) ? "gold" : back(a, y, D, 2, 10, 15, "gold");
       if (y > 0 && q < r) return q < r - 1 || y > 9 ? "light" : "glass";
       return back(a, y, D, 2, 10, 15, "gold");
     },
     // ---- tombs and temples
     oil(a, y, D) {
-      const q = hypot38(a * 0.72, D - 3.6);
+      const q = hypot39(a * 0.72, D - 3.6);
       if (y < 4) return a < 1 && D < y * 0.8 + 1.5 ? "copper" : null;
       if (y < 8) return q < 1.6 + (y - 4) * 0.75 && D > 0 ? y === 7 ? q < 2.6 ? "orangelight" : "gold" : "copper" : null;
-      return flame(a, hypot38(a, D - 3.6), (y - 8) / 7, 2.3);
+      return flame(a, hypot39(a, D - 3.6), (y - 8) / 7, 2.3);
     },
     wingsun(a, y, D) {
-      const r = hypot38(a, y - 7.5);
+      const r = hypot39(a, y - 7.5);
       if (r < 3.1) return D < 3 ? r > 2.2 ? "gold" : "light" : D < 4 && r < 1.7 ? "light" : null;
       if (D < 1 && r < 4.1) return "light";
       const down = 9.5 + a * 0.55 - y;
@@ -21246,12 +21310,12 @@ var PlannerCore = (() => {
       return down < 1.6 ? "gold" : down < 3.4 ? "sky" : floor39(a) % 2 && down > 5 ? null : "red";
     },
     scarab(a, y, D) {
-      const ball3 = hypot38(a, y - 12, D - 2.6);
+      const ball3 = hypot39(a, y - 12, D - 2.6);
       if (ball3 < 2.7) return "light";
-      if (y > 9 && y < 14 && D < 2 && abs43(a - 3.6 + (y - 10) * 0.25) < 0.7) return "gold";
-      const q = hypot38(a / 4.4, (y - 5) / 5);
+      if (y > 9 && y < 14 && D < 2 && abs44(a - 3.6 + (y - 10) * 0.25) < 0.7) return "gold";
+      const q = hypot39(a / 4.4, (y - 5) / 5);
       if (q < 1 && D < 4.4 - q * 2) return y > 7 ? y === 8 ? "gold" : "dark" : a < 0.6 ? "gold" : D > 2.6 ? "sky" : "blue";
-      return D < 1.1 && a < 7 && a > 3.6 && (abs43(y - 6 - (a - 4) * 0.6) < 0.7 || abs43(y - 2.6 + (a - 4) * 0.5) < 0.7) ? "gold" : null;
+      return D < 1.1 && a < 7 && a > 3.6 && (abs44(y - 6 - (a - 4) * 0.6) < 0.7 || abs44(y - 2.6 + (a - 4) * 0.5) < 0.7) ? "gold" : null;
     },
     face(a, y, D) {
       if (a > 6 || y > 15 || D > 6) return null;
@@ -21263,10 +21327,10 @@ var PlannerCore = (() => {
       return D < front ? y > 12 ? floor39(a) % 3 === 1 && D > 2 ? "gold" : "ink" : a > 5 && y > 4 && y < 9 ? "gold" : "ink" : null;
     },
     lotus(a, y, D) {
-      const e = D - 3.8, q = hypot38(a, e), t = abs43((atan229(a, e) / PI29 * 4 + 8) % 1 - 0.5) * 2;
+      const e = D - 3.8, q = hypot39(a, e), t = abs44((atan230(a, e) / PI30 * 4 + 8) % 1 - 0.5) * 2;
       if (y < 4) return a < 1 && D < 2 + y ? "green" : null;
       const r = 1.4 + (y - 4) * 0.42;
-      if (y > 5 && y < 13 && q < min39(r - 1, 1.9)) return "light";
+      if (y > 5 && y < 13 && q < min40(r - 1, 1.9)) return "light";
       return y < 13 - t * 4 && q < r && q > r - 1.2 ? y < 6 ? "moss" : y > 10 ? "pale" : "pink" : null;
     },
     // ---- labs and space
@@ -21276,13 +21340,13 @@ var PlannerCore = (() => {
       return a < 1 ? D < 1 ? "body" : D < 4 ? "light" : null : a < 2 && D < 3 ? "body" : null;
     },
     ring(a, y, D) {
-      const r = hypot38(a, y - 7.5);
-      if (D < 2) return r < 1.7 || r > 4 && r < 6 && D < 1 || abs43(a - abs43(y - 7.5)) < 0.9 && r < 5.6 ? "body" : null;
+      const r = hypot39(a, y - 7.5);
+      if (D < 2) return r < 1.7 || r > 4 && r < 6 && D < 1 || abs44(a - abs44(y - 7.5)) < 0.9 && r < 5.6 ? "body" : null;
       if (D > 4) return null;
       return r > 6.2 && r < 7.2 && D < 3 ? "body" : r > 4.4 && r < 6.3 ? "light" : r > 3.4 && r < 4.5 && D < 3 ? "body" : null;
     },
     hex(a, y, D) {
-      const h = max42(a, a * 0.5 + abs43(y - 7.5) * 0.87), k = max42(abs43(a), 0);
+      const h = max43(a, a * 0.5 + abs44(y - 7.5) * 0.87), k = max43(abs44(a), 0);
       if (h > 6.6 || D > 3 || k > 7) return null;
       if (h > 5.4) return "body";
       if (D < 1) return "body";
@@ -21296,7 +21360,7 @@ var PlannerCore = (() => {
       return f === 2 || a > w - 1 ? "body" : f === 1 ? D < 3 ? "light" : null : D < 3 ? "light" : null;
     },
     capsule(a, y, D) {
-      const e = D - 3.6, q = hypot38(a, e);
+      const e = D - 3.6, q = hypot39(a, e);
       if (y < 1 || y > 14) return q < 1.7 ? "body" : null;
       if (y < 3 || y > 12) return q < 3.1 || a < 1 && D < 2 ? "body" : null;
       if (y === 7 || y === 8) return q > 2.3 && q < 3.1 ? "accent" : q < 1.2 ? "light" : a < 1 && D < 1.5 ? "body" : null;
@@ -21304,22 +21368,22 @@ var PlannerCore = (() => {
     },
     // ---- works and streets
     work(a, y, D) {
-      const e = D - 3.2, q = hypot38(a, e);
+      const e = D - 3.2, q = hypot39(a, e);
       if (y < 2 || y > 13) return q < 2.9 || a < 1 && D < 1 ? "dark" : null;
       if (q < 1.9) return "light";
       if (y % 4 === 3 && q > 2 && q < 3.3) return "orange";
-      return q > 2 && q < 3.3 && abs43(a - abs43(e)) < 0.6 ? "dark" : a < 2 && D < 1 ? "body" : null;
+      return q > 2 && q < 3.3 && abs44(a - abs44(e)) < 0.6 ? "dark" : a < 2 && D < 1 ? "body" : null;
     },
     beacon(a, y, D) {
-      const e = D - 4, q = hypot38(a, e);
+      const e = D - 4, q = hypot39(a, e);
       if (y < 4) return y > 1 && a < 3.6 && D < 7.6 ? "dark" : y < 2 && a < 1 && D < 5 - (1 - y) * 2 ? "dark" : null;
       if (y === 4) return q < 3.4 ? "iron" : null;
-      const r = y < 9 ? 2.9 : Math.sqrt(max42(0, 8.4 - (y - 8.4) ** 2 * 0.95));
+      const r = y < 9 ? 2.9 : Math.sqrt(max43(0, 8.4 - (y - 8.4) ** 2 * 0.95));
       return y < 12 && q < r ? q < 1.4 ? "light" : "orangelight" : back(a, y, D, 3, 1, 8);
     },
     hood(a, y, D) {
-      const e = D - 4.6, q = hypot38(a, e);
-      if (y > 12) return a < 1 && (y === 14 && D < 5.6 || y === 13 && abs43(e) < 1) ? "dark" : back(a, y, D, 2, 11, 15, "dark");
+      const e = D - 4.6, q = hypot39(a, e);
+      if (y > 12) return a < 1 && (y === 14 && D < 5.6 || y === 13 && abs44(e) < 1) ? "dark" : back(a, y, D, 2, 11, 15, "dark");
       if (y > 10) return q < 1.7 ? "dark" : back(a, y, D, 2, 11, 15, "dark");
       if (y > 5) {
         const r = 1.8 + (10 - y) * 0.52;
@@ -21328,7 +21392,7 @@ var PlannerCore = (() => {
       return y === 5 ? q < 4 && q > 3 ? "pale" : q < 2 ? "light" : null : y === 4 && q < 1.4 ? "light" : null;
     },
     globe(a, y, D) {
-      const e = D - 4.2, s = hypot38(a, y - 8.6, e), q = hypot38(a, e);
+      const e = D - 4.2, s = hypot39(a, y - 8.6, e), q = hypot39(a, e);
       if (s < 3.9) return "light";
       if (y > 2 && y < 6) return q < (y === 5 ? 2.4 : 1.4) ? "body" : null;
       if (y < 3) return a < 1 && D < 5.2 && y === 2 || back(a, y, D, 2, 0, 5) ? "body" : null;
@@ -21336,14 +21400,14 @@ var PlannerCore = (() => {
     },
     // ---- the End
     endrod(a, y, D) {
-      const q = max42(a, abs43(D - 3));
+      const q = max43(a, abs44(D - 3));
       if (y < 3) return a < 3 && D < 5.6 && y > 0 ? "mauve" : y === 0 && a < 2 && D < 3 ? "mauve" : null;
       return q < 1 ? y > 13 ? "pale" : "light" : y === 3 && q < 2 ? "mauve" : null;
     },
     eye(a, y, D) {
-      const e = D - 3.6, s = hypot38(a, y - 7.5, e), r = hypot38(a, y - 7.5);
-      if (s < 4.3) return e < 1.6 ? s > 3.2 ? "lime" : "light" : a < 0.7 && abs43(y - 7.5) < 3 ? "dark" : r < 2.6 ? "light" : "lime";
-      return r > 4.9 && r < 6.6 && D < 2 && (a < 1.2 || abs43(y - 7.5) < 1.2 || r > 5.6) ? "mauve" : D < 1 && r < 5 ? "plum" : null;
+      const e = D - 3.6, s = hypot39(a, y - 7.5, e), r = hypot39(a, y - 7.5);
+      if (s < 4.3) return e < 1.6 ? s > 3.2 ? "lime" : "light" : a < 0.7 && abs44(y - 7.5) < 3 ? "dark" : r < 2.6 ? "light" : "lime";
+      return r > 4.9 && r < 6.6 && D < 2 && (a < 1.2 || abs44(y - 7.5) < 1.2 || r > 5.6) ? "mauve" : D < 1 && r < 5 ? "plum" : null;
     },
     box(a, y, D) {
       if (a > 5 || D > 6 || y < 2 || y > 13) return null;
@@ -21354,114 +21418,114 @@ var PlannerCore = (() => {
   };
   var HANGING2 = {
     cage: [11, (a, b2, y) => {
-      const m = max42(a, b2);
-      return y === 0 ? m < 1 ? "dark" : null : y === 1 || y === 8 ? m < 3.6 ? "dark" : null : y > 8 ? m < 3.4 - (y - 8) * 1.1 ? "dark" : null : m < 2.4 ? "light" : m < 3.4 && (min39(a, b2) > 2.4 || y === 5) ? "dark" : null;
+      const m = max43(a, b2);
+      return y === 0 ? m < 1 ? "dark" : null : y === 1 || y === 8 ? m < 3.6 ? "dark" : null : y > 8 ? m < 3.4 - (y - 8) * 1.1 ? "dark" : null : m < 2.4 ? "light" : m < 3.4 && (min40(a, b2) > 2.4 || y === 5) ? "dark" : null;
     }, "chain"],
     wheel: [10, (a, b2, y) => {
-      const q = hypot38(a, b2), c = min39(hypot38(a - 6, b2), hypot38(a, b2 - 6), hypot38(a - 4.4, b2 - 4.4));
-      return y < 3 ? q < 6.9 && q > 5.2 || y === 1 && (q < 6 && min39(a, b2) < 1 || q < 1.7) || y === 2 && q < 0.9 ? y === 1 ? "dark" : "wood" : null : y < 7 && c < 0.95 ? y < 5 ? "pale" : "light" : q < 0.9 && y > 1 ? "dark" : null;
+      const q = hypot39(a, b2), c = min40(hypot39(a - 6, b2), hypot39(a, b2 - 6), hypot39(a - 4.4, b2 - 4.4));
+      return y < 3 ? q < 6.9 && q > 5.2 || y === 1 && (q < 6 && min40(a, b2) < 1 || q < 1.7) || y === 2 && q < 0.9 ? y === 1 ? "dark" : "wood" : null : y < 7 && c < 0.95 ? y < 5 ? "pale" : "light" : q < 0.9 && y > 1 ? "dark" : null;
     }, "chain"],
     bowl: [12, (a, b2, y) => {
-      const q = hypot38(a, b2), r = 2 + y * 1.05;
+      const q = hypot39(a, b2), r = 2 + y * 1.05;
       if (y < 5) return q < r ? y === 4 && q < r - 1.3 ? "orangelight" : y === 4 ? "gold" : "body" : null;
-      const f = flame(min39(a, b2), q, (y - 5) / 6, 3.3);
+      const f = flame(min40(a, b2), q, (y - 5) / 6, 3.3);
       if (f) return f;
       const s = 5.6 - (y - 5) * 0.8;
-      return abs43(max42(a, b2) - s) < 0.6 && min39(a, b2) < 0.6 ? "dark" : null;
+      return abs44(max43(a, b2) - s) < 0.6 && min40(a, b2) < 0.6 ? "dark" : null;
     }, "chain"],
     ember: [11, (a, b2, y) => {
-      const s = hypot38(a, b2, y - 5);
-      return s < 3.4 ? min39(a, b2) < 1.6 && abs43(y - 5) < 1.6 || y > 6 ? "light" : "orangelight" : s > 3.9 && s < 5.1 && (abs43(a - b2) < 0.7 || y === 5 || hypot38(a, b2) < 1.7) ? "dark" : y > 9 && max42(a, b2) < 1 ? "dark" : null;
+      const s = hypot39(a, b2, y - 5);
+      return s < 3.4 ? min40(a, b2) < 1.6 && abs44(y - 5) < 1.6 || y > 6 ? "light" : "orangelight" : s > 3.9 && s < 5.1 && (abs44(a - b2) < 0.7 || y === 5 || hypot39(a, b2) < 1.7) ? "dark" : y > 9 && max43(a, b2) < 1 ? "dark" : null;
     }, "chain"],
     gas: [12, (a, b2, y) => {
-      const q = hypot38(a, b2);
+      const q = hypot39(a, b2);
       if (y < 2) return q < 0.8 + y ? "gold" : null;
       if (y < 10) {
-        const r = 2.4 + 1.5 * Math.sin((y - 1) / 9 * PI29);
+        const r = 2.4 + 1.5 * Math.sin((y - 1) / 9 * PI30);
         return y > 1 && y < 8 && q < 1.4 ? "light" : q < r && q > r - 1 ? "glass" : null;
       }
       return q < (y === 10 ? 3 : 1.6) ? "gold" : null;
     }, "rod"],
     gear: [7, (a, b2, y) => {
-      const q = hypot38(a, b2), t = (atan229(a, b2) / PI29 * 5 + 10.25) % 1 < 0.5 ? 7.6 : 6.2, c = min39(hypot38(a - 4.6, b2), hypot38(a, b2 - 4.6));
-      return y < 2 ? c < 1.3 || q < 1.3 ? "light" : null : y < 4 ? q < t && q > 4 || q < 2 || q < 5 && min39(a, b2) < 1 ? y === 2 ? "copper" : "gold" : null : q < 1.6 - (y - 4) * 0.3 ? "gold" : null;
+      const q = hypot39(a, b2), t = (atan230(a, b2) / PI30 * 5 + 10.25) % 1 < 0.5 ? 7.6 : 6.2, c = min40(hypot39(a - 4.6, b2), hypot39(a, b2 - 4.6));
+      return y < 2 ? c < 1.3 || q < 1.3 ? "light" : null : y < 4 ? q < t && q > 4 || q < 2 || q < 5 && min40(a, b2) < 1 ? y === 2 ? "copper" : "gold" : null : q < 1.6 - (y - 4) * 0.3 ? "gold" : null;
     }, "rod"],
     bulb: [9, (a, b2, y) => {
-      const q = hypot38(a, b2), s = hypot38(q, y - 3.4);
-      return s < 3 && y < 7 ? "light" : y > 5 ? q < 1.7 ? "copper" : null : s < 4.2 && s > 3.2 && min39(a, b2) < 0.6 ? "dark" : null;
+      const q = hypot39(a, b2), s = hypot39(q, y - 3.4);
+      return s < 3 && y < 7 ? "light" : y > 5 ? q < 1.7 ? "copper" : null : s < 4.2 && s > 3.2 && min40(a, b2) < 0.6 ? "dark" : null;
     }, "rod"],
     crystal: [12, (a, b2, y) => {
       const n = a + b2, r = y < 8 ? 0.7 + y * 0.52 : 4.8 - (y - 7) * 0.9;
-      return y > 10 ? max42(a, b2) < 1.6 ? "gold" : null : n < r ? n > r - 1.3 && abs43(a - b2) > 1 ? "accent" : "light" : y > 7 && y < 10 && n < r + 1.4 && min39(a, b2) < 0.6 ? "gold" : null;
+      return y > 10 ? max43(a, b2) < 1.6 ? "gold" : null : n < r ? n > r - 1.3 && abs44(a - b2) > 1 ? "accent" : "light" : y > 7 && y < 10 && n < r + 1.4 && min40(a, b2) < 0.6 ? "gold" : null;
     }, "chain"],
     flask: [12, (a, b2, y) => {
-      const q = hypot38(a, b2), s = hypot38(q, y - 4);
+      const q = hypot39(a, b2), s = hypot39(q, y - 4);
       return y < 8 && s < 4.3 ? s > 3.5 ? "glass" : y < 6 ? "light" : null : y < 11 ? y === 8 && q < 2.6 && q > 1.6 ? "iron" : q < 1.7 && q > 0.8 ? "glass" : null : q < 1.6 ? "wood" : null;
     }, "chain"],
     star: [13, (a, b2, y) => {
-      const c = abs43(y - 6), l = [a, b2, c].sort((p, q) => p - q), n = l[0] + l[1] - (l[2] === c ? 0.5 : 0);
+      const c = abs44(y - 6), l = [a, b2, c].sort((p, q) => p - q), n = l[0] + l[1] - (l[2] === c ? 0.5 : 0);
       return l[2] < 6.7 && n < 3.4 * (1 - l[2] / 6.8) ** 1.5 + 0.55 ? l[2] > 5.2 ? "gold" : "light" : null;
     }, "chain"],
     jelly: [13, (a, b2, y) => {
-      const q = hypot38(a, b2), d = hypot38(q, (y - 8) * 1.15);
+      const q = hypot39(a, b2), d = hypot39(q, (y - 8) * 1.15);
       if (y > 7) return d < 4.9 ? d > 3.8 ? "glass" : d < 3 ? "light" : null : null;
       if (y === 7) return q < 5.2 && q > 3.8 ? "pink" : q < 3 ? "light" : null;
-      const c = min39(hypot38(a - 3.4, b2), hypot38(a, b2 - 3.4)), e = hypot38(a - 2, b2 - 2);
+      const c = min40(hypot39(a - 3.4, b2), hypot39(a, b2 - 3.4)), e = hypot39(a - 2, b2 - 2);
       return c < 0.8 && y > 1 && (y + (a > b2 ? 1 : 0)) % 5 ? "pink" : e < 0.8 && y > 3 ? "pale" : null;
     }, "rod"],
     float: [11, (a, b2, y) => {
-      const s = hypot38(a, b2, y - 4.6), t = floor39((atan229(a, b2) + 8) * 2.6);
-      return s < 2.9 ? "light" : s < 4.9 && s > 3.9 ? (t + y) % 4 === 0 || (y - t + 80) % 4 === 0 ? "sand" : "glass" : y > 8 && hypot38(a, b2) < 1 ? "sand" : null;
+      const s = hypot39(a, b2, y - 4.6), t = floor39((atan230(a, b2) + 8) * 2.6);
+      return s < 2.9 ? "light" : s < 4.9 && s > 3.9 ? (t + y) % 4 === 0 || (y - t + 80) % 4 === 0 ? "sand" : "glass" : y > 8 && hypot39(a, b2) < 1 ? "sand" : null;
     }, "rod"],
     ship: [13, (a, b2, y) => {
-      const q = hypot38(a, b2);
-      return y < 2 ? q < 3 + y * 0.8 ? "copper" : null : y < 8 ? q < 2.7 ? "light" : q < 3.8 && (y === 5 || min39(a, b2) > 1.8) ? "gold" : null : y < 11 ? q < 4.2 - (y - 8) * 1.1 ? "copper" : null : b2 < 0.6 && (y === 12 ? a < 2 : a > 1 && a < 2) ? "gold" : null;
+      const q = hypot39(a, b2);
+      return y < 2 ? q < 3 + y * 0.8 ? "copper" : null : y < 8 ? q < 2.7 ? "light" : q < 3.8 && (y === 5 || min40(a, b2) > 1.8) ? "gold" : null : y < 11 ? q < 4.2 - (y - 8) * 1.1 ? "copper" : null : b2 < 0.6 && (y === 12 ? a < 2 : a > 1 && a < 2) ? "gold" : null;
     }, "chain"],
     oil: [12, (a, b2, y) => {
-      const q = hypot38(a, b2);
+      const q = hypot39(a, b2);
       if (y < 4) return q < 2.4 + y * 1.1 ? y === 3 ? q < 4 ? "orangelight" : "gold" : "copper" : null;
-      const f = flame(min39(a, b2), q, (y - 4) / 5, 2.3);
+      const f = flame(min40(a, b2), q, (y - 4) / 5, 2.3);
       if (f) return f;
       const s = 5.2 - (y - 4) * 0.7;
-      return abs43(max42(a, b2) - s) < 0.6 && min39(a, b2) < 0.6 ? "gold" : null;
+      return abs44(max43(a, b2) - s) < 0.6 && min40(a, b2) < 0.6 ? "gold" : null;
     }, "chain"],
     lotus: [11, (a, b2, y) => {
-      const q = hypot38(a, b2), t = abs43((atan229(a, b2) / PI29 * 4 + 8.5) % 1 - 0.5) * 2, r = 5.8 - y * 0.5;
-      return y < 7 && q < min39(2.4, r - 1) ? "light" : y > t * 4 && q < r && q > r - 1.3 ? y > 7 ? "moss" : y < 3 ? "pale" : "pink" : y > 8 && q < 1.6 ? "moss" : null;
+      const q = hypot39(a, b2), t = abs44((atan230(a, b2) / PI30 * 4 + 8.5) % 1 - 0.5) * 2, r = 5.8 - y * 0.5;
+      return y < 7 && q < min40(2.4, r - 1) ? "light" : y > t * 4 && q < r && q > r - 1.3 ? y > 7 ? "moss" : y < 3 ? "pale" : "pink" : y > 8 && q < 1.6 ? "moss" : null;
     }, "rod"],
     halo: [5, (a, b2, y) => {
-      const q = hypot38(a, b2);
+      const q = hypot39(a, b2);
       if (y < 2) return q > 5 && q < 7 ? "light" : null;
-      if (y === 2) return q > 4.6 && q < 7.4 || min39(a, b2) < 0.6 && q < 5 || q < 1.7 ? "body" : null;
+      if (y === 2) return q > 4.6 && q < 7.4 || min40(a, b2) < 0.6 && q < 5 || q < 1.7 ? "body" : null;
       return q < 1.7 - (y - 3) * 0.5 ? "body" : null;
     }, "rod"],
     capsule: [12, (a, b2, y) => {
-      const q = hypot38(a, b2);
+      const q = hypot39(a, b2);
       return y < 1 || y === 11 ? q < 1.7 ? "body" : null : y < 2 || y > 9 ? q < 3.4 ? "body" : null : y === 5 || y === 6 ? q < 1.4 ? "light" : q > 2.4 && q < 3.4 ? "accent" : null : q < 1.4 ? "light" : q > 2.1 && q < 3.1 ? "glass" : null;
     }, "rod"],
     globe: [10, (a, b2, y) => {
-      const q = hypot38(a, b2);
-      return hypot38(q, y - 4) < 4.4 && y < 8 ? "light" : y > 6 && q < (y === 7 ? 2.8 : 1.6) ? "gold" : null;
+      const q = hypot39(a, b2);
+      return hypot39(q, y - 4) < 4.4 && y < 8 ? "light" : y > 6 && q < (y === 7 ? 2.8 : 1.6) ? "gold" : null;
     }, "rod"],
     planet: [10, (a, b2, y) => {
-      const q = hypot38(a, b2), s = hypot38(q, y - 4.5);
-      return s < 3.7 ? abs43(y - 4.5) < 1 ? "accent" : "light" : y === 4 && q > 4.9 && q < 7.3 ? q < 6 ? "pale" : "gold" : y > 8 && q < 1.6 ? "body" : null;
+      const q = hypot39(a, b2), s = hypot39(q, y - 4.5);
+      return s < 3.7 ? abs44(y - 4.5) < 1 ? "accent" : "light" : y === 4 && q > 4.9 && q < 7.3 ? q < 6 ? "pale" : "gold" : y > 8 && q < 1.6 ? "body" : null;
     }, "rod"],
     hood: [10, (a, b2, y) => {
-      const q = hypot38(a, b2), r = 7 - (y - 2) * 0.95;
+      const q = hypot39(a, b2), r = 7 - (y - 2) * 0.95;
       return y < 2 ? q < 2 + y * 0.6 ? "light" : null : y < 7 ? q < r ? q < r - 1.2 && y < 6 ? y < 4 && q < 3 ? "light" : null : y === 2 ? "pale" : "accent" : null : q < 1.7 ? "dark" : null;
     }, "rod"],
     box: [11, (a, b2, y) => {
-      const m = max42(a, b2), n = min39(a, b2);
+      const m = max43(a, b2), n = min40(a, b2);
       return y > 3 && y < 7 ? m < 3 ? "light" : null : m > 4.8 || m > 4 && n > 4 && (y === 0 || y === 10) ? null : m > 4 && (n < 1.6 || y === 3 || y === 7) ? "lilac" : "mauve";
     }, "rod"],
     eye: [10, (a, b2, y) => {
-      const s = hypot38(a, b2, y - 4.5), m = min39(hypot38(a, y - 4.5), hypot38(b2, y - 4.5));
-      return s < 4.6 ? s > 3.6 ? (b2 < a ? b2 : a) < 0.7 && abs43(y - 4.5) < 2.6 ? "dark" : m < 2.8 ? "light" : "lime" : "light" : null;
+      const s = hypot39(a, b2, y - 4.5), m = min40(hypot39(a, y - 4.5), hypot39(b2, y - 4.5));
+      return s < 4.6 ? s > 3.6 ? (b2 < a ? b2 : a) < 0.7 && abs44(y - 4.5) < 2.6 ? "dark" : m < 2.8 ? "light" : "lime" : "light" : null;
     }, "chain"],
     rods: [13, (a, b2, y) => {
-      const n = min39(a, b2), m = max42(a, b2);
-      return y > 4 && y < 8 && m < 1.6 ? "mauve" : n < 0.9 && m < 6.8 && abs43(y - 6) < 0.9 || m < 0.9 && y < 13 ? m > 5.6 || y < 1 || y > 11 ? "pale" : "light" : null;
+      const n = min40(a, b2), m = max43(a, b2);
+      return y > 4 && y < 8 && m < 1.6 ? "mauve" : n < 0.9 && m < 6.8 && abs44(y - 6) < 0.9 || m < 0.9 && y < 13 ? m > 5.6 || y < 1 || y > 11 ? "pale" : "light" : null;
     }, "rod"]
   };
   var THEMES4 = [
@@ -21490,13 +21554,13 @@ var PlannerCore = (() => {
     const [, light, walls, hanging] = plain ? THEMES4.find((q) => q[0].test(old || "lab")) : own;
     return { light, walls, hanging };
   }
-  var wallLantern = (name2, u, y, d) => d > 7 ? null : WALLS[name2](abs43(u - 7.5), y, d + 0.5) || null;
+  var wallLantern = (name2, u, y, d) => d > 7 ? null : WALLS[name2](abs44(u - 7.5), y, d + 0.5) || null;
   function hangingLantern(name2, x, y, z, len) {
-    const [h, at7, by] = HANGING2[name2], a = abs43(x), b2 = abs43(z), up = len - 1 - y;
+    const [h, at7, by] = HANGING2[name2], a = abs44(x), b2 = abs44(z), up = len - 1 - y;
     if (up < 0) return null;
     if (up < h) return at7(a, b2, up) || null;
-    if (y < 1) return max42(a, b2) < 2 ? "dark" : null;
-    return by === "rod" ? max42(a, b2) < 1 ? "dark" : null : (y % 4 < 2 ? a < 1.6 && b2 < 0.6 && (y % 4 || a > 0.6) : b2 < 1.6 && a < 0.6) || max42(a, b2) < 0.6 ? "dark" : null;
+    if (y < 1) return max43(a, b2) < 2 ? "dark" : null;
+    return by === "rod" ? max43(a, b2) < 1 ? "dark" : null : (y % 4 < 2 ? a < 1.6 && b2 < 0.6 && (y % 4 || a > 0.6) : b2 < 1.6 && a < 0.6) || max43(a, b2) < 0.6 ? "dark" : null;
   }
 
   // ../../docs/js/finelights.js
@@ -21566,7 +21630,7 @@ var PlannerCore = (() => {
     const inside = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < W2 && y < H2 && z < L;
     const idx = (x, y, z) => x + W2 * (z + L * y), v = (x, y, z) => inside(x, y, z) ? vox[idx(x, y, z)] : 0, p = (x, y, z) => pal[v(x, y, z)];
     const is = (q, r) => !!q && !!r && q.id === r.id && (q.meta | 0) === (r.meta | 0) && q.shape == null;
-    const isHung = (x, y, z) => DIRS3.some(([, dx, dz]) => hung(p(x + dx, y, z + dz))) || hung(p(x, y + 1, z));
+    const isHung = (x, y, z) => DIRS3.some(([, dx, dz]) => hungOn(p(x + dx, y, z + dz), dx, dz)) || hung(p(x, y + 1, z));
     const solid = (x, y, z) => inside(x, y, z) && dull(p(x, y, z)) && !isHung(x, y, z);
     const add2 = (x, y, z, grp, what, key2, paint3, more) => {
       thin.set(idx(x, y, z), { kind: "paint", grp, what, key: `${grp}|${key2}`, paint: paint3, line: roleBlock("trim"), full: 0, was: v(x, y, z), ...more });
@@ -21906,7 +21970,7 @@ var PlannerCore = (() => {
   };
   var cuttable = (g, x, y, z) => {
     const q = g.p(x, y, z);
-    return whole(q) && !q.glow && !q.light && !D4.some(([dx, dz]) => hung(g.p(x + dx, y, z + dz))) && !hung(g.p(x, y + 1, z));
+    return whole(q) && !q.glow && !q.light && !D4.some(([dx, dz]) => hungOn(g.p(x + dx, y, z + dz), dx, dz)) && !hung(g.p(x, y + 1, z));
   };
   function arches(model, plans, frame3, ref2) {
     const { W: W2, L } = model, g = grid(model);
@@ -23192,6 +23256,13 @@ var PlannerCore = (() => {
           setAbs(tip.x, Y - tip.n - 1, tip.z, role("pillar", s));
           setAbs(tip.x, Y - tip.n - 2, tip.z, role("bar", s));
         }
+        if (!fine2 || !tip) return;
+        const blocks2 = /* @__PURE__ */ new Set([idx(tip.x, Y - tip.n - 1, tip.z), idx(tip.x, Y - tip.n - 2, tip.z)]), under2 = /* @__PURE__ */ new Set();
+        for (let z = b2.z0 - 1; z <= b2.z1 + 1; z++) for (let x = b2.x0 - 1; x <= b2.x1 + 1; x++) if (inb(x, z) && below.type[at7(x, z)] === OUT) {
+          under2.add(at7(x, z));
+          for (let y = 1; y <= tip.n; y++) if (vox[idx(x, Y - y, z)] === mat) blocks2.add(idx(x, Y - y, z));
+        }
+        note("corbel", (b2.x0 + b2.x1 + 1) / 2, Y, (b2.z0 + b2.z1 + 1) / 2, { floor: Y, R: Rw * 0.88, D: tip.n, blocks: blocks2, ok: (x, z) => inb(x, z) && under2.has(at7(x, z)), mat: pal[mat], line: pal[role("bar", s)] });
       }
       function spire(sp) {
         const s = sp.id, h = spaceH(sp), B3 = Y + h + 1;
@@ -27060,7 +27131,7 @@ var PlannerCore = (() => {
     const { W: W2, L, H: H2, vox, light } = model;
     const F4 = model.floorY | 0;
     const per = /* @__PURE__ */ new Map();
-    let dark = 0, total = 0, min42 = 15, sum = 0;
+    let dark = 0, total = 0, min43 = 15, sum = 0;
     let subN = 0, subMin = 15, subDark = 0;
     const darkCells = [];
     for (const { y, main, sub: sub2, ok } of walkLevels(model, lay, true)) for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
@@ -27070,7 +27141,7 @@ var PlannerCore = (() => {
       const lv = light[i1];
       total++;
       sum += lv;
-      min42 = Math.min(min42, lv);
+      min43 = Math.min(min43, lv);
       if (lv <= 7) {
         dark++;
         darkCells.push([x, z, y + 1]);
@@ -27120,7 +27191,7 @@ var PlannerCore = (() => {
     return {
       total,
       dark,
-      min: total ? min42 : 0,
+      min: total ? min43 : 0,
       mean: total ? sum / total : 0,
       per,
       darkCells,
@@ -28263,6 +28334,7 @@ var PlannerCore = (() => {
     chairs: false,
     beds: false,
     fineLadders: false,
+    turretCorbels: false,
     centerpiece: "off",
     centerpieceAt: "hub",
     desks: "off",
@@ -28449,6 +28521,7 @@ var PlannerCore = (() => {
     wear: "off",
     outsideTiles: false,
     castleTiles: false,
+    turretCorbels: true,
     insideTiles: false,
     potPlants: false,
     wallPlants: false,
@@ -29464,6 +29537,7 @@ var PlannerCore = (() => {
       { label: "Outdoors, castles and tombs", items: [
         { type: "check", key: "outsideTiles", id: "outsideTilesF", label: "Lamps, fountains, statues and streets", help: "What stands outside, redone in small tiles where it is: street lamps as lantern posts or blades of light, fountains with two bowls, tapered obelisks with signs, statues, footbridge railings, and kerbs, drains and dashed lines on the streets. They suit the theme." },
         { type: "check", key: "castleTiles", id: "castleTilesF", label: "Battlements, portcullis and drawbridge", help: "Capped merlons with arrow loops, a portcullis with iron points, and a drawbridge of boards on chains of links. Wherever the base has battlements, and in castles." },
+        { type: "check", key: "turretCorbels", id: "turretCorbelsF", label: "Carved corbels under turrets", help: "The pointed corbel under a hanging turret as a smooth cone with ribs and rings, over a glowing drop. Its rings are lit where there are light lines round the roof edge or tech strips on the pillars." },
         { type: "check", key: "insideTiles", id: "insideTilesF", label: "Niches, sarcophagus and glass roofs", help: "Arched niches with an urn, a book or a crystal in them, a carved sarcophagus, and thin ribs in glass roofs and the tops of domes. With stained glass on, glass roofs up to 24 blocks across get a picture too." }
       ] },
       { label: "Plant life", items: [
@@ -29546,7 +29620,7 @@ var PlannerCore = (() => {
   var NUMS = ["monumentSize", "width", "length", "rooms", "terraceDepth", "tombLevels", "necroSats", "cryptLevels", "hall", "corridor", "door", "floors", "atrium", "overhang", "pillarSpacing", "storeyH", "serviceH", "roomH", "hubH", "corrH", "doorH", "basementH", "lightSpacing"];
   var TEXTS = ["signText", ...DRAWINGS];
   var SELS = ["detailSet", "doors", "doorLook", "monument", "monumentAt", "tunnels", "tunnelStreets", "furniture", "ceilingPattern", "outsidePattern", "patternTint", "yards", "roomWindows", "corridorCeiling", "ribs", "pillarArches", "centerpiece", "centerpieceAt", "desks", "banners", "wear", "medallions", "screens", "directory", "buildingSign", "nameplates", "wayFinding", "lineTint", "barTint", "wallAmount", "floorBorder", "wallPanels", "bandPattern", "roomSigns", "windowFrames", "stainedGlass", "stainedFill", "pillarCarve", "columns", "carvedBand", "style", "roomShape", "roundRoof", "center", "floorStyle", "padSize", "massing", "stairTowers", "castlePlan", "castleTowers", "pyramidPlan", "pyramidTop", "pyramidRooms", "pyramidFaces", "faceBands", "capstoneBlock", "capstoneSize", "pyramidStairs", "necroPlace", "tombDescent", "tombEntrance", "tombAxis", "enclosure", "avenue", "obelisks", "towerRoof", "pyramidRoof", "corridorEdges", "windows", "courtyard", "crenels", "fineDetail", "trimStyle", "barStyle", "ceilStyle", "openLines", "lanterns", "detailAmount", "detailLimit"];
-  var CHKS = ["roundCrossings", "chairs", "beds", "fineLadders", "windowBoxes", "giantFlowers", "moss", "benches", "potPlants", "wallPlants", "groundPlants", "outsideTiles", "castleTiles", "insideTiles", "chains", "doorCrest", "techLit", "skirtLines", "thinRails", "roofVents", "arches", "windowLines", "fasciaLines", "coveLights", "floorLines", "pillarLines", "stairLines", "cornerRidges", "lightSlot", "sarcophagus", "serdab", "necroDecor", "basement", "groundFill", "service", "autoLight", "floorLights", "ceilingLights", "wallBars", "bands", "courtWindows", "courtLights", "domeGlow", "hangTurrets", "streetLamps", "parapet", "portcullis", "barbican", "moat", "moatWater", "drawbridge", "flankTowers", "machicolations", "bartizans", "talus", "taludTablero", "roofCombs", "grandEntrance", "perimeterWall", "panelledWall", "districtCauseway", "bentApproach", "corbelCeilings", "wallNiches", "pyramidEntrance", "pyramidGallery", "roofComb", "tombDetails", "hiddenChamber", "pyramidShafts", "relievingChambers", "decay", "tombWell", "cryptHalls", "causeway", "sacredLake", "mastabas", "water", "ridgeLines", "parapetLamps", "perRoom", "shapes", "chamfer", "trim", "bevel", "roofSlope", "skybridge", "floatBridges", "symmetric", "mirror", "oddRooms"];
+  var CHKS = ["roundCrossings", "chairs", "beds", "fineLadders", "windowBoxes", "giantFlowers", "moss", "benches", "potPlants", "wallPlants", "groundPlants", "outsideTiles", "castleTiles", "turretCorbels", "insideTiles", "chains", "doorCrest", "techLit", "skirtLines", "thinRails", "roofVents", "arches", "windowLines", "fasciaLines", "coveLights", "floorLines", "pillarLines", "stairLines", "cornerRidges", "lightSlot", "sarcophagus", "serdab", "necroDecor", "basement", "groundFill", "service", "autoLight", "floorLights", "ceilingLights", "wallBars", "bands", "courtWindows", "courtLights", "domeGlow", "hangTurrets", "streetLamps", "parapet", "portcullis", "barbican", "moat", "moatWater", "drawbridge", "flankTowers", "machicolations", "bartizans", "talus", "taludTablero", "roofCombs", "grandEntrance", "perimeterWall", "panelledWall", "districtCauseway", "bentApproach", "corbelCeilings", "wallNiches", "pyramidEntrance", "pyramidGallery", "roofComb", "tombDetails", "hiddenChamber", "pyramidShafts", "relievingChambers", "decay", "tombWell", "cryptHalls", "causeway", "sacredLake", "mastabas", "water", "ridgeLines", "parapetLamps", "perRoom", "shapes", "chamfer", "trim", "bevel", "roofSlope", "skybridge", "floatBridges", "symmetric", "mirror", "oddRooms"];
   var LOCKABLE = [...NUMS, ...SELS, ...TEXTS, ...CHKS.filter((k) => k !== "autoLight"), "entrances", "seed", "preset", "allRoomSize"];
   var ownPlans = (S) => Array.from({ length: S.floors - 1 }, (_, k) => floorPlan(S, k + 1)).filter((f) => f.own);
   var anyRoundRooms = (S) => roundShape(S.roomShape) || !!STYLES[S.style]?.round || ownPlans(S).some((f) => roundShape(f.roomShape));
@@ -29634,6 +29708,7 @@ var PlannerCore = (() => {
     const noGlass = fineOff || S.windows === "none" && !S.courtWindows && (S.roomWindows || "off") === "off";
     for (const k of ["roomSigns", "floorBorder", "windowFrames", "pillarCarve", "wallPanels", "bandPattern", "doorCrest", "skirtLines", "thinRails", "roofVents"]) h[k + "F"] = fineOff || k === "roofVents" && noVents;
     for (const k of ["corridorCeiling", "ribs", "pillarArches", "medallions", "screens", "directory", "buildingSign", "nameplates", "wayFinding", "centerpiece", "desks", "chairs", "beds", "doors", "fineLadders", "banners", "chains", "wear", "outsideTiles", "castleTiles", "insideTiles", "potPlants", "wallPlants", "groundPlants", "furniture", "windowBoxes", "giantFlowers", "moss", "benches"]) h[k + "F"] = fineOff;
+    h.turretCorbelsF = fineOff || h.hangTurretsF || !S.hangTurrets;
     h.doorLookF = fineOff || (S.doors || "off") === "off";
     h.centerpieceAtF = fineOff || S.centerpiece === "off";
     h.monumentF = fineOff;
@@ -30057,7 +30132,7 @@ var PlannerCore = (() => {
     ["lights", "Lights, colours", "barStyle barTint lineTint lanterns patternTint techLit"],
     ["signs", "Signs, screens", "roomSigns wayFinding directory buildingSign nameplates screens"],
     ["inside", "Furnishings", "centerpiece furniture desks chairs beds banners chains potPlants insideTiles"],
-    ["outside", "Outside", "monument outsidePattern carvedBand fasciaLines roofVents tunnels tunnelStreets outsideTiles castleTiles"],
+    ["outside", "Outside", "monument outsidePattern carvedBand fasciaLines roofVents tunnels tunnelStreets outsideTiles castleTiles turretCorbels"],
     ["plants", "Plants, garden", "groundPlants wallPlants windowBoxes giantFlowers moss benches"]
   ].map(([id, name2, keys2]) => ({ id, name: name2, keys: keys2.split(" ") }));
   var SUBS = {
@@ -30739,7 +30814,7 @@ var PlannerCore = (() => {
   }
 
   // ../../docs/js/readmodel.js
-  var { abs: abs44, floor: floor40, ceil: ceil7, max: max43, min: min40, round: round13, hypot: hypot39 } = Math;
+  var { abs: abs45, floor: floor40, ceil: ceil7, max: max44, min: min41, round: round13, hypot: hypot40 } = Math;
   var bad = (m) => new Error(m);
   var MODEL_FILES = /\.(obj|stl|vox)$/i;
   var MODEL_LONGEST = 24;
@@ -30747,8 +30822,8 @@ var PlannerCore = (() => {
   var PLAIN5 = "d8d8d4";
   var WHITE2 = DETAIL_BLOCKS.white.color;
   var channel = (c, i) => parseInt(c.substr(2 * i, 2), 16);
-  var hex = (a) => a.map((n) => max43(0, min40(255, round13(n))).toString(16).padStart(2, "0")).join("");
-  var inkFor = (c) => `etfuturum:concrete|0|${[0, 1, 2].reduce((n, i) => n * 256 + min40(255, round13(channel(c, i) * 255 / channel(WHITE2, i))), 0)}`;
+  var hex = (a) => a.map((n) => max44(0, min41(255, round13(n))).toString(16).padStart(2, "0")).join("");
+  var inkFor = (c) => `etfuturum:concrete|0|${[0, 1, 2].reduce((n, i) => n * 256 + min41(255, round13(channel(c, i) * 255 / channel(WHITE2, i))), 0)}`;
   var textOf = (u8) => {
     let s = "";
     for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192));
@@ -30815,19 +30890,19 @@ var PlannerCore = (() => {
       if (a[i] < lo[k]) lo[k] = a[i];
       if (a[i] > hi[k]) hi[k] = a[i];
     }
-    const size = hi.map((q, i) => q - lo[i]), scale = long / max43(...size);
-    if (!(max43(...size) > 0) || !isFinite(scale)) throw bad("There is no shape in that model.");
-    const n = size.map((q) => max43(1, min40(long, ceil7(q * scale - 1e-6)))), [X, Y, Z] = n, at7 = [0, 1, 2].map((i) => (n[i] - size[i] * scale) / 2), p = Float64Array.from(a, (q, i) => (q - lo[i % 3]) * scale + at7[i % 3]);
+    const size = hi.map((q, i) => q - lo[i]), scale = long / max44(...size);
+    if (!(max44(...size) > 0) || !isFinite(scale)) throw bad("There is no shape in that model.");
+    const n = size.map((q) => max44(1, min41(long, ceil7(q * scale - 1e-6)))), [X, Y, Z] = n, at7 = [0, 1, 2].map((i) => (n[i] - size[i] * scale) / 2), p = Float64Array.from(a, (q, i) => (q - lo[i % 3]) * scale + at7[i % 3]);
     const v = new Uint16Array(X * Y * Z), step2 = [1, X * Z, X], votes = new Uint8Array(v.length), faces = new Uint8Array(v.length);
     for (let t = 0; t < of.length; t++) {
       const c3 = [0, 1, 2].map((i) => (p[9 * t + i] + p[9 * t + 3 + i] + p[9 * t + 6 + i]) / 3), [q, r, s] = [0, 3, 6].map((i) => {
-        const u = p.subarray(9 * t + i, 9 * t + i + 3), g = min40(0.5, 0.02 / max43(1e-9, hypot39(c3[0] - u[0], c3[1] - u[1], c3[2] - u[2])));
+        const u = p.subarray(9 * t + i, 9 * t + i + 3), g = min41(0.5, 0.02 / max44(1e-9, hypot40(c3[0] - u[0], c3[1] - u[1], c3[2] - u[2])));
         return [0, 1, 2].map((k) => u[k] + (c3[k] - u[k]) * g);
       });
-      const a1 = [0, 1, 2].map((k) => r[k] - q[k]), a2 = [0, 1, 2].map((k) => s[k] - q[k]), nn = [0, 1, 2].map((k) => abs44(a1[(k + 1) % 3] * a2[(k + 2) % 3] - a1[(k + 2) % 3] * a2[(k + 1) % 3])), way = 1 << nn.indexOf(max43(...nn)), m = max43(1, ceil7(2 * max43(hypot39(r[0] - q[0], r[1] - q[1], r[2] - q[2]), hypot39(s[0] - q[0], s[1] - q[1], s[2] - q[2]), hypot39(s[0] - r[0], s[1] - r[1], s[2] - r[2]))));
+      const a1 = [0, 1, 2].map((k) => r[k] - q[k]), a2 = [0, 1, 2].map((k) => s[k] - q[k]), nn = [0, 1, 2].map((k) => abs45(a1[(k + 1) % 3] * a2[(k + 2) % 3] - a1[(k + 2) % 3] * a2[(k + 1) % 3])), way = 1 << nn.indexOf(max44(...nn)), m = max44(1, ceil7(2 * max44(hypot40(r[0] - q[0], r[1] - q[1], r[2] - q[2]), hypot40(s[0] - q[0], s[1] - q[1], s[2] - q[2]), hypot40(s[0] - r[0], s[1] - r[1], s[2] - r[2]))));
       for (let i = 0; i <= m; i++) for (let j = 0; i + j <= m; j++) {
         let o = 0;
-        for (let k = 0; k < 3; k++) o += step2[k] * max43(0, min40(n[k] - 1, floor40(q[k] + (r[k] - q[k]) * i / m + (s[k] - q[k]) * j / m)));
+        for (let k = 0; k < 3; k++) o += step2[k] * max44(0, min41(n[k] - 1, floor40(q[k] + (r[k] - q[k]) * i / m + (s[k] - q[k]) * j / m)));
         v[o] = of[t] + 1;
         faces[o] |= way;
       }
@@ -30836,12 +30911,12 @@ var PlannerCore = (() => {
       const [e, f] = [0, 1, 2].filter((k) => k !== w), flip2 = new Uint8Array(v.length);
       for (let t = 0; t < of.length; t++) {
         const [q, r, s] = [0, 3, 6].map((i) => p.subarray(9 * t + i, 9 * t + i + 3)), area = (r[e] - q[e]) * (s[f] - q[f]) - (r[f] - q[f]) * (s[e] - q[e]);
-        if (abs44(area) < 1e-12) continue;
-        const from = (k) => max43(0, floor40(min40(q[k], r[k], s[k]) - 0.5)), to = (k) => min40(n[k] - 1, ceil7(max43(q[k], r[k], s[k])));
+        if (abs45(area) < 1e-12) continue;
+        const from = (k) => max44(0, floor40(min41(q[k], r[k], s[k]) - 0.5)), to = (k) => min41(n[k] - 1, ceil7(max44(q[k], r[k], s[k])));
         for (let i = from(e); i <= to(e); i++) for (let j = from(f); j <= to(f); j++) {
           const x = i + 0.5 + 11e-5, y = j + 0.5 + 7e-5, b2 = ((x - q[e]) * (s[f] - q[f]) - (y - q[f]) * (s[e] - q[e])) / area, c = ((r[e] - q[e]) * (y - q[f]) - (r[f] - q[f]) * (x - q[e])) / area;
           if (b2 < 0 || c < 0 || b2 + c > 1) continue;
-          const h = max43(0, ceil7(q[w] + b2 * (r[w] - q[w]) + c * (s[w] - q[w]) - 0.5));
+          const h = max44(0, ceil7(q[w] + b2 * (r[w] - q[w]) + c * (s[w] - q[w]) - 0.5));
           if (h < n[w]) flip2[i * step2[e] + j * step2[f] + h * step2[w]] ^= 1;
         }
       }
@@ -30904,7 +30979,7 @@ var PlannerCore = (() => {
     return { n: [X, Y, Z], v: out, colours: colours || Array.from({ length: 256 }, (_, j) => hex([80 + j * 0.6, 80 + j * 0.6, 80 + j * 0.6])) };
   }
   function resized({ n, v, colours }, long) {
-    const k = long / max43(...n), m = n.map((q) => max43(1, round13(q * k))), out = new Uint16Array(m[0] * m[1] * m[2]), to = m.map((q, i) => Array.from({ length: q }, (_, j) => min40(n[i] - 1, floor40((j + 0.5) * n[i] / q))));
+    const k = long / max44(...n), m = n.map((q) => max44(1, round13(q * k))), out = new Uint16Array(m[0] * m[1] * m[2]), to = m.map((q, i) => Array.from({ length: q }, (_, j) => min41(n[i] - 1, floor40((j + 0.5) * n[i] / q))));
     for (let y = 0, o = 0; y < m[1]; y++) for (let z = 0; z < m[2]; z++) for (let x = 0; x < m[0]; x++, o++) out[o] = v[to[0][x] + n[0] * (to[2][z] + n[2] * to[1][y])];
     return { n: m, v: out, colours };
   }
@@ -30965,7 +31040,7 @@ var PlannerCore = (() => {
   function readModel(bytes, file, blocks2, mtl) {
     const kind = (MODEL_FILES.exec(file) || [])[1]?.toLowerCase();
     if (!kind) throw bad("That file is not a 3D model that can be read.");
-    blocks2 = max43(1, min40(MODEL_LONGEST, round13(+blocks2 || 4)));
+    blocks2 = max44(1, min41(MODEL_LONGEST, round13(+blocks2 || 4)));
     const raw = kind === "vox" ? readVox(bytes) : kind === "stl" ? readStl(bytes) : readObj(textOf(bytes), mtl);
     for (const cut2 of [1, 2, 4]) {
       const long = blocks2 * 16 / cut2;
@@ -31072,7 +31147,7 @@ var PlannerCore = (() => {
   }
 
   // ../../docs/js/readschematic.js
-  var { abs: abs45, floor: floor41, max: max44, min: min41 } = Math;
+  var { abs: abs46, floor: floor41, max: max45, min: min42 } = Math;
   function readNBT(u8) {
     let i = 0;
     const v = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), need = (n) => {
@@ -31190,7 +31265,7 @@ var PlannerCore = (() => {
         const s = (e, f) => (f[u] - e[u]) * (p[v] - e[v]) - (f[v] - e[v]) * (p[u] - e[u]), i = s(a, b2), j = s(b2, c), k = s(c, a);
         if (!(i >= 0 && j >= 0 && k >= 0 || i <= 0 && j <= 0 && k <= 0)) continue;
         const t = i + j + k;
-        if (abs45(t) < 1e-12) continue;
+        if (abs46(t) < 1e-12) continue;
         if ((c[w] * i + a[w] * j + b2[w] * k) / t > p[w]) n++;
       }
       return n & 1;
@@ -31203,15 +31278,15 @@ var PlannerCore = (() => {
     const vec = (k) => ["X", "Y", "Z"].map((a) => t[k + a] | 0), size = vec("cutoutSize").map((n) => n || 1), pos = vec("cutoutPos"), type = t.cutoutType | 0, from = [0, 1, 2].map((i) => q[i] + pos[i]);
     let solid = null;
     if (type === 12) {
-      const c = Array.from({ length: 8 }, (_, j) => vec("cutoutCorner" + j)), wide2 = [0, 1, 2].map((i) => max44(...c.map((p) => p[i])) - min41(...c.map((p) => p[i])) || 1), at7 = c.map((p) => p.map((n, i) => from[i] + n * size[i] / wide2[i]));
+      const c = Array.from({ length: 8 }, (_, j) => vec("cutoutCorner" + j)), wide2 = [0, 1, 2].map((i) => max45(...c.map((p) => p[i])) - min42(...c.map((p) => p[i])) || 1), at7 = c.map((p) => p.map((n, i) => from[i] + n * size[i] / wide2[i]));
       const far = (a, b2) => (c[a][0] - c[b2][0]) ** 2 + (c[a][1] - c[b2][1]) ** 2 + (c[a][2] - c[b2][2]) ** 2;
       const tris = FACES2.flatMap(([a, b2, e, f]) => (far(a, e) <= far(b2, f) ? [[a, b2, e], [a, e, f]] : [[b2, e, f], [b2, f, a]]).map((k) => k.map((j) => at7[j])));
       solid = (x, y, z) => inMesh(tris, [x + 11e-4, y + 7e-4, z + 13e-4]);
     } else if (type === 2) {
-      const [ax] = OUTWARD[t.cutoutFaceStart | 0] || [1], w = max44(1, t.cutoutThickness | 0), neg = [t.cutoutNegX, t.cutoutNegY, t.cutoutNegZ], a = [0, 1, 2].map((i) => from[i] + (neg[i] ? size[i] - w / 2 : w / 2)), b2 = [0, 1, 2].map((i) => from[i] + (neg[i] ? w / 2 : size[i] - w / 2));
+      const [ax] = OUTWARD[t.cutoutFaceStart | 0] || [1], w = max45(1, t.cutoutThickness | 0), neg = [t.cutoutNegX, t.cutoutNegY, t.cutoutNegZ], a = [0, 1, 2].map((i) => from[i] + (neg[i] ? size[i] - w / 2 : w / 2)), b2 = [0, 1, 2].map((i) => from[i] + (neg[i] ? w / 2 : size[i] - w / 2));
       solid = (...p) => {
-        const d = b2[ax] - a[ax], k = d ? max44(0, min41(1, (p[ax] - a[ax]) / d)) : 0;
-        return [0, 1, 2].every((i) => abs45(p[i] - a[i] - k * (b2[i] - a[i])) <= w / 2);
+        const d = b2[ax] - a[ax], k = d ? max45(0, min42(1, (p[ax] - a[ax]) / d)) : 0;
+        return [0, 1, 2].every((i) => abs46(p[i] - a[i] - k * (b2[i] - a[i])) <= w / 2);
       };
     } else if (CUTS2[type]) {
       const m = TURNS[t.cutoutOrientation | 0] || TURNS[0], f = CUTS2[type];
@@ -31227,7 +31302,7 @@ var PlannerCore = (() => {
     return (x, y, z) => solid(x, y, z) !== inv && more.every((o) => o(x, y, z));
   }
   var PLAIN_OF = Object.fromEntries(Object.entries(GLOW_OF).map(([k, g]) => [g, +k]));
-  var RIDGES = { 3: (x, y, z) => y < -abs45(z), 4: (x, y, z) => y < -max44(abs45(x), abs45(z)), 5: (x, y, z) => y < abs45(z), 6: (x, y, z) => y < max44(abs45(x), abs45(z)) };
+  var RIDGES = { 3: (x, y, z) => y < -abs46(z), 4: (x, y, z) => y < -max45(abs46(x), abs46(z)), 5: (x, y, z) => y < abs46(z), 6: (x, y, z) => y < max45(abs46(x), abs46(z)) };
   function shapeTest(p) {
     if (p.shape === SHAPE.squareGlow || hasTest(p.shape)) return (x, y, z) => solidAt(p, x, y, z);
     const m = matrix(p.side, p.turn), turned3 = (f) => (x, y, z) => f(...[0, 1, 2].map((i) => m[0][i] * x + m[1][i] * y + m[2][i] * z));
@@ -31249,8 +31324,8 @@ var PlannerCore = (() => {
     const arm2 = (half3, low, high, post2) => {
       const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b2]) => joins2(a, b2));
       return (x, y, z) => {
-        const a = abs45(x - 7.5), b2 = abs45(z - 7.5);
-        return max44(a, b2) < post2 || y >= low && y < high && sides.some(([e, f]) => e ? b2 < half3 && (x - 7.5) * e > 0 : a < half3 && (z - 7.5) * f > 0);
+        const a = abs46(x - 7.5), b2 = abs46(z - 7.5);
+        return max45(a, b2) < post2 || y >= low && y < high && sides.some(([e, f]) => e ? b2 < half3 && (x - 7.5) * e > 0 : a < half3 && (z - 7.5) * f > 0);
       };
     };
     if (/fence/i.test(s) && !/gate/i.test(s)) {
@@ -31260,7 +31335,7 @@ var PlannerCore = (() => {
     if (/_wall\b|\bwall$/i.test(i.id)) return arm2(3, 0, 13, 4);
     if (/pane|iron_bars/i.test(s)) {
       const some = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b2]) => joins2(a, b2));
-      return some ? arm2(1, 0, 16, 1) : (x, y, z) => abs45(x - 7.5) < 1 || abs45(z - 7.5) < 1;
+      return some ? arm2(1, 0, 16, 1) : (x, y, z) => abs46(x - 7.5) < 1 || abs46(z - 7.5) < 1;
     }
     return null;
   }
@@ -31289,12 +31364,12 @@ var PlannerCore = (() => {
     let x0 = W2, y0 = H2, z0 = L, x1 = -1, y1 = -1, z1 = -1;
     for (let i = 0; i < N; i++) if (ids[i] && !air(idAt(i))) {
       const x = i % W2, z = (i / W2 | 0) % L, y = i / (W2 * L) | 0;
-      x0 = min41(x0, x);
-      x1 = max44(x1, x);
-      y0 = min41(y0, y);
-      y1 = max44(y1, y);
-      z0 = min41(z0, z);
-      z1 = max44(z1, z);
+      x0 = min42(x0, x);
+      x1 = max45(x1, x);
+      y0 = min42(y0, y);
+      y1 = max45(y1, y);
+      z0 = min42(z0, z);
+      z1 = max45(z1, z);
     }
     if (x1 < 0) throw bad2("There are no blocks in that schematic.");
     const w = x1 - x0 + 1, h = y1 - y0 + 1, l = z1 - z0 + 1;
@@ -31333,8 +31408,8 @@ var PlannerCore = (() => {
           if (!u) continue;
           const k2 = ink(String(u.block || ""), u.meta, /colored/i.test(u.tID || "") && u.color != null && (u.color & 16777215) !== 16777215 ? u.color : null);
           if (!k2 || !u.block) continue;
-          for (let b2 = 0; b2 < max44(1, u.bSize | 0); b2++) {
-            const q2 = ["minX", "minY", "minZ", "maxX", "maxY", "maxZ"].map((e) => max44(0, min41(16, u[`bBox${b2}${e}`] | 0)));
+          for (let b2 = 0; b2 < max45(1, u.bSize | 0); b2++) {
+            const q2 = ["minX", "minY", "minZ", "maxX", "maxY", "maxZ"].map((e) => max45(0, min42(16, u[`bBox${b2}${e}`] | 0)));
             if (q2[3] > q2[0] && q2[4] > q2[1] && q2[5] > q2[2]) list.push([q2, k2, u.cutoutType ? cutTest(u, q2) : null]);
           }
         }
@@ -31406,8 +31481,8 @@ var PlannerCore = (() => {
       if (!k) return;
       const p = { x: i % w, z: (i / w | 0) % l, y: i / (w * l) | 0 };
       for (const e of ["x", "y", "z"]) {
-        used[e][0] = min41(used[e][0], p[e]);
-        used[e][1] = max44(used[e][1], p[e]);
+        used[e][0] = min42(used[e][0], p[e]);
+        used[e][1] = max45(used[e][1], p[e]);
       }
     });
     const [w2, h2, l2] = ["x", "y", "z"].map((e) => used[e][1] - used[e][0] + 1), cut2 = new Uint16Array(w2 * h2 * l2);
