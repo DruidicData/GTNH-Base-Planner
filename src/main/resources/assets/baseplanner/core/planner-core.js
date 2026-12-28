@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.36.1 core (12bd2f9fb746). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.36.1 core (f60cf0493fd2). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -3735,6 +3735,10 @@ var PlannerCore = (() => {
       }
     }
     if (path && g.causeway && g.avenue === "statues") for (const [x, z] of p.necro.avenue) occ(x < path.x0 ? R(x - 5, z - 1, x, z + 1) : R(x, z - 1, x + 5, z + 1));
+    if (g.court && path) {
+      const s = sameAs(CW, Math.min(g.court, path.z1 - path.z0)), z0 = path.z0 + (path.z1 - path.z0 + 1 - s >> 1);
+      if (s >= 17) occ(R(mid2(s), z0, mid2(s) + s - 1, z0 + s - 1));
+    }
     if (g.mastabas) {
       const aw = W2 % 2 ? 7 : 8, ad = 5, sx = aw + 2 + 3, sz = ad + 2 + 3;
       const spots = [];
@@ -4043,7 +4047,7 @@ var PlannerCore = (() => {
       o.castle = castleOpts(cfg);
       o.floors = cfg.floors | 0;
     }
-    if (style.necropolis) o.necro = { core: cfg.necro ? cfg.necro.core : null, axes: cfg.necro ? cfg.necro.axes : symAxes(cfg, W2, L, style) || [], sats: clamp(cfg.necroSats | 0, 0, 3), decor: !!cfg.necroDecor, back: cfg.necroPlace === "back", causeway: cfg.causeway !== false, enclosure: cfg.enclosure, avenue: cfg.avenue, lake: !!cfg.sacredLake, mastabas: !!cfg.mastabas };
+    if (style.necropolis) o.necro = { core: cfg.necro ? cfg.necro.core : null, axes: cfg.necro ? cfg.necro.axes : symAxes(cfg, W2, L, style) || [], sats: clamp(cfg.necroSats | 0, 0, 3), decor: !!cfg.necroDecor, back: cfg.necroPlace === "back", causeway: cfg.causeway !== false, enclosure: cfg.enclosure, avenue: cfg.avenue, lake: !!cfg.sacredLake, mastabas: !!cfg.mastabas, court: cfg.necro?.court | 0 };
     if (style.tomb) {
       o.tomb = tombGeom(cfg, W2, L);
       o.tombLevel = cfg.tombLevel | 0;
@@ -6175,6 +6179,35 @@ var PlannerCore = (() => {
     const t = cfg.preset || "";
     return /tidecaller|utopia/i.test(t) ? "water" : /tomb|nether|end city/i.test(t) ? "monument" : /neo lab|industrial|station|bunker|warehouse|steam|brass/i.test(t) ? "tech" : "garden";
   }
+  function castleSquares(cfg, lay, { PLAZA: plaza, PATH: path }, monuments) {
+    if (!lay.ground) return [];
+    const { W: W2, L, ground } = lay, seen = new Uint8Array(W2 * L), out = [], look2 = yardLook(cfg.yards && cfg.yards !== "off" ? cfg : { ...cfg, yards: "theme" });
+    for (let i = 0; i < W2 * L; i++) {
+      if (ground[i] !== plaza || seen[i]) continue;
+      const cells = [], q = [i], box3 = { x0: W2, z0: L, x1: 0, z1: 0 };
+      seen[i] = 1;
+      while (q.length) {
+        const c = q.pop(), x = c % W2, z = c / W2 | 0;
+        cells.push(c);
+        box3.x0 = min4(box3.x0, x);
+        box3.x1 = max5(box3.x1, x);
+        box3.z0 = min4(box3.z0, z);
+        box3.z1 = max5(box3.z1, z);
+        for (const [, dx, dz] of SIDES) {
+          const j = c + dx + dz * W2;
+          if (x + dx >= 0 && x + dx < W2 && z + dz >= 0 && z + dz < L && ground[j] === plaza && !seen[j]) {
+            seen[j] = 1;
+            q.push(j);
+          }
+        }
+      }
+      const across4 = min4(box3.x1 - box3.x0, box3.z1 - box3.z0) + 1;
+      if (across4 < YARD_LEAST || monuments?.some((m) => m.x + m.n + m.court > box3.x0 - 1 && m.x - m.court <= box3.x1 + 1 && m.z + m.n + m.court > box3.z0 - 1 && m.z - m.court <= box3.z1 + 1)) continue;
+      const ways = [box3.z0 - 1, box3.z1 + 1].some((z) => z >= 0 && z < L && ground[(box3.x0 + box3.x1 >> 1) + z * W2] === path) ? "z" : "x";
+      out.push({ cells, box: box3, across: across4, doors: [], look: look2, ways });
+    }
+    return out;
+  }
   var YARD_LOOKS = [["", "As the building"], ["garden", "Garden"], ["water", "Water court"], ["monument", "Monument court"], ["tech", "Greenhouse"]];
   var yardKey = (name2) => `#yard ${name2}`;
   var HALLS = "#halls";
@@ -6308,7 +6341,7 @@ var PlannerCore = (() => {
     }
     return out;
   }
-  function yardDesign({ cells, box: box3, across: across4, look: look2, high, doors = [], tiles = false, giant: giant2 = false }) {
+  function yardDesign({ cells, box: box3, across: across4, look: look2, high, doors = [], tiles = false, giant: giant2 = false, ways = "x" }) {
     const key2 = (x, z) => x * 4096 + z, far = new Map(cells.map(([x, z]) => [key2(x, z), 0]));
     const out = { ground: [], blocks: [], pools: [], lamps: [], statues: [], pieces: [], sown: [] };
     let todo = cells.filter(([x, z]) => {
@@ -6424,7 +6457,7 @@ var PlannerCore = (() => {
       };
       const inPond = (U, V, n) => (U - (su + n) % 2) / 2 <= (n + 1) / 2 && (V - (sv + n) % 2) / 2 <= (n + 1) / 2;
       if (look2 === "garden") {
-        const wet2 = R5 >= 7 && high >= 4, room2 = R5 >= 13 ? 2 : 0, path = R5 >= 7 ? 2 : -1, longX = su >= sv;
+        const wet2 = R5 >= 7 && high >= 4, room2 = R5 >= 13 ? 2 : 0, path = R5 >= 7 ? 2 : -1, longX = ways === "z" ? su > sv : su >= sv;
         const isPath = (U, V) => U <= path || V <= path || wet2 && room2 && inPond(U - 2 * room2, V - 2 * room2, 5), isBed = (U, V) => !isPath(U, V) && !(wet2 && inPond(U, V, 5));
         if (wet2) pond(5);
         const bedW = floor5((su - path) / 2), bedL = floor5((sv - path) / 2), at7 = (n) => {
@@ -16351,6 +16384,7 @@ var PlannerCore = (() => {
   };
   var LEAST = 11;
   var GAP = 5;
+  var ROUND = 4;
   var TWO = 150;
   function withMonument(S, lays, rise) {
     const name2 = monumentName(S);
@@ -16380,28 +16414,30 @@ var PlannerCore = (() => {
     });
     const keep = (out) => Object.assign(out, Object.fromEntries(Object.entries(lays).filter(([k]) => !/^\d+$/.test(k))));
     const courtyard = () => {
+      const tight = style.necropolis || S.perimeterWall || g.ground?.includes(GROUND.MOAT) ? 2 : 3;
       const okay = [GROUND.GREEN, GROUND.YARD, GROUND.PLAZA, GROUND.PATH], size = new Uint8Array(W2 * L);
       let best = null;
       const free = (x, z) => open(x, z) && clear(x, z) && (g.type[x + z * W2] === COURT || !!g.ground && okay.includes(g.ground[x + z * W2]));
       for (let z = L - 1; z >= 0; z--) for (let x = W2 - 1; x >= 0; x--) if (free(x, z)) size[x + z * W2] = 1 + (x + 1 < W2 && z + 1 < L ? min32(size[x + 1 + z * W2], size[x + (z + 1) * W2], size[x + 1 + (z + 1) * W2]) : 0);
       for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
         const s = size[x + z * W2];
-        if (s < least + 2) continue;
-        for (const n of [min32(want, s - 2), min32(want, s - 2) - 1]) {
+        if (s < least + 2 * tight) continue;
+        const w = max34(tight, min32(ROUND, s - least >> 1));
+        for (const n of [min32(want, s - 2 * w), min32(want, s - 2 * w) - 1]) {
           if (n < least) continue;
           const X = sym.includes("x") ? (W2 - n) / 2 : x + (s - n >> 1), Z = sym.includes("z") ? (L - n) / 2 : z + (s - n >> 1);
-          if (X % 1 || Z % 1 || X < x + 1 || Z < z + 1 || X + n > x + s - 1 || Z + n > z + s - 1) continue;
+          if (X % 1 || Z % 1 || X < x + w || Z < z + w || X + n > x + s - w || Z + n > z + s - w) continue;
           if (one && hypot32(X + n / 2 - one.x - one.n / 2, Z + n / 2 - one.z - one.n / 2) < 60) continue;
           const cx = X + (n >> 1), cz = Z + (n >> 1), walls = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b2]) => {
             for (let q = 1; ; q++) {
-              const u = cx + a * q, w = cz + b2 * q;
-              if (u < 0 || w < 0 || u >= W2 || w >= L) return false;
-              if (!open(u, w)) return true;
+              const u = cx + a * q, w2 = cz + b2 * q;
+              if (u < 0 || w2 < 0 || u >= W2 || w2 >= L) return false;
+              if (!open(u, w2)) return true;
             }
           }).length;
           if (walls < 3) continue;
           const rank = n * 10 - hypot32(2 * X + n - W2, 2 * Z + n - L) * 0.4 + walls;
-          if (!best || rank > best.rank + 1e-9) best = { rank, x: X, z: Z, n, court: min32(3, X - x, Z - z, x + s - X - n, z + s - Z - n), name: name2, kind: "court", walk: [] };
+          if (!best || rank > best.rank + 1e-9) best = { rank, x: X, z: Z, n, court: min32(3, w - 1), name: name2, kind: "court", walk: [] };
           break;
         }
       }
@@ -17331,7 +17367,7 @@ var PlannerCore = (() => {
       symmetric: false,
       mirror: false,
       roomShape: "rect",
-      necro: { core: { x0: ox + side3, z0: oz, x1: ox + CW - 1 - side3, z1: oz + CL - 1 }, axes: axes3 }
+      necro: { core: { x0: ox + side3, z0: oz, x1: ox + CW - 1 - side3, z1: oz + CL - 1 }, axes: axes3, court: monumentName(S) ? monumentSize(S) + 2 * ROUND : 0 }
     });
     const nD = D.spaces.length;
     const lays = core.lays.map((l, k) => {
@@ -22981,7 +23017,8 @@ var PlannerCore = (() => {
     const CN = tomb ? 0 : Math.max(0, Math.min(4, cfg.cryptLevels | 0)), CR = 6, CY = CN * CR;
     const MD = lay.moat && STYLES[cfg.style]?.castle ? 3 : 0;
     const yardIs = lay.yards ? yardLook(cfg) : null;
-    const WD = cfg.water && (lay.ground || (lay.courts || []).length) || lay.necro?.lake || yardIs === "water" || lay.yards?.some((y) => y.look === "water") ? 2 : 0;
+    const squares = STYLES[cfg.style]?.castle ? castleSquares(cfg, lay, GROUND, lays.monuments) : [];
+    const WD = squares.some((q) => q.look === "water") || cfg.water && (lay.ground || (lay.courts || []).length) || lay.necro?.lake || yardIs === "water" || lay.yards?.some((y) => y.look === "water") ? 2 : 0;
     const HC = cfg.hiddenChamber && pyrBody && !cfg.basement && !CN ? 5 : 0;
     const F4 = Math.max(BF + CY, MD, WD, HC);
     const G4 = cfg.service && N > 1 && !STYLES[cfg.style]?.castle && !STYLES[cfg.style]?.pyramid && !tomb ? Math.max(2, Math.min(6, cfg.serviceH | 0 || 2)) + 1 : 0;
@@ -23369,7 +23406,7 @@ var PlannerCore = (() => {
     dropLines();
     if (grads.length) gradients();
     const water = { pools: 0, fountains: 0, canals: 0, bridges: 0, courts: 0, moat: 0, cells: 0, yards: 0 };
-    if (yardIs) courtyards(water);
+    if (yardIs || squares.length) courtyards(water);
     if (WD && cfg.water) waterFeatures(water);
     if (moat && cfg.moatWater) floodMoat(water);
     if (lay.necro?.lake) sacredLake(water);
@@ -26741,14 +26778,14 @@ var PlannerCore = (() => {
     function courtyards(out) {
       const yard = notes.yard = new Uint8Array(W2 * L), KIND = { green: GROUND.GREEN, path: GROUND.PATH, sidewalk: GROUND.WALK, plaza: GROUND.PLAZA, floor: GROUND.PLAZA, light: GROUND.WALK };
       const lamp2 = role("streetLight"), partOf3 = (part3) => part3 === "yardLog" ? ref2(palette2.yardLog || palette2.pillar) : part3 === "yardLeaf" ? ref2(palette2.yardLeaf || palette2.green || palette2.base) : role(part3);
-      for (const { cells, box: box3, across: across4, doors, look: look2 } of lay.yards) {
+      for (const { cells, box: box3, across: across4, doors, look: look2, ways } of [...lay.yards || [], ...squares]) {
         const open2 = cells.map((c) => [c % W2, c / W2 | 0]).filter(([x, z]) => !vox[idx(x, F4 + 1, z)]);
         let high = H2;
         for (const [x, z] of open2) for (let y = F4 + 2; y < F4 + high + 1; y++) if (y >= H2 || vox[idx(x, y, z)]) {
           high = y - F4 - 1;
           break;
         }
-        const d = yardDesign({ cells: open2, box: box3, across: across4, look: look2 || yardIs, high, doors, tiles: fine2, giant: !!cfg.giantFlowers });
+        const d = yardDesign({ cells: open2, box: box3, across: across4, look: look2 || yardIs, high, doors, tiles: fine2, giant: !!cfg.giantFlowers, ways });
         for (const [x, z, part3] of d.ground) {
           setAbs(x, F4, z, part3 === "light" && noLights ? role("sidewalk") : role(part3));
           outdoor.paved[at7(x, z)] = 1;
@@ -26789,7 +26826,7 @@ var PlannerCore = (() => {
           out.fountains++;
           note("fountain", x0, F4 + 1, z0, { wide: wide2, two: [x1 - x0, z1 - z0] });
         }
-        out.yards++;
+        if (!squares.some((q) => q.cells === cells)) out.yards++;
       }
     }
     function waterFeatures(out) {
@@ -26797,6 +26834,7 @@ var PlannerCore = (() => {
       const axes3 = symAxes(cfg, W2, L) || [];
       const lamp2 = noLights ? role("base") : role("light");
       const used2 = new Uint8Array(W2 * L);
+      for (const q of squares) for (const c of q.cells) used2[c] = 1;
       for (const cells of lay.courts || []) {
         if (lay.yards?.some((y) => y.cells === cells)) continue;
         const cl = cells.map((c) => [c % W2, c / W2 | 0]).filter(([x, z]) => P0.T(x, z) === COURT && !vox[idx(x, F4, z)] && !vox[idx(x, F4 + 1, z)]);
@@ -30205,7 +30243,7 @@ var PlannerCore = (() => {
         { type: "select", key: "corridorEdges", label: "Corridor floor edges", options: [["light", "Light blocks"], ["accent", "Accent colour"], ["none", "Same as floor"]] },
         { type: "select", key: "windows", label: "Exterior windows", options: [["slots", "Slots"], ["tall", "Tall"], ["arrow", "Arrow slits"], ["cross", "Cross slits"], ["none", "None"]] },
         { type: "select", key: "courtyard", label: "Courtyards", options: [["glass", "Glass roof (enclosed)"], ["open", "Open (no roof)"]] },
-        { type: "select", key: "yards", id: "yardsF", label: "Inside the courtyards", options: [["off", "Nothing: no way in"], ["theme", "To suit the theme"], ["garden", "Garden"], ["water", "Water court"], ["monument", "Monument court"], ["tech", "Greenhouse"]], help: "Small doorways into every courtyard 7 or more blocks across, from the corridors where there are any, and something to walk among: flower beds, hedges and trees round a fountain; a wide pool; a statue in a colonnade; or a greenhouse with rows of crops under lamps. A courtyard with a monument in it has no roof. Ring and Cross plans have courtyards this size. With Fine detail on, the lamps, statues, fountain and middle piece are redone in small tiles, and flowers and crops grow in the beds." },
+        { type: "select", key: "yards", id: "yardsF", label: "Inside the courtyards", options: [["off", "Nothing: no way in"], ["theme", "To suit the theme"], ["garden", "Garden"], ["water", "Water court"], ["monument", "Monument court"], ["tech", "Greenhouse"]], help: "Small doorways into every courtyard 7 or more blocks across, from the corridors where there are any, and something to walk among: flower beds, hedges and trees round a fountain; a wide pool; a statue in a colonnade; or a greenhouse with rows of crops under lamps. A courtyard with a monument in it has no roof. Ring and Cross plans have courtyards this size. The paved square of a castle without a keep is laid out the same way, to suit the theme where nothing is picked here. With Fine detail on, the lamps, statues, fountain and middle piece are redone in small tiles, and flowers and crops grow in the beds." },
         { type: "check", key: "courtWindows", label: "Windows facing courtyards" },
         { type: "select", key: "roomWindows", id: "roomWindowsF", label: "Windows inside", options: [["off", "None"], ["corridors", "Between rooms and corridors"], ["rooms", "Between rooms"], ["both", "Both"]], help: "Glass in the walls inside, 2 to 5 blocks wide and 2 to 4 high, between the wall lights and a few blocks from any doorway. A long wall has every other one. Never in a vault or treasury, or where something stands against the wall. In the Courtyard glass block." },
         { type: "check", key: "bands", label: "Accent bands near floor and ceiling" },

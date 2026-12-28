@@ -1,8 +1,8 @@
 {
   "plannerVersion": "1.36.1",
-  "commit": "12bd2f9fb7468834efcf2eee7ff186e9da8f14a8",
+  "commit": "f60cf0493fd21b28e7dae61ff588e3e2482ac60d",
   "files": {
-    "planner-core.js": "01ceb2fdf816ea9a8ba7f721022e8f8b320a6b1c08eff1402f0332ace79abefb",
+    "planner-core.js": "f61c4370f34b60b9c46eb0996b3d66c6066c3bdb43a4035b971bc1b7610a5315",
     "blocks.json": "c4c1b0df394a83ec39f9e65b80e91da471110968bdc7579041d795eac9484cc7",
     "theme.json": "0f38cd41a68ee2b136adfde619b85a8306660bed7cf1cb853860a7fbefe79564"
   }
