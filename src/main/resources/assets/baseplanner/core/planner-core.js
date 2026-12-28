@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.36.1 core (eeefc7008a00). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.36.1 core (3f887456ba35). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -27083,8 +27083,8 @@ var PlannerCore = (() => {
     };
     const glowOf = (v, f) => {
       if (canGlow(model.pal[v])) return glowIdx(model.pal[v]);
-      const x = f % W2, z = (f / W2 | 0) % L, tally = /* @__PURE__ */ new Map();
-      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const x = f % W2, z = (f / W2 | 0) % L, tally = /* @__PURE__ */ new Map(), turf = !!model.paver && TURF.test(model.pal[v]?.id);
+      if (!turf) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
         if (x + dx < 0 || z + dz < 0 || x + dx >= W2 || z + dz >= L) continue;
         const q = model.pal[vox[f + dx + dz * W2]];
         if (canGlow(q)) {
@@ -27094,7 +27094,7 @@ var PlannerCore = (() => {
       }
       const best = [...tally.values()].sort((a, b2) => b2.n - a.n)[0];
       if (best) return glowIdx(best.q);
-      if (!model.paver || !TURF.test(model.pal[v]?.id) && !(model.outdoor?.[f % (W2 * L)] && (f / (W2 * L) | 0) === (model.floorY | 0))) return 0;
+      if (!model.paver || !turf && !(model.outdoor?.[f % (W2 * L)] && (f / (W2 * L) | 0) === (model.floorY | 0))) return 0;
       let g = model.pal.indexOf(model.paver);
       if (g < 0) {
         g = model.pal.push(model.paver) - 1;
