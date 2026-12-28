@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.36.1 core (7c1563e92370). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.36.1 core (f748061da508). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -2869,12 +2869,14 @@ var PlannerCore = (() => {
       if (opt.mirrored && lens.length > 1) {
         const e = Math.min(...lens), m = len - 2 - 2 * e;
         lens = m >= e ? [e, m, e] : [len];
+        const s = Math.floor((len - 2) * 0.28);
+        if (opt.trio && lens.length === 1 && s >= 5) lens = [s, len - 2 - 2 * s, s];
       }
       const deep = along2 === "x" ? rl(r) : rw(r);
       if (o.run && lens.length > 1 && (Math.max(Math.max(...lens), deep) < o.run || o.deep && Math.max(...lens) < o.deep)) lens = [len];
     }
     const bld = ++p.bld, names = opt.names || ["Building"];
-    const main = lens.indexOf(Math.max(...lens));
+    const main = opt.mirrored && lens.length === 3 ? 1 : lens.indexOf(Math.max(...lens));
     const spaces = [];
     let t = along2 === "x" ? r.x0 : r.z0, other = 0;
     for (let k = 0; k < lens.length; k++) {
@@ -3386,21 +3388,22 @@ var PlannerCore = (() => {
         bailey: { x0: xw1 + 3, x1: xe0 - 3, z0: zn1 + 3, z1: zs0 - 3 }
       };
     };
-    const keepIn = (b2, front = "S", cz = null) => {
+    const keepIn = (b2, front, g0, g1) => {
+      const even = (n2) => n2 - (g0 + g1 + 1 - n2 & 1);
       const bw = b2.x1 - b2.x0 + 1, bl = b2.z1 - b2.z0 + 1;
       let r;
       if (front === "S") {
-        const kw = Math.min(bw, Math.max(9, Math.round(bw * 0.5))), kl = Math.min(bl - 6, Math.max(9, Math.round(bl * 0.45)));
+        const kw = even(Math.min(bw, Math.max(10, Math.round(bw * 0.5)))), kl = Math.min(bl - 6, Math.max(9, Math.round(bl * 0.45)));
         if (kw < 9 || kl < 9) return null;
-        const kx0 = Math.floor((b2.x0 + b2.x1 + 1 - kw) / 2), kz0 = b2.z0 + Math.max(0, Math.floor((bl - kl) / 4));
+        const kx0 = clamp((g0 + g1 + 1 - kw) / 2, b2.x0, b2.x1 - kw + 1), kz0 = b2.z0 + Math.max(0, Math.floor((bl - kl) / 4));
         r = R(kx0, kz0, kx0 + kw - 1, kz0 + kl - 1);
       } else {
-        const kw = Math.min(bw - 6, Math.max(9, Math.round(bw * 0.5))), kl = Math.min(bl, Math.max(9, Math.round(bl * 0.5)));
+        const kw = Math.min(bw - 6, Math.max(9, Math.round(bw * 0.5))), kl = even(Math.min(bl, Math.max(10, Math.round(bl * 0.5))));
         if (kw < 9 || kl < 9) return null;
-        const kz0 = clamp(Math.round(cz - kl / 2), b2.z0, b2.z1 - kl + 1), kx0 = b2.x1 - kw + 1 - Math.max(0, Math.floor((bw - kw) / 4));
+        const kz0 = clamp((g0 + g1 + 1 - kl) / 2, b2.z0, b2.z1 - kl + 1), kx0 = b2.x1 - kw + 1 - Math.max(0, Math.floor((bw - kw) / 4));
         r = R(kx0, kz0, kx0 + kw - 1, kz0 + kl - 1);
       }
-      const main = building(p, r, front, rand, o, { parts: 3, names: ["Keep", "Solar", "Chapel", "Armoury"] });
+      const main = building(p, r, front, rand, o, { parts: 3, mirrored: true, trio: true, doorWidth: g1 - g0 + 1, names: ["Keep", "Solar", "Chapel", "Armoury"] });
       if (!main) return null;
       for (const s of p.spaces) if (s.bld === main.bld) s.floors = F4;
       return front === "S" ? r.z1 + 1 : r.x0 - 1;
@@ -3429,7 +3432,7 @@ var PlannerCore = (() => {
       const inner = ring5({ x0: outerBox.x0 + d, x1: outerBox.x1 - d, z0: outerBox.z0 + d, z1: outerBox.z1 - d }, qi, fi, { pre: "Inner " });
       paint(p, R(inner.gx0, inner.front, inner.gx1, outer.gateIn), G.PATH);
       const b2 = inner.bailey;
-      const kf = ik === "quad" ? null : keepIn(b2);
+      const kf = ik === "quad" ? null : keepIn(b2, "S", inner.gx0, inner.gx1);
       if (kf != null) paint(p, R(inner.gx0, kf, inner.gx1, inner.gateIn), G.PATH);
       else plaza(b2, b2.x0 + b2.x1 + 1, inner.gateIn, inner.gx0, inner.gx1);
     } else if (plan === "wards") {
@@ -3459,7 +3462,7 @@ var PlannerCore = (() => {
         st2(R(outer.gx1 + 2, cz0, wb.rects[0].x0 - 2, cz1), gate2, wb, "Cross Wall East");
         paint(p, R(outer.gx0, cz1 + 1, outer.gx1, outer.gateIn), G.PATH);
         const kb = { x0: b2.x0, x1: b2.x1, z0: b2.z0, z1: cz0 - 3 }, wkb = { x0: b2.x0, x1: b2.x1, z0: cz1 + 3, z1: b2.z1 };
-        const kf = keepIn(kb);
+        const kf = keepIn(kb, "S", outer.gx0, outer.gx1);
         if (kf != null) paint(p, R(outer.gx0, kf, outer.gx1, cz0 - 1), G.PATH);
         else plaza(kb, W2, cz0 - 1, outer.gx0, outer.gx1);
         const hw = clamp(Math.round((wkb.x1 - wkb.x0 + 1) * 0.22), 7, 11);
@@ -3484,7 +3487,7 @@ var PlannerCore = (() => {
         paint(p, R(outer.gx0, mz0, outer.gx1, outer.gateIn), G.PATH);
         paint(p, R(outer.gx0, mz0, cx0 - 1, mz1), G.PATH);
         const kb = { x0: cx1 + 3, x1: b2.x1, z0: b2.z0, z1: b2.z1 }, wkb = { x0: b2.x0, x1: cx0 - 3, z0: b2.z0, z1: b2.z1 };
-        const kf = keepIn(kb, "W", (mz0 + mz1) / 2);
+        const kf = keepIn(kb, "W", mz0, mz1);
         if (kf != null) paint(p, R(cx1 + 1, mz0, kf, mz1), G.PATH);
         else {
           paint(p, R(cx1 + 1, mz0, kb.x0 + 1, mz1), G.PATH);
@@ -3498,7 +3501,7 @@ var PlannerCore = (() => {
       const mS = southM(q);
       outer = ring5({ x0: m + 1, x1: W2 - 2 - m, z0: m + 1, z1: L - 2 - mS }, q, fl, { bar: barbican });
       paint(p, R(outer.gx0, outer.front, outer.gx1, L - 1), G.PATH);
-      const kf = plan === "keep" ? keepIn(outer.bailey) : null;
+      const kf = plan === "keep" ? keepIn(outer.bailey, "S", outer.gx0, outer.gx1) : null;
       if (kf != null) paint(p, R(outer.gx0, kf, outer.gx1, outer.gateIn), G.PATH);
       else plaza(outer.bailey, W2, outer.gateIn, outer.gx0, outer.gx1);
     }
@@ -3521,6 +3524,10 @@ var PlannerCore = (() => {
       sid[i] = -1;
     }
     const at7 = (x, z) => x + z * W2, inb = (x, z) => x >= 0 && z >= 0 && x < W2 && z < L;
+    const drop = (d) => [d.a, d.b].some((s) => g.spaces[s] && (g.spaces[s].floors || 1) < k);
+    for (const d of g.doors) if (drop(d)) {
+      for (const [x, z] of d.cells || []) if (type[at7(x, z)] === DOOR) type[at7(x, z)] = WALL;
+    }
     for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
       const i = at7(x, z);
       if (type[i] !== WALL && type[i] !== DOOR) continue;
@@ -3533,7 +3540,7 @@ var PlannerCore = (() => {
       else if (type[i] === DOOR && ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => inb(x + dx, z + dz) && type[at7(x + dx, z + dz)] === FLOOR)) type[i] = WALL;
     }
     const spaces = g.spaces.map((s, j) => ({ ...s, area: keep[j] ? s.area : 0, box: keep[j] ? s.box : null }));
-    const doors = g.doors.filter((d) => keep[d.a] || keep[d.b]);
+    const doors = g.doors.filter((d) => (keep[d.a] || keep[d.b]) && !drop(d));
     return { ...g, type, sid, spaces, doors, courts: [], unreachable: [], warnings: [], ground: null };
   }
   function genNecropolis(W2, L, n, o, rand) {
@@ -22040,7 +22047,7 @@ var PlannerCore = (() => {
     const TC = tomb ? 2 : 0;
     for (let k = 0, y = F4; k < N; k++, y += rise) storeys.push({ k, y: y + (k === N - 1 ? TC : 0), top: k === N - 1, h: k === N - 1 ? maxTop : lowH, lay: lays[k] });
     const faceUp = (c) => !pyrBody ? 0 : Math.floor(c / pyrBody.inset) * rise + Math.ceil(c % pyrBody.inset * rise / pyrBody.inset);
-    const domes = cfg.roundRoof === "dome" && !shell2 && !capped, spires = cfg.roundRoof === "spire" && !shell2 && !capped;
+    const domes = cfg.roundRoof === "dome" && !shell2 && !capped && !tomb, spires = cfg.roundRoof === "spire" && !shell2 && !capped && !tomb;
     const domeRise = (sp) => Math.min(20, Math.round(sp.round.r + 0.5));
     const castleStyle = !!STYLES[cfg.style]?.castle;
     const roofSlopes = [];
@@ -29464,7 +29471,7 @@ var PlannerCore = (() => {
       for (const i of PANELS2.flatMap((p) => p.groups.flatMap((g) => g.items))) if (SET_KEYS.includes(i.key) && i.id) h[i.id] = true;
     }
     h.shapesF = !S.shapes;
-    h.roundRoofF = h.roundHint = !anyRoundRooms(S);
+    h.roundRoofF = h.roundHint = !anyRoundRooms(S) || !!STYLES[S.style]?.tomb;
     h.oddHint = !S.oddRooms;
     h.roundCrossingsF = !crossingsPossible(S);
     const labels = {
@@ -29610,10 +29617,10 @@ var PlannerCore = (() => {
   var sawTier = (cat3) => cat3.byKey.get(blockKey("ArchitectureCraft:sawbench", 0))?.tier ?? 2;
   var needTier = (cat3, p) => Math.max(p.tier ?? 0, p.shape != null || p.glow ? sawTier(cat3) : 0);
   function gradientShown(S, p) {
-    const round14 = anyRoundRooms(S);
+    const round14 = anyRoundRooms(S), roofed = round14 && !STYLES[S.style]?.tomb;
     if (p.key === "towerWall") return round14;
-    if (p.key === "dome") return round14 && S.roundRoof === "dome";
-    if (p.key === "spire") return !!STYLES[S.style]?.pyramid || round14 && S.roundRoof === "spire" || ["smooth", "stepped"].includes(S.pyramidRoof);
+    if (p.key === "dome") return roofed && S.roundRoof === "dome";
+    if (p.key === "spire") return !!STYLES[S.style]?.pyramid || roofed && S.roundRoof === "spire" || ["smooth", "stepped"].includes(S.pyramidRoof);
     return true;
   }
   function aboveTier(S, cat3) {
