@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.36.1 core (8b763f6261ff). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.36.1 core (88ec1ca37f56). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -15867,9 +15867,45 @@ var PlannerCore = (() => {
       }
       return best;
     };
+    const from = (side3, a, b2) => side3 === "S" ? [a, L - 1 - b2] : side3 === "N" ? [a, b2] : side3 === "E" ? [W2 - 1 - b2, a] : [b2, a];
+    const wayOut = (e) => {
+      const ns = /[NS]/.test(e.side), along2 = e.cells.map((q) => q[ns ? 0 : 1]), deep = e.cells[0][ns ? 1 : 0], n = /[SE]/.test(e.side) ? (ns ? L : W2) - 1 - deep : deep;
+      for (let a = min31(...along2) - 1; a <= max33(...along2) + 1; a++) for (let b2 = 0; b2 < n; b2++) if (!open(...from(e.side, a, b2))) return false;
+      return true;
+    };
+    const streets = (side3) => {
+      if (!g.ground) return [];
+      const wide2 = /[NS]/.test(side3) ? W2 : L, long = /[NS]/.test(side3) ? L : W2, out = [], ends = Array.from({ length: wide2 }, (_, a) => {
+        for (let b2 = 0; b2 < long; b2++) {
+          const [x, z] = from(side3, a, b2), i = x + W2 * z;
+          if (g.type[i] !== OUT) return -1;
+          if (PAVED2.has(g.ground[i])) return b2;
+        }
+        return -1;
+      });
+      for (let a = 0; a < wide2; a++) {
+        if (ends[a] < 0) continue;
+        let e = a;
+        while (e + 1 < wide2 && ends[e + 1] === ends[a]) e++;
+        let lo = a, hi = e;
+        a = e;
+        if (hi - lo < 1) continue;
+        if (hi - lo > 15) {
+          const m = max33(lo + 2, min31(hi - 2, (wide2 - 1) / 2));
+          lo = ceil3(m) - 2;
+          hi = floor31(m) + 2;
+        }
+        out.push({ side: side3, street: true, cells: Array.from({ length: hi - lo + 1 }, (_, i) => from(side3, lo + i, ends[a])) });
+      }
+      return out;
+    };
+    const far2 = (e) => {
+      const ns = /[NS]/.test(e.side), q = e.cells[0][ns ? 1 : 0];
+      return abs34(mid(e) - (ns ? W2 : L) / 2) + (/[SE]/.test(e.side) ? (ns ? L : W2) - 1 - q : q) / 4 - (e.street ? 6 : 0);
+    };
     const forecourt = () => {
       if (style.tomb || style.necropolis || S.perimeterWall || g.ground?.includes(GROUND.MOAT)) return null;
-      const door = (one?.side ? [{ S: "N", N: "S", E: "W", W: "E" }[one.side], ...["S", "N", "E", "W"].filter((s) => s !== one.side)] : ["S", "N", "E", "W"]).map((s) => g.entrances.filter((e) => e.side === s && e.cells.length)).find((q) => q.length)?.reduce((a, e, _, all) => abs34(mid(e) - (/[NS]/.test(e.side) ? W2 : L) / 2) < abs34(mid(a) - (/[NS]/.test(a.side) ? W2 : L) / 2) ? e : a);
+      const door = (one?.side ? [{ S: "N", N: "S", E: "W", W: "E" }[one.side], ...["S", "N", "E", "W"].filter((s) => s !== one.side)] : ["S", "N", "E", "W"]).map((s) => [...streets(s), ...g.entrances.filter((e) => e.side === s && e.cells.length && wayOut(e))]).find((q) => q.length)?.reduce((a, e) => far2(e) < far2(a) ? e : a);
       if (!door) return null;
       const ns = /[NS]/.test(door.side), far = /[SE]/.test(door.side), wide2 = ns ? W2 : L, long = ns ? L : W2, c = mid(door);
       let n = min31(want, wide2 - 2);
@@ -15902,7 +15938,13 @@ var PlannerCore = (() => {
         for (let i = 0; i < rise.length; i++) up[i % W2 + ox + ((i / W2 | 0) + oz) * W22] = rise[i];
       }
       const walk = [], along2 = door.cells.map((q) => q[ns ? 0 : 1]), d0 = door.cells[0][ns ? 1 : 0] + before2, step2 = far ? 1 : -1, end = far ? b0 : b0 + n - 1;
-      for (let a = min31(...along2) - 1; a <= max33(...along2) + 1; a++) for (let b2 = d0 + step2; far ? b2 < end : b2 > end; b2 += step2) walk.push(ns ? [a, b2] : [b2, a]);
+      if (door.street) for (const l of new Set(out)) {
+        if (l.ground) for (const [x, z] of door.cells) {
+          const code = g.ground[x + W2 * z];
+          for (let b2 = d0 + step2; far ? b2 < end : b2 > end; b2 += step2) l.ground[ns ? x + ox + W22 * b2 : b2 + W22 * (z + oz)] = code === GROUND.LINE ? GROUND.ROAD : code;
+        }
+      }
+      else for (let a = min31(...along2) - 1; a <= max33(...along2) + 1; a++) for (let b2 = d0 + step2; far ? b2 < end : b2 > end; b2 += step2) walk.push(ns ? [a, b2] : [b2, a]);
       return { lays: out, rise: up, ox, oz, m: { x: ns ? a0 : b0, z: ns ? b0 : a0, n, court: 3, name: name2, kind: "front", side: door.side, walk } };
     };
     const hall = () => {
@@ -15949,6 +15991,7 @@ var PlannerCore = (() => {
     const a = e.cells.map((q) => q[/[NS]/.test(e.side) ? 0 : 1]);
     return (min31(...a) + max33(...a) + 1) / 2;
   };
+  var PAVED2 = /* @__PURE__ */ new Set([GROUND.ROAD, GROUND.LINE, GROUND.WALK, GROUND.PATH, GROUND.PLAZA]);
   var REDRAWN = { ...GRAND_A, ...GRAND_B, ...GRAND_C, ...GRAND_D, ...GRAND_E, ...GRAND_F, ...GRAND_G, ...GRAND_H, ...GRAND_I, emblem: emblemGrand };
   var drawn2 = /* @__PURE__ */ new Map();
   var NAMES = [null];
@@ -24338,22 +24381,42 @@ var PlannerCore = (() => {
       const P = plans[st2.k];
       for (const sp of P.spaces) {
         if (!sp.pillared || !sp.area) continue;
-        const b2 = sp.box, ceil8 = st2.y + clearH(st2, sp) + 1;
-        const line = (a0, a1) => {
-          const span = a1 - a0 - 4;
-          if (span < 4) return [];
-          const n = Math.floor(span / 4) + 1, s0 = a0 + 2 + (span - (n - 1) * 4 >> 1);
-          return Array.from({ length: n }, (_, i) => s0 + 4 * i);
-        };
-        for (const z of line(b2.z0, b2.z1)) for (const x of line(b2.x0, b2.x1)) {
-          let ok = P.T(x, z) === FLOOR && P.SID(x, z) === sp.id && !onPad(st2, x, z) && !coffin2.has(at7(x, z) + W2 * L * st2.k);
-          for (let dz = -2; dz <= 2 && ok; dz++) for (let dx = -2; dx <= 2; dx++) {
+        const ceil8 = st2.y + clearH(st2, sp) + 1, arms2 = sp.rects?.length > 1 ? sp.rects : [sp.box];
+        const fits = (x, z) => {
+          if (P.T(x, z) !== FLOOR || P.SID(x, z) !== sp.id || onPad(st2, x, z) || coffin2.has(at7(x, z) + W2 * L * st2.k)) return false;
+          for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
             const t = P.T(x + dx, z + dz);
-            if (t === DOOR || Math.abs(dx) < 2 && Math.abs(dz) < 2 && t !== FLOOR) ok = false;
+            if (t === DOOR || Math.abs(dx) < 2 && Math.abs(dz) < 2 && t !== FLOOR) return false;
           }
-          for (let y = st2.y + 1; y < ceil8 && ok; y++) if (vox[idx(x, y, z)]) ok = false;
-          if (!ok || !vox[idx(x, ceil8, z)] || emits(vox[idx(x, ceil8, z)])) continue;
-          for (let y = st2.y + 1; y < ceil8; y++) setAbs(x, y, z, role(y === st2.y + 1 || y === ceil8 - 1 ? "base" : "pillar", sp.id));
+          for (let y = st2.y + 1; y < ceil8; y++) if (vox[idx(x, y, z)]) return false;
+          const over = vox[idx(x, ceil8, z)];
+          return !!over && !emits(over);
+        };
+        for (const b2 of arms2) {
+          const small6 = Math.min(b2.x1 - b2.x0, b2.z1 - b2.z0) + 1, step2 = small6 >= 20 ? 7 : 6, off0 = small6 >= 40 ? 4 : small6 >= 20 ? 3 : 2;
+          const line = (a0, a1, off) => {
+            const span = a1 - a0 - 2 * off, n = Math.max(1, Math.round(span / step2));
+            return span < 4 ? [] : Array.from({ length: n + 1 }, (_, i) => a0 + off + (2 * i <= n ? Math.floor(i * span / n) : span - Math.floor((n - i) * span / n)));
+          };
+          let best = [], share = 0;
+          for (const off of [off0, off0 + 1, off0 - 1]) {
+            const xs = line(b2.x0, b2.x1, off), zs = line(b2.z0, b2.z1, off), end = (list, i) => i === 0 || i === list.length - 1, got = [];
+            if (off < 2 || !xs.length || !zs.length) continue;
+            let want = 0;
+            for (const [j, z] of zs.entries()) for (const [i, x] of xs.entries()) {
+              if (!end(xs, i) && !end(zs, j) || arms2.some((q) => q !== b2 && x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1)) continue;
+              let door = false;
+              for (let e = -off - 1; e <= off + 1 && !door; e++) for (let w = -1; w <= 1; w++) if (P.T(x + e, z + w) === DOOR || P.T(x + w, z + e) === DOOR) door = true;
+              if (door) continue;
+              want++;
+              if (fits(x, z)) got.push([x, z]);
+            }
+            if (want && got.length / want > share) {
+              best = got;
+              share = got.length / want;
+            }
+          }
+          for (const [x, z] of best) for (let y = st2.y + 1; y < ceil8; y++) setAbs(x, y, z, role(y === st2.y + 1 || y === ceil8 - 1 ? "base" : "pillar", sp.id));
         }
       }
     }
