@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.36.1 core (f748061da508). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.36.1 core (53fc34d05437). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -5508,16 +5508,16 @@ var PlannerCore = (() => {
           if (plan.ground) plan.ground[j] = plan.ground[i];
         }
         if (n % 2 === 0) {
-          const merge = /* @__PURE__ */ new Map();
+          const merge2 = /* @__PURE__ */ new Map();
           for (let i = 0; i < N; i++) {
             if (pos(i) !== half3 - 1) continue;
             const j = mir(i);
-            if (type[i] === FLOOR && type[j] === FLOOR && sid[i] !== sid[j]) merge.set(sid[j], sid[i]);
+            if (type[i] === FLOOR && type[j] === FLOOR && sid[i] !== sid[j]) merge2.set(sid[j], sid[i]);
           }
-          if (merge.size) {
-            for (let i = 0; i < N; i++) if (type[i] === FLOOR && merge.has(sid[i])) sid[i] = merge.get(sid[i]);
-            for (const [tw, orig] of merge) if (twin.get(orig) === tw) twin.delete(orig);
-            const joined = new Set([...merge.values()].map((o2) => plan.spaces[o2].bld).filter((b2) => b2 != null));
+          if (merge2.size) {
+            for (let i = 0; i < N; i++) if (type[i] === FLOOR && merge2.has(sid[i])) sid[i] = merge2.get(sid[i]);
+            for (const [tw, orig] of merge2) if (twin.get(orig) === tw) twin.delete(orig);
+            const joined = new Set([...merge2.values()].map((o2) => plan.spaces[o2].bld).filter((b2) => b2 != null));
             for (const [orig, tw] of twin) if (joined.has(plan.spaces[orig].bld)) plan.spaces[tw].bld = plan.spaces[orig].bld;
           }
         }
@@ -6220,35 +6220,105 @@ var PlannerCore = (() => {
   var AXES = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
   function boxesOf2(at7) {
     const blocks2 = [null], v = new Uint8Array(4096);
-    for (let y = 0; y < 16; y++) for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
-      const q = at7(x, y, z);
-      if (!q) continue;
-      let k = blocks2.indexOf(q);
-      if (k < 0) k = blocks2.push(q) - 1;
-      v[x + 16 * z + 256 * y] = k;
-    }
-    const step2 = [1, 256, 16];
-    let best = null;
-    for (const back2 of [false, true]) for (const [a, c, d] of AXES) {
-      const left = back2 ? v.slice().reverse() : v.slice(), out = [];
-      for (let i = 0; i < 4096; i++) {
-        const k = left[i];
-        if (!k) continue;
-        const p = [i & 15, i >> 8, i >> 4 & 15], n = [1, 1, 1];
-        for (const ax of [a, c, d]) {
-          grow: while (p[ax] + n[ax] < 16) {
-            const m = n.slice();
-            m[ax] = 1;
-            const o = i + n[ax] * step2[ax];
-            for (let e = 0; e < m[0]; e++) for (let f = 0; f < m[1]; f++) for (let g = 0; g < m[2]; g++) if (left[o + e + 256 * f + 16 * g] !== k) break grow;
-            n[ax]++;
-          }
+    let was = null, k = 0;
+    for (let i = 0; i < 4096; i++) {
+      if (at7.half) {
+        if (i & 256) {
+          v.copyWithin(i, i - 256, i);
+          i += 255;
+          continue;
         }
-        for (let e = 0; e < n[0]; e++) for (let f = 0; f < n[1]; f++) for (let g = 0; g < n[2]; g++) left[i + e + 256 * f + 16 * g] = 0;
-        const q = [...p, p[0] + n[0], p[1] + n[1], p[2] + n[2]];
-        out.push({ box: back2 ? [16 - q[3], 16 - q[4], 16 - q[5], 16 - q[0], 16 - q[1], 16 - q[2]] : q, block: blocks2[k] });
+        if (i & 16) {
+          v.copyWithin(i, i - 16, i);
+          i += 15;
+          continue;
+        }
+        if (i & 1) {
+          v[i] = v[i - 1];
+          continue;
+        }
       }
-      if (!best || out.length < best.length) best = out;
+      const q = at7(i & 15, i >> 8, i >> 4 & 15);
+      if (!q) continue;
+      if (q !== was) {
+        was = q;
+        k = blocks2.indexOf(q);
+        if (k < 0) k = blocks2.push(q) - 1;
+      }
+      v[i] = k;
+    }
+    const { back: back2, list } = fewest(v, blocks2.length), out = [];
+    for (let j = 0; j < list.length; j += 2) {
+      const i = list[j], s = list[j + 1], x = i & 15, y = i >> 8, z = i >> 4 & 15, X = x + (s & 15) + 1, Y = y + (s >> 4 & 15) + 1, Z = z + (s >> 8) + 1;
+      out.push({ box: back2 ? [16 - X, 16 - Y, 16 - Z, 16 - x, 16 - y, 16 - z] : [x, y, z, X, Y, Z], block: blocks2[v[back2 ? 4095 - i : i]] });
+    }
+    return out;
+  }
+  var KEPT = /* @__PURE__ */ new Map();
+  function fewest(v, kinds) {
+    const w = new Int32Array(v.buffer);
+    let h = 1, g = 2;
+    for (let i = 0; i < 1024; i++) {
+      h = Math.imul(h ^ w[i], 1540483477);
+      h ^= h >>> 15;
+      g = Math.imul(g ^ w[i], 461845907);
+      g ^= g >>> 13;
+    }
+    const key2 = (h >>> 0) * 2097152 + (g & 2097151), low = g >>> 21, had = KEPT.get(key2);
+    if (had && had.low === low) return had;
+    if (KEPT.size >= 2e4) KEPT.clear();
+    const got = merge(v, kinds);
+    got.low = low;
+    KEPT.set(key2, got);
+    return got;
+  }
+  var ctz = (n) => 31 - Math.clz32(n & -n);
+  function merge(v, kinds) {
+    let best = null, most = Infinity;
+    const rows = new Uint16Array(256 * kinds), left = new Uint16Array(256 * kinds), found = new Uint16Array(4096), size = new Uint16Array(4096);
+    for (const back2 of [false, true]) {
+      if (back2) v = v.slice().reverse();
+      rows.fill(0);
+      for (let i = 0; i < 4096; i++) if (v[i]) {
+        rows[256 * v[i] + (i >> 4)] |= 1 << (i & 15);
+        rows[i >> 4] |= 1 << (i & 15);
+      }
+      for (const order of AXES) {
+        left.set(rows);
+        let n = 0;
+        for (let r = 0; r < 256 && n < most; r++) while (left[r]) {
+          if (n >= most) break;
+          const x = ctz(left[r]), z = r & 15, y = r >> 4, K = 256 * v[16 * r + x];
+          let nx = 1, ny = 1, nz = 1, M = 1 << x;
+          for (const ax of order) {
+            if (ax === 0) {
+              let all = 65535;
+              for (let f = 0; f < ny; f++) for (let g = 0; g < nz; g++) all &= left[K + r + 16 * f + g];
+              nx = ctz(~(all >> x));
+              M = (1 << nx) - 1 << x;
+            } else if (ax === 1) {
+              grow: for (; y + ny < 16; ny++) for (let g = 0; g < nz; g++) if ((left[K + r + 16 * ny + g] & M) !== M) break grow;
+            } else {
+              grow: for (; z + nz < 16; nz++) for (let f = 0; f < ny; f++) if ((left[K + r + 16 * f + nz] & M) !== M) break grow;
+            }
+          }
+          for (let f = 0; f < ny; f++) for (let g = 0; g < nz; g++) {
+            const q = r + 16 * f + g;
+            left[q] &= ~M;
+            left[K + q] &= ~M;
+          }
+          found[n] = 16 * r + x;
+          size[n++] = nx - 1 | ny - 1 << 4 | nz - 1 << 8;
+        }
+        if (n >= most) continue;
+        most = n;
+        best = { back: back2, list: new Uint16Array(2 * n) };
+        for (let j = 0; j < n; j++) {
+          best.list[2 * j] = found[j];
+          best.list[2 * j + 1] = size[j];
+        }
+        if (n < kinds) return best;
+      }
     }
     return best;
   }
@@ -6423,7 +6493,12 @@ var PlannerCore = (() => {
     };
     const plain = ({ id, meta, label: label2, color, light, tile, top, tier, flags, shape, dye, bare }) => ({ id, meta: meta | 0, label: (label2 || id).replace(/^Glowing /, "").replace(shape != null ? / \([^()]*\)$/ : /^$/, ""), color, light: light | 0, tile: tile ?? -1, top: top ?? -1, tier: tier ?? 0, flags: shape != null ? flags & ~5 : flags | 0, ...dye != null && { dye }, ...bare && { bare } });
     const alike = /* @__PURE__ */ new Map(), seen = /* @__PURE__ */ new Map();
-    const one = (r) => {
+    const ones = /* @__PURE__ */ new Map(), one = (r) => {
+      let q = ones.get(r);
+      if (!q) ones.set(r, q = first2(r));
+      return q;
+    };
+    const first2 = (r) => {
       const k = `${r.id}|${r.meta | 0}|${r.dye ?? ""}`;
       if (!seen.has(k)) seen.set(k, plain(o.noLights && r.light > 0 ? unlit(r, blocks2) : r));
       return seen.get(k);
@@ -8407,17 +8482,23 @@ var PlannerCore = (() => {
   var { abs: abs9, hypot: hypot7, max: max9, min: min8 } = Math;
   var made4 = (ink, x, y, z, t) => typeof ink === "function" ? ink(x, y, z, t) : ink;
   var ball = (cx, cy, cz, rx, ry, rz, ink) => ({ lo: [cx - rx, cy - ry, cz - rz], hi: [cx + rx, cy + ry, cz + rz], at: (x, y, z) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 + ((z - cz) / rz) ** 2 < 1 ? made4(ink, x, y, z, 0) : null });
-  var limb = (p, ink) => ({
-    lo: [0, 1, 2].map((i) => min8(...p.map((q) => q[i] - q[3]))),
-    hi: [0, 1, 2].map((i) => max9(...p.map((q) => q[i] + q[3]))),
-    at: (x, y, z) => {
-      for (let i = 1; i < p.length; i++) {
-        const a = p[i - 1], b2 = p[i], d = [b2[0] - a[0], b2[1] - a[1], b2[2] - a[2]], t = max9(0, min8(1, ((x - a[0]) * d[0] + (y - a[1]) * d[1] + (z - a[2]) * d[2]) / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2])));
-        if (hypot7(x - a[0] - d[0] * t, y - a[1] - d[1] * t, z - a[2] - d[2] * t) < a[3] + (b2[3] - a[3]) * t) return made4(ink, x, y, z, (i - 1 + t) / (p.length - 1));
+  var limb = (p, ink) => {
+    const segs = p.slice(1).map((b2, i) => {
+      const a = p[i], d = [b2[0] - a[0], b2[1] - a[1], b2[2] - a[2]];
+      return { a, b: b2, d, dd: d[0] * d[0] + d[1] * d[1] + d[2] * d[2], near: (max9(a[3], b2[3]) * 1.001) ** 2 };
+    });
+    return {
+      lo: [0, 1, 2].map((i) => min8(...p.map((q) => q[i] - q[3]))),
+      hi: [0, 1, 2].map((i) => max9(...p.map((q) => q[i] + q[3]))),
+      at: (x, y, z) => {
+        for (let i = 1; i < p.length; i++) {
+          const { a, b: b2, d, dd, near: near2 } = segs[i - 1], t = max9(0, min8(1, ((x - a[0]) * d[0] + (y - a[1]) * d[1] + (z - a[2]) * d[2]) / dd)), X = x - a[0] - d[0] * t, Y = y - a[1] - d[1] * t, Z = z - a[2] - d[2] * t;
+          if (X * X + Y * Y + Z * Z <= near2 && hypot7(X, Y, Z) < a[3] + (b2[3] - a[3]) * t) return made4(ink, x, y, z, (i - 1 + t) / (p.length - 1));
+        }
+        return null;
       }
-      return null;
-    }
-  });
+    };
+  };
   var block = (x0, x1, y0, y1, z0, z1, ink) => ({ lo: [x0, y0, z0], hi: [x1, y1, z1], at: (x, y, z) => made4(ink, x, y, z, 0) });
   var sheet = (p, deep, thick, ink) => ({
     lo: [min8(...p.map((q) => q[0])), min8(...p.map((q) => q[1])), -24],
@@ -10073,9 +10154,16 @@ var PlannerCore = (() => {
     if (r < WR + 6.4) for (const { s, d } of SHARDS) {
       const a = x - s[0] * d, b2 = Y - s[1] * d, c = z - s[2] * d, q = hypot14(a, b2, c);
       if (q > WR + 0.8 || q < 7.2) continue;
-      const own = a * s[0] + b2 * s[1] + c * s[2] + 0.35 * fine(a, b2, c, 5);
-      if (own < q * 0.55) continue;
+      const lean = a * s[0] + b2 * s[1] + c * s[2];
+      if (lean + 0.64 < q * 0.55) continue;
       let mine = true;
+      for (const o of SHARDS) if (o.s !== s && a * o.s[0] + b2 * o.s[1] + c * o.s[2] > lean + 0.4) {
+        mine = false;
+        break;
+      }
+      if (!mine) continue;
+      const own = lean + 0.35 * fine(a, b2, c, 5);
+      if (own < q * 0.55) continue;
       for (const o of SHARDS) if (o.s !== s && a * o.s[0] + b2 * o.s[1] + c * o.s[2] > own - 0.25) {
         mine = false;
         break;
@@ -10148,7 +10236,9 @@ var PlannerCore = (() => {
     return { ...boxOf([a, b2], w + abs18(c) + thick), at: (x, y, z) => {
       const p = [x - a[0], y - a[1], z - a[2]], s = dot2(p, d) / len;
       if (s < 0 || s > 1) return null;
-      const v = dot2(p, e), W2 = w * min15(1, 0.4 + s * 5) * sqrt3(max17(0, 1 - max17(0, (s - point) / (1 - point)) ** 2));
+      const v = dot2(p, e);
+      if (abs18(v) > w * 1.001) return null;
+      const W2 = w * min15(1, 0.4 + s * 5) * sqrt3(max17(0, 1 - max17(0, (s - point) / (1 - point)) ** 2));
       if (abs18(v) > W2 || abs18(dot2(p, f) - c * s * s) > thick) return null;
       return typeof ink === "function" ? ink(s, W2 ? v / W2 : 0, len) : ink;
     } };
@@ -10303,7 +10393,9 @@ var PlannerCore = (() => {
     return { ...boxOf([a, b2], w + abs18(c) + cup2 + thick), at: (x, y, z) => {
       const p = [x - a[0], y - a[1], z - a[2]], s = dot2(p, d) / len;
       if (s < 0 || s > 1) return null;
-      const W2 = w * (s < 0.55 ? 0.34 + 0.66 * sin11(s / 0.55 * PI11 / 2) : max17(0, 1 - ((s - 0.55) / 0.45) ** 1.8)), q = dot2(p, v);
+      const q = dot2(p, v);
+      if (abs18(q) > w * 1.001) return null;
+      const W2 = w * (s < 0.55 ? 0.34 + 0.66 * sin11(s / 0.55 * PI11 / 2) : max17(0, 1 - ((s - 0.55) / 0.45) ** 1.8));
       if (abs18(q) > W2 || !W2) return null;
       const m = q / W2;
       return abs18(dot2(p, n) - c * s * s - cup2 * m * m * min15(1, s * 2)) > thick ? null : typeof ink === "function" ? ink(s, m, len) : ink;
@@ -12277,10 +12369,11 @@ var PlannerCore = (() => {
   var landAt = (lon, lat) => {
     if (lat < -74) return 1;
     let m = 0;
+    const j = 0.05 * sin16(lon * 0.3) * sin16(lat * 0.37);
     for (const [a, b2, p, q] of LANDS) {
+      if (abs23(lat - b2) > 1.4 * q) continue;
       const d = abs23(wrap((lon - a) / 360 + 0.5) - 0.5) * 360;
-      const e = 1.34 - hypot20(d / p, (lat - b2) / q) + 0.05 * sin16(lon * 0.3) * sin16(lat * 0.37);
-      m = max22(m, e);
+      if (d <= 1.4 * p) m = max22(m, 1.34 - hypot20(d / p, (lat - b2) / q) + j);
     }
     return m;
   };
@@ -13039,13 +13132,13 @@ var PlannerCore = (() => {
     out.push({ lo: sub(O, [R4 + 4, R4 + 4, R4 + 4]), hi: add(O, [R4 + 4, R4 + 4, R4 + 4]), at: (x, y, z) => {
       const p = sub([x, y, z], O), r = hypot21(...p);
       if (r > R4 + 2.6) return null;
+      if (r < R4 - 2.4) return "blue";
       const sy = dot2(p, N) / r, lat = asin3(max23(-1, min21(1, sy))) / rad, lon = atan217(dot2(p, S), dot2(p, F4)) / rad - 28;
       if (r > R4 + 0.9 && r < R4 + 1.9) {
         const l = lon * rad, b2 = lat * rad, c = sin17(2 * l + 5 * b2 + 2) + 0.7 * sin17(5 * l - 7 * b2) + 0.35 * sin17(9 * l + 4 * b2);
         if (abs24(lat) < 64 && c > 1.12 && noise(l * 9, b2 * 22, 1, 8) > -0.35) return "pale";
       }
       const m = landAt(lon, lat), night = dot2(p, SUN) / r < -0.3;
-      if (r < R4 - 2.4) return "blue";
       if (lat > 77 || lat < -70) return r < R4 + 0.5 ? "pale" : null;
       if (m <= 0) return r > R4 - 0.3 ? null : m < 0.01 && noise(p[0] * 0.7, p[1] * 0.7, p[2] * 0.7, 2) > 0.7 ? "sky" : "blue";
       const n = noise(p[0] * 0.55, p[1] * 0.55, p[2] * 0.55, 6), peak = m > 0.32 && n > 0.45, h = R4 + (peak ? min21(2, 0.6 + (n - 0.45) * 3) : m > 0.12 ? 0.6 : 0.1);
@@ -13278,6 +13371,8 @@ var PlannerCore = (() => {
       if (m < 0.2) return r > R4 - 4 ? null : r > R4 - 5.4 ? wrap(p[1] / 2.6) < 0.5 ? "amberlight" : "orangelight" : "gray";
       if (m < 0.25) return r < R4 + 0.8 ? "gold" : null;
       for (const [a, b2, c, s] of pits) {
+        const far = s + 0.046;
+        if (abs25(u[0] - a) > far || abs25(u[1] - b2) > far || abs25(u[2] - c) > far) continue;
         const d = hypot22(u[0] - a, u[1] - b2, u[2] - c);
         if (d < s) return r < R4 - 1.6 * (1 - (d / s) ** 2) - 0.3 ? "gray" : null;
         if (d < s + 0.045) return r < R4 + 0.6 ? "pale" : null;
@@ -13588,22 +13683,28 @@ var PlannerCore = (() => {
     const out = [], small6 = (k) => ["accent", "glow", "bar", "glow"][k & 3], tone = (k, e) => e ? "pale" : ["accent", "glow", "bar", "accent", "glow", "bar"][k % 6];
     const R4 = (y) => y < 38 ? 9.6 * (y - 24) / 14 : y < 66 ? 9.6 + (y - 38) * 0.04 : 10.7 * (96 - y) / 30, cuts = [[24, 0, 0], [39, 0.35, 0.2], [51, -0.4, 0.25], [64, 0.3, -0.4], [77, -0.3, -0.3], [99, 0, 0]];
     const off = [[0, -2, 0, 0], [2, -0.6, -2, 0.16], [-2, 0.4, 1.8, -0.2], [1.8, 1.4, -1.4, 0.24], [-1.2, 2.4, 1.2, -0.3]];
-    off.forEach(([dx, dy, dz, turn], i) => out.push({ lo: [-14, 22, -14], hi: [14, 98, 14], at: (X, Y, Z) => {
-      const x = X - dx, y = Y - dy, z = Z - dz, [a, b2, c] = cuts[i], [d, e, f] = cuts[i + 1], jag = 0.7 * sin19(x * 1.3 + i) + 0.6 * sin19(z * 1.1 + 2 * i);
-      if (y < a + b2 * x + c * z + jag + 1.4 || y > d + e * x + f * z + 0.7 * sin19(x * 1.3 + i + 1) + 0.6 * sin19(z * 1.1 + 2 * i + 2) - 1.4) return null;
-      const r = R4(y);
-      if (r <= 0) return null;
-      let m = -9, m2 = -9, k = 0;
-      for (let j = 0; j < 6; j++) {
-        const g = j / 6 * TAU2 + 0.26 + turn, q = x * cos18(g) + z * sin19(g);
-        if (q > m) {
-          m2 = m;
-          m = q;
-          k = j;
-        } else if (q > m2) m2 = q;
-      }
-      return m > r ? null : m < r - 3 ? "whitelight" : tone(k, m - m2 < 0.55);
-    } }));
+    off.forEach(([dx, dy, dz, turn], i) => {
+      const ways = Array.from({ length: 6 }, (_, j) => {
+        const g = j / 6 * TAU2 + 0.26 + turn;
+        return [cos18(g), sin19(g)];
+      });
+      out.push({ lo: [-14, 22, -14], hi: [14, 98, 14], at: (X, Y, Z) => {
+        const x = X - dx, y = Y - dy, z = Z - dz, [a, b2, c] = cuts[i], [d, e, f] = cuts[i + 1], jag = 0.7 * sin19(x * 1.3 + i) + 0.6 * sin19(z * 1.1 + 2 * i);
+        if (y < a + b2 * x + c * z + jag + 1.4 || y > d + e * x + f * z + 0.7 * sin19(x * 1.3 + i + 1) + 0.6 * sin19(z * 1.1 + 2 * i + 2) - 1.4) return null;
+        const r = R4(y);
+        if (r <= 0) return null;
+        let m = -9, m2 = -9, k = 0;
+        for (let j = 0; j < 6; j++) {
+          const q = x * ways[j][0] + z * ways[j][1];
+          if (q > m) {
+            m2 = m;
+            m = q;
+            k = j;
+          } else if (q > m2) m2 = q;
+        }
+        return m > r ? null : m < r - 3 ? "whitelight" : tone(k, m - m2 < 0.55);
+      } });
+    });
     out.push(lathe2(0, 0, [[28, 0.6], [40, 6], [66, 6], [92, 0.4]], "whitelight"));
     out.push(...circle(11, (g, i) => {
       const n = unit2([0.34, 1, -0.2]), u = unit2(cross(n, [0, 0, 1])), v = cross(n, u), r = 17.6 + 2 * chance(i, 1), p = add(add([0, 47, 0], u, cos18(g) * r), v, sin19(g) * r), l = 3.4 + 3.6 * chance(i, 2), d = unit2([0.5 * (chance(i, 3) - 0.5), 1, 0.5 * (chance(i, 4) - 0.5)]);
@@ -13670,6 +13771,7 @@ var PlannerCore = (() => {
     const veins = [[-14, 40, 23, 6, 4, "copper"], [-3, 30, 23, 6, 3.4, "gold"], [-16, 22, 23, 5, 3.4, "redlight"], [23, 41, -3, 6, 3.6, "orange"], [23, 27, -15, 6, 3.6, "greenlight"], [23, 19, -3, 5, 3, "bluelight"], [3, 37, 14, 6, 4, "gold"], [14, 27, 3, 6, 4, "bluelight"], [3, 21, 17, 5, 3, "redlight"], [18, 44, 3, 5, 3, "copper"], [-23, 38, 8, 6, 4, "gold"], [-23, 25, -4, 6, 3.6, "bluelight"], [-23, 36, -13, 5, 3.4, "redlight"], [-10, 24, -23, 6, 3.6, "copper"], [2, 38, -23, 6, 4, "greenlight"], [13, 22, -23, 5, 3.4, "orange"], [-13, 39, -23, 4, 3, "gold"]];
     const cell = (v) => floor23(v / 1.7), lump3 = (x, y, z) => {
       for (const [a, b2, c, r, h, k] of veins) {
+        if (abs26(x - a) > r || abs26(z - c) > r || abs26(y - b2) > h) continue;
         const q = hypot23((x - a) / r, (y - b2) / h, (z - c) / r);
         if (q < 1 && chance(cell(x), cell(y), cell(z) + b2) > 0.25 + q * 0.5) return k;
       }
@@ -13704,14 +13806,16 @@ var PlannerCore = (() => {
       return [cos18(g) * r23, r3, sin19(g) * r23];
     });
     const frame3 = (A3, w, ax, ink) => ({ lo: sub(O, [A3 * 1.75, A3 * 1.75, A3 * 1.75]), hi: add(O, [A3 * 1.75, A3 * 1.75, A3 * 1.75]), at: (x, y, z) => {
-      const p = sub([x, y, z], O), u = ax.map((q) => abs26(dot2(p, q))), s = [...u].sort((a, b2) => b2 - a);
-      return s[0] > A3 || s[1] < A3 - w ? null : ink(s, u);
+      const p = sub([x, y, z], O), u = ax.map((q) => abs26(dot2(p, q)));
+      if (max25(u[0], u[1], u[2]) > A3) return null;
+      const s = u.slice().sort((a, b2) => b2 - a);
+      return s[1] < A3 - w ? null : ink(s, u);
     } });
     const X = axes3(F2 + 0.5), A2 = 13.6, cells = 5, S = (A2 - 1.8) * 2 / cells, kept2 = (i, s, a, b2) => chance(i * 2 + (s > 0 ? 1 : 0), a, b2) > min23(0.92, 0.3 + ((X[(i + 1) % 3][1] * (a - 2) + X[(i + 2) % 3][1] * (b2 - 2)) * S + X[i][1] * s * A2) / 20);
     const tile = (i, a, b2, k) => k ? "glow" : a + b2 + i & 1 ? "accent" : "bar";
     out.push(frame3(A2, 2.2, X, (s) => s[2] > A2 - 2.2 ? "gold" : s[1] < A2 - 0.7 && s[1] > A2 - 1.5 ? "glow" : "pale"));
     out.push({ lo: sub(O, [22, 22, 22]), hi: add(O, [22, 22, 22]), at: (x, y, z) => {
-      const p = sub([x, y, z], O), u = X.map((q) => dot2(p, q));
+      const p = sub([x, y, z], O), u = [dot2(p, X[0]), dot2(p, X[1]), dot2(p, X[2])];
       for (let i = 0; i < 3; i++) {
         const h = abs26(u[i]);
         if (h > A2 - 0.4 || h < A2 - 1.5) continue;
@@ -15292,10 +15396,12 @@ var PlannerCore = (() => {
         best = [x >> 1, y >> 1, z >> 1];
       }
     }
-    return { at: (x, y, z) => {
+    const all = (x, y, z) => {
       const q = at7(x, y, z);
       return !q ? null : best && x >> 1 === best[0] && y >> 1 === best[1] && z >> 1 === best[2] ? own.at(x, y, z) : plain(q) || own.at(x, y, z);
-    } };
+    };
+    if (at7.half) all.half = true;
+    return { at: all };
   };
   function stairWays({ W: W2, L, vox, pal }, steps, notes = []) {
     const D42 = [[1, 0], [-1, 0], [0, 1], [0, -1]], keep = /* @__PURE__ */ new Set(), key2 = (x, y, z) => x + W2 * (z + L * y);
@@ -15839,7 +15945,7 @@ var PlannerCore = (() => {
   var NAMES = [null];
   var CUT2 = 255;
   function paint2(parts, { a, N, M, layer, unit: unit3, mid: mid2 }) {
-    let top = 0;
+    let top = 0, was = null, k = 0;
     for (const p of parts) {
       const [x0, y0, z0] = [p.lo[0] + mid2, p.lo[1] - 9, p.lo[2] + mid2].map((q) => max33(0, floor31(q / unit3))), x1 = min31(N - 1, floor31((p.hi[0] + mid2) / unit3)), y1 = min31(M - 1, floor31((p.hi[1] - 9) / unit3)), z1 = min31(N - 1, floor31((p.hi[2] + mid2) / unit3));
       for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0, i = x0 + N * z + layer * y; x <= x1; x++, i++) {
@@ -15850,8 +15956,11 @@ var PlannerCore = (() => {
           a[i] = CUT2;
           continue;
         }
-        let k = NAMES.indexOf(q);
-        if (k < 0) k = NAMES.push(q) - 1;
+        if (q !== was) {
+          was = q;
+          k = NAMES.indexOf(q);
+          if (k < 0) k = NAMES.push(q) - 1;
+        }
         a[i] = k;
         if (y > top) top = y;
       }
@@ -15942,7 +16051,9 @@ var PlannerCore = (() => {
         } else hid.push(q);
       }
       let best = 0;
-      for (let i = 1; i < NAMES.length; i++) if (tally[i] > tally[best] || tally[i] && tally[i] === tally[best] && NAMES[i] < NAMES[best]) best = i;
+      if (any2 && hid.length) {
+        for (let i = 1; i < NAMES.length; i++) if (tally[i] > tally[best] || tally[i] && tally[i] === tally[best] && NAMES[i] < NAMES[best]) best = i;
+      }
       if (any2) for (const q of hid) a[q] = best;
       kind[x + n * (z + n * y)] = any2 ? 1 : hid.length ? 2 : 0;
     }
@@ -16076,6 +16187,7 @@ var PlannerCore = (() => {
     if (o > q) return null;
     return min31(a, b2) < 1.2 && o > q - 1.6 ? "glow" : min31(a, b2) < 2.6 && o > q - 1.6 ? null : "ink";
   };
+  var halves = (cut2, at7) => Object.assign(at7, { half: cut2 === 2 });
   function planMonument({ s, cfg, palette: palette2, roleBlock, noLights, v, has, add: add2, inside }) {
     const w = figureWide(s.n), T = tiersOf(s.n), g = sculpture(s.name, w, s.own), lit = !noLights, { pale, dark, accent } = blocksOf(palette2), bar2 = roleBlock("bar") || palette2.bar || accent, { C, cut: cut2 } = g;
     const more = { air: true, mat: pale, ink: dark, tints: [accent, bar2], line: bar2, outside: true, entry: true }, put = (x, y, z, key2, at7, what, deep = () => false) => {
@@ -16088,7 +16200,7 @@ var PlannerCore = (() => {
         Y0 + y,
         z0 + z,
         `${s.name}|${w}|${x}|${y}|${z}`,
-        (a, b2, c) => g.at(x * C + floor31(a / cut2), y * C + floor31(b2 / cut2), z * C + floor31(c / cut2)),
+        halves(cut2, (a, b2, c) => g.at(x * C + floor31(a / cut2), y * C + floor31(b2 / cut2), z * C + floor31(c / cut2))),
         "Monument",
         (a, b2, c) => {
           const i = x * C + floor31(a / cut2), j = y * C + floor31(b2 / cut2), k = z * C + floor31(c / cut2), end = w * C - 1;
@@ -30173,7 +30285,7 @@ var PlannerCore = (() => {
     PLAN: () => PLAN,
     SUBS: () => SUBS2,
     choicesOf: () => choicesOf2,
-    halves: () => halves,
+    halves: () => halves2,
     initChoiceMenu: () => initChoiceMenu,
     isNative: () => isNative,
     label: () => label,
@@ -30220,11 +30332,11 @@ var PlannerCore = (() => {
   function partsOf(S, tab, hidden = formState(S).hidden) {
     return PARTS[tab].filter((p) => (!p.on || p.on.includes(S.style)) && (tab === "details" || p.keys.some((k) => usable2(S, k, hidden))));
   }
-  var halves = (l) => {
+  var halves2 = (l) => {
     const m = /^(.*?) \((.*)\)$/.exec(l) || /^(.*?): (.*)$/.exec(l);
     return m ? [m[1], m[2]] : [l, ""];
   };
-  var label = (k) => k === "style" ? "Layout" : halves(ITEMS2[k].label)[0];
+  var label = (k) => k === "style" ? "Layout" : halves2(ITEMS2[k].label)[0];
   var BUILDING = [
     ["grounds", '<path d="M0 182h70v24H0zM250 182h70v24h-70z" fill="#4c7a3a"/><path d="M262 184h32v7h-32z" fill="#2f7fd0"/><path d="M260 182h36v3h-36z" fill="#b4b8c1"/><path d="M302 146h16v36h-16z" fill="#676c77"/><path d="M301 140h5v6h-5zM308 140h5v6h-5zM315 140h5v6h-5z" fill="#8a8f9a"/><path d="M270 182v-6h12v6zM272 176l2-40 2-6 2 6 2 40z" fill="#c9b27c"/><path d="M274 136l2-7 2 7z" fill="#ffe27a"/>', 290, 122, "M252 114h67v82h-67z"],
     ["yards", '<path d="M190 78h54v104h-54z" fill="#1d3a46"/><path d="M190 182h54v14h-54z" fill="#4c7a3a"/><path d="M188 72h58v6h-58z" fill="#9fd4ea"/><path d="M205 72v6M222 72v6" stroke="#5a7f91"/><path d="M214 182v-30h5v30z" fill="#7a5530"/><path d="M202 124h30v30h-30zM208 115h18v9h-18z" fill="#4c9a3a"/><path d="M196 182v-7h10v7zM230 182v-7h10v7z" fill="#5fae48"/><path d="M244 72h8v124h-8z" fill="#5f646f"/>', 217, 98, "M191 71h52v124h-52z"],
@@ -30284,7 +30396,7 @@ var PlannerCore = (() => {
       const no = formState(S).hideOptions[k] || [];
       return choicesOf2(k).filter(([v]) => !no.includes(v));
     };
-    const words = (k, v = value(k)) => halves((choicesOf2(k).find((c) => c[0] === v) || ["", ""])[1]);
+    const words = (k, v = value(k)) => halves2((choicesOf2(k).find((c) => c[0] === v) || ["", ""])[1]);
     const homeTab = (k) => k === "style" || PLAN.some((p) => p.keys.includes(k)) ? "plan" : "details";
     const home = (k) => partsOf(S, homeTab(k), hidden).find((p) => p.keys.includes(k)) || PARTS[homeTab(k)].find((p) => p.keys.includes(k));
     const current = (tab) => {
@@ -30328,7 +30440,7 @@ var PlannerCore = (() => {
       paintList("plan");
     }
     const card = (k, [v, l]) => {
-      const [a, b2] = halves(l);
+      const [a, b2] = halves2(l);
       return `<button type="button" class="shot" data-pick="${k}" data-v="${esc(v)}" data-f="${k}-${esc(v)}">${img(k, v) || '<span class="no">Each seed picks one</span>'}<span>${esc(a)}${b2 ? `<small>${esc(b2)}</small>` : ""}</span></button>`;
     };
     const look2 = (k, v) => {
@@ -30521,7 +30633,7 @@ var PlannerCore = (() => {
     const usable3 = (k) => tiles ? !(OWN2.includes(k) ? own : st2).hidden[M.ITEMS[k].id] : k === "style" || usable2(S, k, st2.hidden);
     const check = (k) => M.ITEMS[k].type === "check", value = (k) => check(k) ? String(!!V[k]) : String(V[k] ?? "");
     const on = (k) => tiles ? !SIDE3.has(k) && value(k) !== (check(k) ? "false" : PLAIN4[k] || "off") : check(k) ? !!S[k] : !(NONE[k] || ["off", "random"]).includes(value(k));
-    const split = (l) => tiles ? [l.replace(FAMILY, ""), ""] : halves(l);
+    const split = (l) => tiles ? [l.replace(FAMILY, ""), ""] : halves2(l);
     const pic = (k, v) => {
       const f = k !== "centerpieceAt" && M.pictureOf(k, v);
       return f ? `${tiles ? "details" : "choices"}/${f.replace(/\.webp$/, "")}` : "";
