@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.36.1 core (b8416be1af95). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.36.1 core (12bd2f9fb746). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -16456,13 +16456,36 @@ var PlannerCore = (() => {
       for (let a = max34(0, a0 - 3); a < min32(wide2, a0 + n + 3); a++) for (let b2 = 0; b2 < long; b2++) if (!open(ns ? a : b2, ns ? b2 : a) || !clear(ns ? a : b2, ns ? b2 : a)) edge3 = far ? max34(edge3, b2) : min32(edge3, b2);
       const need = GAP + n + 4, room2 = far ? long - 1 - edge3 : edge3, add2 = max34(0, need - room2), both2 = sym.includes(ns ? "z" : "x"), before2 = !far || both2 ? add2 : 0, total = long + add2 * (both2 ? 2 : 1);
       const W22 = ns ? W2 : total, L2 = ns ? total : L, ox = ns ? 0 : before2, oz = ns ? before2 : 0, moved2 = /* @__PURE__ */ new Map(), b0 = far ? edge3 + before2 + 1 + GAP : edge3 + before2 - GAP - n;
+      const edged = (l) => {
+        const at7 = (i) => l.ground[i] || l.type[i] !== OUT;
+        let x0 = W2, x1 = -1, z0 = L, z1 = -1;
+        for (let i = 0; i < W2 * L; i++) if (at7(i)) {
+          const x = i % W2, z = i / W2 | 0;
+          x0 = min32(x0, x);
+          x1 = max34(x1, x);
+          z0 = min32(z0, z);
+          z1 = max34(z1, z);
+        }
+        return l.ground.map((q, i) => {
+          const x = i % W2, z = i / W2 | 0, u = max34(x0, min32(x1, x)), w = max34(z0, min32(z1, z));
+          if (q || l.type[i] !== OUT || u === x && w === z) return q;
+          const code = l.ground[u + w * W2], a = Math.sign(u - x), b2 = Math.sign(w - z);
+          if (a && b2 || !PAVED2.has(code)) return GROUND.GREEN;
+          for (let k = 1; k <= 12; k++) {
+            const c2 = u + a * k + (w + b2 * k) * W2;
+            if (l.ground[c2] !== code && !(PAVED2.has(l.ground[c2]) && code !== GROUND.WALK)) return GROUND.GREEN;
+          }
+          return code;
+        });
+      };
       const out = keep(lays.map((l) => {
         if (!moved2.has(l)) {
           const m = { ...offsetLay(l, W22, L2, ox, oz), floor: l.floor };
           if (l.ground) {
+            const plot = edged(l);
             m.ground = new Uint8Array(W22 * L2);
             for (let i = 0; i < W22 * L2; i++) m.ground[i] = m.type[i] === OUT ? GROUND.GREEN : 0;
-            for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) m.ground[x + ox + (z + oz) * W22] = l.ground[x + z * W2];
+            for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) m.ground[x + ox + (z + oz) * W22] = plot[x + z * W2];
           }
           moved2.set(l, m);
         }
