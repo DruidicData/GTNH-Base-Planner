@@ -653,7 +653,10 @@ final class AutoTest {
             if (got == want) {
                 same++;
                 if (!air) solidSame++;
-                if (w.getBlockMetadata(wx, wy, wz) == (Integer) meta.invoke(s, x, y, z)) {
+                int is = w.getBlockMetadata(wx, wy, wz), planned = (Integer) meta.invoke(s, x, y, z);
+                // (the game marks leaves to check for decay, 8, when a log near them changes; those with 4 never decay)
+                if (got instanceof net.minecraft.block.BlockLeaves && (planned & 4) != 0) is &= ~8;
+                if (is == planned) {
                     sameMeta++;
                     if (!air) solidMeta++;
                 }
