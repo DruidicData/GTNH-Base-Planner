@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.36.1 core (80bcf6fdac6b). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.36.1 core (b8416be1af95). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -2918,14 +2918,46 @@ var PlannerCore = (() => {
   function genWarehouse(W2, L, n, o, rand) {
     const p = district(W2, L);
     const horiz = W2 >= L, U = horiz ? W2 : L, V = horiz ? L : W2;
-    const RD = roadW(o) + 2, YD = 4 + Math.floor(rand() * 3), ALLEY = 3;
-    let D = clamp(Math.round(V * 0.16), 7, 14);
-    const cw = RD, east = rand() < 0.5, c0 = east ? U - cw : 0;
+    const RD = roadW(o) + 2, ALLEY = 3, sym = o.sym || [], symU = sym.includes(horiz ? "x" : "z") && U >= 2 * 14 + RD, symV = sym.includes(horiz ? "z" : "x");
+    let D = clamp(Math.round(V * 0.16), 7, 14), YD = 4 + Math.floor(rand() * 3);
+    const cw = symU ? RD + (U - RD) % 2 : RD, east = rand() < 0.5, c0 = symU ? (U - cw) / 2 : east ? U - cw : 0;
     road(p, uv(horiz, c0, 0, c0 + cw - 1, V - 1), horiz ? "z" : "x");
-    const ua = east ? 1 : cw + 1, ub = east ? U - cw - 2 : U - 2;
+    const ua = symU || east ? 1 : cw + 1, ub = symU || !east ? U - 2 : U - cw - 2;
     const rows = [];
     let v = 1;
-    for (let guard = 0; guard < 20; guard++) {
+    let AL = ALLEY, room2 = V - 2;
+    const used = (k, d, y) => k * (2 * d + 2 + 2 * y + RD) + (k - 1) * (AL + 2) + 1;
+    const whole3 = Math.floor((room2 + ALLEY + 1) / (2 * D + 2 + 2 * YD + RD + ALLEY + 2)), end = whole3 ? used(whole3, D, YD) + ALLEY + 2 : 1, empty = whole3 > 0 && end + D + YD + RD > V - 1 && V - end > 9;
+    let pairs = 0;
+    while ((symV || empty) && used(pairs + 1, o.run && pairs ? 11 : 8, 4) <= room2) pairs++;
+    if (pairs && o.water) {
+      const least = o.run ? 11 : 8, dry = !symV && !o.run;
+      if (pairs > 1) {
+        AL = 10;
+        if (used(pairs, least, 4) > room2) {
+          AL = ALLEY;
+          if (dry) pairs = 0;
+        }
+      } else if (used(1, least, 4) + 22 <= room2) room2 -= 22;
+      else if (dry) pairs = 0;
+    }
+    if (pairs) {
+      D = 8;
+      YD = 4;
+      while (D < 16 && used(pairs, D + 1, YD) <= room2) D++;
+      while (YD < 8 && used(pairs, D, YD + 1) <= room2) YD++;
+      const lay = (v0) => {
+        const rv = v0 + D + 1 + YD, r1 = pairs % 2 && 2 * rv + RD >= V - 1 && 2 * rv + RD <= V + 1 ? V - 1 - rv : rv + RD - 1;
+        road(p, uv(horiz, 0, rv, U - 1, r1), horiz ? "x" : "z");
+        paint(p, uv(horiz, ua - 1, v0 + D + 1, ub + 1, rv - 1), G.YARD);
+        paint(p, uv(horiz, ua - 1, r1 + 1, ub + 1, r1 + YD), G.YARD);
+        rows.push({ v0, v1: v0 + D - 1, front: sideOf(horiz, false) }, { v0: r1 + YD + 2, v1: r1 + YD + 1 + D, front: sideOf(horiz, true) });
+      };
+      const unit3 = 2 * D + 2 + 2 * YD + RD, step2 = unit3 + AL + 2, half3 = pairs >> 1;
+      const first2 = pairs % 2 ? Math.floor((V - unit3) / 2) : Math.floor((V - AL) / 2) - 1 - unit3;
+      for (let k = pairs % 2 ? -half3 : 1 - half3; k <= (symV ? 0 : half3); k++) lay(first2 + k * step2);
+    }
+    for (let guard = 0; guard < 20 && !pairs; guard++) {
       const need2 = D + 1 + YD + RD + YD + 1 + D;
       if (v + need2 - 1 <= V - 2) {
         const rv = v + D + 1 + YD;
@@ -2949,7 +2981,12 @@ var PlannerCore = (() => {
       break;
     }
     const per = Math.max(1, Math.round(n / Math.max(1, rows.length)));
-    for (const row of rows) for (const [a, b2] of runs(ua, ub, per, 4, 9, rand))
+    const spans = () => {
+      if (!symU) return runs(ua, ub, per, 4, 9, rand);
+      const near2 = runs(1, c0 - 2, Math.max(1, Math.round(per / 2)), 4, 9, rand);
+      return [...near2, ...near2.map(([a, b2]) => [U - 1 - b2, U - 1 - a]).reverse()];
+    };
+    for (const row of rows) for (const [a, b2] of spans())
       building(p, uv(horiz, a, row.v0, b2, row.v1), row.front, rand, o, { office: true, names: ["Warehouse", "Office"], doorWidth: clamp(Math.max(o.door, 4), 2, 6) });
     paveRoads(p);
     return p;
@@ -2997,12 +3034,20 @@ var PlannerCore = (() => {
       }
       return best;
     };
-    const lines2 = (len, c) => {
-      const rs = runs(RD, len - RD - 1, c, RD, 12, rand);
-      return rs;
+    const lines2 = (len, c, ax) => {
+      const rs = runs(RD, len - RD - 1, c, RD, 12, rand), k = rs.length;
+      if (!o.sym?.includes(ax) || k < 2) return rs;
+      const near2 = [];
+      for (let i = 0, at7 = RD; i < k >> 1; i++) {
+        const w = rs[i][1] - rs[i][0] + rs[k - 1 - i][1] - rs[k - 1 - i][0] + 2 >> 1;
+        near2.push([at7, at7 + w - 1]);
+        at7 += w + RD;
+      }
+      const far = near2.map(([a, b2]) => [len - 1 - b2, len - 1 - a]).reverse(), e = near2[near2.length - 1][1] + RD + 1;
+      return [...near2, ...k % 2 ? [[e, len - 1 - e]] : [], ...far];
     };
-    const xs = lines2(W2, fit(W2)), zs = lines2(L, fit(L));
-    const xr = [[0, RD - 1], ...xs.map(([, b2]) => [b2 + 1, b2 + RD])], zr = [[0, RD - 1], ...zs.map(([, b2]) => [b2 + 1, b2 + RD])];
+    const xs = lines2(W2, fit(W2), "x"), zs = lines2(L, fit(L), "z");
+    const between2 = (list, len) => [[0, RD - 1], ...list.map(([, b2], i) => [b2 + 1, i + 1 < list.length ? list[i + 1][0] - 1 : Math.min(len - 1, b2 + RD)])], xr = between2(xs, W2), zr = between2(zs, L);
     for (const [a, b2] of xr) road(p, R(a, 0, Math.min(W2 - 1, b2), L - 1), "z");
     for (const [a, b2] of zr) road(p, R(0, a, W2 - 1, Math.min(L - 1, b2)), "x");
     const blocks2 = [];
@@ -3971,6 +4016,7 @@ var PlannerCore = (() => {
     const down = Math.max(cfg.basement ? Math.max(2, cfg.basementH | 0) + 1 : 0, (cfg.cryptLevels | 0) > 0 && !cfg.style?.startsWith("tomb") ? 6 : 0);
     o.run = Math.max(up, down) ? Math.max(up, down) + 4 : 0;
     o.streets = streetsOn(cfg);
+    o.water = !!cfg.water;
     o.odd = !!cfg.oddRooms && cfg.style !== "tomb";
     o.upper = !!cfg.pyramidFloor;
     o.temple = !!cfg.templeRoom;
@@ -23144,6 +23190,7 @@ var PlannerCore = (() => {
     const pads2 = [];
     const used = /* @__PURE__ */ new Map();
     const RING2 = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
+    const stairWays2 = /* @__PURE__ */ new Map();
     const spirals = /* @__PURE__ */ new Map();
     const stairKinds = { flight: 0, spiral: 0 };
     const services = G4 ? storeys.slice(0, -1).map((st2) => {
@@ -23243,7 +23290,7 @@ var PlannerCore = (() => {
     if (cfg.grandEntrance && (!STYLES[cfg.style]?.district || castleStyle)) grandEntrance();
     if (lay.wall) perimeterWall();
     if (lay.necro) necropolisGrounds();
-    const joined = cfg.districtCauseway && !spaces.some((s) => s.street) && STYLES[cfg.style]?.district && !castleStyle && !lay.necro ? districtCauseway() : null;
+    const joined = cfg.districtCauseway && !["city", "suburb", "warehouse"].includes(cfg.style) && !spaces.some((s) => s.street) && STYLES[cfg.style]?.district && !castleStyle && !lay.necro ? districtCauseway() : null;
     if (AC) for (const st2 of storeys) {
       curAcc = accs[st2.k];
       shapes(st2);
@@ -26060,7 +26107,7 @@ var PlannerCore = (() => {
     function districtCauseway() {
       const P0 = plans[0], g = lay.ground, G5 = GROUND, V = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] };
       const none = () => {
-        warnings.push("No two buildings had open ground between their doorways for a causeway.");
+        warnings.push("No two buildings had open ground between their doorways for a causeway: it does not cross streets.");
         return null;
       };
       const street = (i) => g[i] === G5.ROAD || g[i] === G5.LINE || g[i] === G5.WALK || g[i] === G5.PATH;
@@ -26077,7 +26124,7 @@ var PlannerCore = (() => {
       const free = new Uint8Array(W2 * L);
       if (g) for (let z = 2; z < L - 2; z++) for (let x = 2; x < W2 - 2; x++) {
         const i = at7(x, z);
-        if (!g[i] || g[i] === G5.MOAT || P0.T(x, z) !== OUT || !vox[idx(x, F4, z)]) continue;
+        if (!g[i] || g[i] === G5.MOAT || g[i] === G5.ROAD || g[i] === G5.LINE || g[i] === G5.WALK || P0.T(x, z) !== OUT || !vox[idx(x, F4, z)]) continue;
         let ok = true;
         if (!poles.has(i)) {
           for (let y = F4 + 1; y <= F4 + 6 && ok; y++) if (vox[idx(x, y, z)]) ok = false;
@@ -27205,8 +27252,54 @@ var PlannerCore = (() => {
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (P.T(x + dx, z + dz) === VOID) return true;
       return false;
     }
+    function addWay(y, cells) {
+      stairWays2.set(y, [...stairWays2.get(y) || [], cells]);
+    }
+    function walks(Q, y) {
+      const ways = stairWays2.get(y) || [];
+      const open2 = new Uint8Array(W2 * L), part3 = new Int32Array(W2 * L), size = [0];
+      for (let c = 0; c < W2 * L; c++) {
+        const x = c % W2, z = c / W2 | 0, t = Q.T(x, z);
+        open2[c] = t === DOOR || t === FLOOR && vox[idx(x, y, z)] && !vox[idx(x, y + 1, z)] && !bevelled(Q, x, z) ? 1 : 0;
+      }
+      const flood = (c0, seen, pass2) => {
+        let n = 0;
+        const q = [c0];
+        seen(c0);
+        while (q.length) {
+          const c = q.pop(), x = c % W2;
+          n++;
+          for (const j of [x ? c - 1 : -1, x < W2 - 1 ? c + 1 : -1, c - W2, c + W2]) if (j >= 0 && j < W2 * L && pass2(j)) {
+            seen(j);
+            q.push(j);
+          }
+        }
+        return n;
+      };
+      for (let c = 0; c < W2 * L; c++) if (open2[c] && !part3[c]) {
+        const id = size.length;
+        size.push(flood(c, (i) => {
+          part3[i] = id;
+        }, (i) => open2[i] && !part3[i]));
+      }
+      return (from, shut) => {
+        from = from.find((c) => open2[c] && !shut.has(c));
+        if (from == null) return false;
+        const got = new Uint8Array(W2 * L), n = flood(from, (i) => {
+          got[i] = 1;
+        }, (i) => open2[i] && !got[i] && !shut.has(i));
+        let lost = size[part3[from]] - n;
+        for (const c of shut) if (part3[c] === part3[from]) lost--;
+        if (lost > 12) return false;
+        if (lost) {
+          for (let c = 0; c < W2 * L; c++) if (part3[c] === part3[from] && !got[c] && Q.T(c % W2, c / W2 | 0) === DOOR) return false;
+        }
+        return ways.every((w) => !w.some((c) => part3[c] === part3[from]) || w.some((c) => got[c]));
+      };
+    }
     function flight(yL, n, P, Up, fill2, sub3, only = null, sides = ["W", "E", "N", "S"]) {
       const yU = yL + n;
+      const below = sub3 ? null : walks(P, yL), above = walks(Up, yU);
       const { T: T2, SID: SID2, spaces: spaces2 } = P;
       const take = (y) => {
         if (!used.has(y)) used.set(y, new Uint8Array(W2 * L));
@@ -27265,6 +27358,9 @@ var PlannerCore = (() => {
                 }
               }
               if (bad3) continue;
+              const cellsOf2 = (us, vs) => us.flatMap((u) => vs.map((v) => at7(...map(u, v))));
+              if (below && !below(cellsOf2([land2], [0, 1]), new Set(cellsOf2(run, [0, 1, 2])))) continue;
+              if (!above(cellsOf2([u0 - d], [0, 1]), /* @__PURE__ */ new Set([...hole2, ...edge3, ...cellsOf2(run, [0, 1, 2]), ...cellsOf2([land2], [0, 1, 2])]))) continue;
               const asc = ns ? d > 0 ? 3 : 2 : d > 0 ? 1 : 0;
               const stb = palette2.stairs || palette2.frame;
               const meta = /stairs/i.test(stb.id) ? (stb.meta | 0) & ~7 | asc : stb.meta | 0;
@@ -27310,6 +27406,8 @@ var PlannerCore = (() => {
                 const c = at7(...map(u, v));
                 occL[c] = occU[c] = 1;
               }
+              addWay(yL, cellsOf2([land2], [0, 1]));
+              addWay(yU, cellsOf2([u0 - d], [0, 1]));
               stairKinds.flight++;
               return true;
             }
@@ -27342,6 +27440,7 @@ var PlannerCore = (() => {
       const occL = take(yL), occU = take(yU);
       const prev = spirals.get(key2);
       const stack2 = prev && prev.y === yL ? prev : null;
+      const below = walks(P, yL), above = walks(Up, yU);
       const outer = [];
       for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (Math.max(Math.abs(dx), Math.abs(dz)) === 2) outer.push([dx, dz]);
       const beyondOf = ([dx, dz]) => [dx + (Math.abs(dx) === 2 ? Math.sign(dx) : 0), dz + (Math.abs(dz) === 2 ? Math.sign(dz) : 0)];
@@ -27398,7 +27497,16 @@ var PlannerCore = (() => {
           const free = (Q, occ) => ([dx, dz]) => [[dx, dz], beyondOf([dx, dz])].every(([ex, ez]) => inb(cx3 + ex, cz3 + ez) && Q.T(cx3 + ex, cz3 + ez) === FLOOR && !occ[at7(cx3 + ex, cz3 + ez)] && !bevelled(Q, cx3 + ex, cz3 + ez));
           const gi2 = fresh ? gaps(inn).find(free(P, occL)) : stack2.go;
           const go2 = gaps(e2).find(free(Up, occU));
-          if (gi2 && go2 && whole3(P, occL, gi2) && whole3(Up, occU, go2)) return { cx: cx3, cz: cz3, s0: s02, e: e2, gi: gi2, go: go2, walls };
+          const shut = () => {
+            const s = /* @__PURE__ */ new Set();
+            for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (inb(cx3 + dx, cz3 + dz)) s.add(at7(cx3 + dx, cz3 + dz));
+            return s;
+          };
+          const leads = (q, g) => {
+            const [bx, bz] = beyondOf(g);
+            return q([at7(cx3 + bx, cz3 + bz)], shut());
+          };
+          if (gi2 && go2 && whole3(P, occL, gi2) && whole3(Up, occU, go2) && (!fresh || leads(below, gi2)) && leads(above, go2)) return { cx: cx3, cz: cz3, s0: s02, e: e2, gi: gi2, go: go2, walls };
         }
         return null;
       };
@@ -27465,6 +27573,10 @@ var PlannerCore = (() => {
       }
       for (const [Q, occ, g] of [[P, occL, gi], [Up, occU, go]]) if (g) {
         for (const [ex, ez] of [g, beyondOf(g)]) if (inb(cx2 + ex, cz2 + ez)) occ[at7(cx2 + ex, cz2 + ez)] = 1;
+      }
+      for (const [y, g] of [[yL, gi], [yU, go]]) if (g) {
+        const [bx, bz] = beyondOf(g);
+        addWay(y, [at7(cx2 + bx, cz2 + bz)]);
       }
       spirals.set(key2, { cx: cx2, cz: cz2, e, go, y: yU });
       stairKinds.spiral++;
@@ -29458,7 +29570,7 @@ var PlannerCore = (() => {
     out.roofCombs = has("roofCombs") ? fixed.roofCombs : false;
     some("ridgeLines", !own, 7);
     some("panelledWall", out.perimeterWall, 40);
-    some("districtCauseway", dist2 && !castle && !necro, 12);
+    some("districtCauseway", out.style === "village" || out.style === "town", 12);
     out.cryptLevels = has("cryptLevels") ? fixed.cryptLevels : !tomb && !out.hiddenChamber && roll("cryptLevels", 100) < (tw ? 70 : own ? 15 : 6) ? 1 + roll("crypt depth", 3) : 0;
     if (opts.details) {
       out.monument = has("monument") ? fixed.monument : roll("monument", 100) < 15 ? "theme" : "off";
@@ -30090,7 +30202,7 @@ var PlannerCore = (() => {
         { type: "check", key: "perimeterWall", id: "perimeterWallF", label: "Perimeter wall with a gate", help: "A wall 4 high round the plot's edge, with a lit post every 8 blocks and one gate. Round a building it stands 10 out (6 out from the foot of a pyramid's stair up the front), with a paved yard inside and a walk from the gate to the main door; round a district the streets run out to it and the gate is where a road meets the edge. The plot grows to make room. Not on castles." },
         { type: "check", key: "panelledWall", id: "panelledWallF", label: "Panelled wall with false doors", help: "The perimeter wall as a pharaoh's enclosure: a buttress of the pillar block every 4 blocks, standing one block higher, with a lamp on every other one, and a false door (two posts and a lintel of the frame block) every 16 blocks between two buttresses. Counted from the middle of each side." },
         { type: "check", key: "bentApproach", id: "bentApproachF", label: "Bent approach (the gate is off to one side)", help: "The gate is set off to one side of the main door, and the walk runs along inside the wall before it turns to the door, so the way in is not a straight line." },
-        { type: "check", key: "districtCauseway", id: "districtCausewayF", label: "Causeway between two buildings", help: "A paved way raised one block, with a wall 2 high and lamps along each side, from one building's outside doorway to another's. It takes the largest two buildings that are not far apart and have open ground between their doorways. The ground before each doorway stays level and open at the sides; where a street or a path crosses, the walls stop and steps go up on each side. A mirrored plan gets its mirror image too." },
+        { type: "check", key: "districtCauseway", id: "districtCausewayF", label: "Causeway between two buildings", help: "A paved way raised one block, with a wall 2 high and lamps along each side, from one building's outside doorway to another's. It takes the largest two buildings that are not far apart and have open ground between their doorways. The ground before each doorway stays level and open at the sides; where a path crosses, the walls stop and steps go up on each side. It never crosses a street. A mirrored plan gets its mirror image too." },
         { type: "check", key: "water", id: "waterF", label: "Water: pools, fountains, canals and footbridges", help: "Still water, 2 deep and flush with the ground, held in on every side and never near the plot's edge: a pool in each plaza (and in a walled yard), with a fountain in a large one; a canal with a footbridge across it on a large lawn, a pond on a smaller one; and a pool filling each courtyard of the ground floor. The schematic goes 2 blocks below the ground." }
       ] },
       { label: "Slopes (ArchitectureCraft)", items: [
@@ -30323,7 +30435,7 @@ var PlannerCore = (() => {
     h.grandEntranceF = district2 && !castle;
     h.perimeterWallF = castle || !!STYLES[S.style]?.necropolis;
     h.bentApproachF = castle || district2 || !S.perimeterWall;
-    h.districtCausewayF = !district2 || castle || !!STYLES[S.style]?.necropolis;
+    h.districtCausewayF = !district2 || castle || ["city", "suburb", "warehouse"].includes(S.style) || !!STYLES[S.style]?.necropolis;
     h.panelledWallF = h.perimeterWallF || !S.perimeterWall;
     h.drawbridgeL = h.moatWaterL = !S.moat;
     h.moatHint = !S.moat || !!S.moatWater;
