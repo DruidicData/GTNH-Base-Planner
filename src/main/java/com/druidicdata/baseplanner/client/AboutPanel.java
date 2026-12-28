@@ -2,7 +2,10 @@ package com.druidicdata.baseplanner.client;
 
 import java.util.Locale;
 
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.resources.I18n;
+
+import org.lwjgl.Sys;
 
 import com.druidicdata.baseplanner.engine.Engine;
 import com.google.gson.JsonArray;
@@ -17,11 +20,14 @@ final class AboutPanel {
     static final int[] DELAYS = { 1, 2, 4, 6, 10, 20, 40, 100 };
     static final int[] MAX_3D = { 0, 100_000, 200_000, 400_000, 800_000, 1_200_000, 2_000_000 };
 
+    private static final String GUIDE = "https://github.com/DruidicData/Base-Generator/blob/main/GUIDE.md";
+
     private AboutPanel() {}
 
     static JsonArray groups() {
         JsonArray g = new JsonArray();
         g.add(group("baseplanner.section.about", "aboutText"));
+        g.add(group("baseplanner.guide", "guide"));
         g.add(group("baseplanner.perf", "performance"));
         return g;
     }
@@ -45,11 +51,32 @@ final class AboutPanel {
                     .format("baseplanner.about", com.druidicdata.baseplanner.Tags.VERSION, Engine.coreVersion())
                     .split("\\\\n")) yy = note(l, X, yy, cw, Theme.INK) + 1;
                 return yy;
+            case "guide":
+                yy = link(col, "steps", "#step-by-step", X, yy, cw, mx, my);
+                yy = link(col, "all", "", X, yy, cw, mx, my);
+                yy = link(col, "tiles", "#tiles-small-detail", X, yy, cw, mx, my);
+                return note(I18n.format("baseplanner.guide.how"), X, yy, cw, Theme.MUTE);
             case "performance":
                 return performance(col, X, yy, cw, mx, my);
             default:
                 return -1;
         }
+    }
+
+    // a part of the guide, opened in the browser (or its link copied, where the game can't open one)
+    private static int link(SettingsColumn col, String name, String part, int X, int yy, int cw, int mx, int my) {
+        boolean over = mx >= X && my >= yy && mx < X + cw && my < yy + 14 && col.inside(mx, my);
+        Draw.button(X, yy, cw, 14, I18n.format("baseplanner.guide." + name), false, over, true);
+        col.area("guide:" + name, X, yy, cw, 14, () -> {
+            boolean open;
+            try {
+                open = Sys.openURL(GUIDE + part);
+            } catch (Throwable t) {
+                open = false;
+            }
+            if (!open) GuiScreen.setClipboardString(GUIDE + part);
+        }, null);
+        return yy + 18;
     }
 
     private static int performance(SettingsColumn col, int X, int yy, int cw, int mx, int my) {

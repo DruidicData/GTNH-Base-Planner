@@ -12,6 +12,10 @@ time.
 > the world, Schematica and WorldEdit, and an optional server half (WorldEdit on a dedicated server, and Build now).
 > Please report problems in Issues.
 
+**New to the planner?** The [step-by-step guide](https://github.com/DruidicData/Base-Generator/blob/main/GUIDE.md#step-by-step) shows small
+detail, monuments, doors, tunnels, and your own patterns and 3D models, with pictures. It is the same in the game.
+This page is about what only the mod does.
+
 ## Using it
 
 1. Put the jar in your GTNH instance's `mods` folder. Java 8 and Java 17 to 26 both work.
@@ -82,7 +86,7 @@ time.
 
 Your current plan is kept in `baseplanner/plan.json` in the instance folder.
 
-**About** has the performance settings, kept for your computer in `config/baseplanner-client.cfg`: whether the
+**About** has buttons that open the guide in your browser, and the performance settings, kept for your computer in `config/baseplanner-client.cfg`: whether the
 base is rebuilt as you change settings (turn it off on a slow computer, then press **Build**), how long to wait
 after a change before building, whether the 3D view turns on its own, and the largest base the 3D view draws.
 
@@ -100,6 +104,11 @@ another day, **Place where it was** puts the plan back on its last spot.
 Under **Tiles**, the centrepiece and the monument have a **Your own** group. It lists the schematics (`.schematic`) and 3D
 models (`.obj`, `.stl`, `.vox`) in your schematics folders. Pick one and it stands where a centrepiece or monument would.
 The piece is kept in the plan, so a shared plan has it too.
+
+### Your own pattern
+
+The pattern maker is under **Tiles** as on the website: pick **Your own pattern** for a detail, then draw. **Copy code** on the website and paste it in
+the box over the grid here, or the other way round, to move a drawing between them.
 
 ### Doors that open
 
@@ -129,13 +138,13 @@ Build now to players who have the mod. Players without it can still join. `confi
 Only each player's last build can be undone, and only until the server restarts. Tiles placed with Place tiles can be
 undone until the player leaves.
 
-## Why the jar is about 90 MB
+## Why the jar is about 100 MB
 
 The planner is the website's own JavaScript, run by V8 through [Javet](https://github.com/caoccao/Javet), so the game
 and the website always build the same base from one plan. V8 is native code: the jar carries its library for each
 platform (Windows x64, Linux x64 and arm64, macOS x64 and Apple silicon). At first use the mod copies the one for your
 computer into `baseplanner/natives` in the instance folder and loads it from there. The galleries' example pictures
-are another 7 MB. Windows on ARM needs x64 Java.
+are another 20 MB. Windows on ARM needs x64 Java.
 
 ## Building
 
@@ -185,7 +194,7 @@ bundled), `blocks.json` (the block catalogue), `theme.json` (the website's colou
 with) and `core.json` (the planner version, its commit, and the files' SHA-256, which the mod checks at start). They come from the planner repository's `tools/core-bundle`. To update:
 
 ```bash
-tools/update-core.sh core-v1.36.1
+tools/update-core.sh core-v1.37.0
 ```
 
 or, from a core built locally in a checkout of the planner:

@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.36.1 core (91fdab231f57). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.37.0 core (5b6db4de57d9). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -31293,11 +31293,11 @@ var PlannerCore = (() => {
       q(".hero p").textContent = i.help || "";
       look2(k, value(k));
       shots(k, shotBox, many ? ([, l]) => l.startsWith(fam) && l.toLowerCase().includes(w) : void 0);
-      q(".wb>.hint").hidden = !!shotBox.children.length;
+      q(".wb>.hint").hidden = !!shotBox.children.length || many && fam === "Your own" && !w;
       ownBox.hidden = !many;
       if (many) {
         const list2 = plan().ownPieces || [];
-        fill(ownBox, `<h4><span>Your own</span></h4><p class="hint">Build something in the game, LittleTiles or whole blocks, save it with WorldEdit or Schematica, and add the file here: it stands as large as you built it, in its own blocks, its south side to the front. Or add a 3D model (.obj with its .mtl, .stl or .vox), which is cut from dyed concrete.</p><div class="presets"><button type="button" class="btn" data-own="add" data-f="own-add"${list2.length < OWN_MOST ? "" : " disabled"}>Add a file\u2026</button><label class="own3d">3D models: <input type="number" min="1" max="24" value="${own.blocks(k)}" data-ownsize data-f="own-size" aria-label="Size of a 3D model, in blocks along its longest side"> blocks long</label>${list2.map((p2) => `<button type="button" class="chip" data-own="${p2.id}" data-f="own-${p2.id}" title="Take ${esc(p2.name)} out of this plan">${esc(p2.name)} \xD7</button>`).join("")}</div>${own.note() ? `<p class="hint" role="status">${esc(own.note())}</p>` : ""}`);
+        fill(ownBox, `<h4><span>Your own</span></h4><p class="hint">Build something in the game, LittleTiles or whole blocks, save it with WorldEdit or Schematica, and add the file here: it stands as large as you built it, in its own blocks, its south side to the front. Or add a 3D model (.obj with its .mtl, .stl or .vox), which is cut from dyed concrete. <a class="help" href="https://github.com/DruidicData/Base-Generator/blob/main/GUIDE.md#add-your-own-sculpture-or-3d-model" target="_blank" rel="noopener">How to add one</a></p><div class="presets"><button type="button" class="btn" data-own="add" data-f="own-add"${list2.length < OWN_MOST ? "" : " disabled"}>Add a file\u2026</button><label class="own3d">3D models: <input type="number" min="1" max="24" value="${own.blocks(k)}" data-ownsize data-f="own-size" aria-label="Size of a 3D model, in blocks along its longest side"> blocks long</label>${list2.map((p2) => `<button type="button" class="chip" data-own="${p2.id}" data-f="own-${p2.id}" title="Take ${esc(p2.name)} out of this plan">${esc(p2.name)} \xD7</button>`).join("")}</div>${own.note() ? `<p class="hint" role="status">${esc(own.note())}</p>` : ""}`);
       }
       const want = many ? [ownBox] : DRAWN.includes(k) && D[k] === "own" ? [field[drawingKey(k)], document.querySelector(`.pad[data-drawing="${drawingKey(k)}"]`)] : [];
       for (const s of SUBS[k] || []) if (usable3(s) && (on(k) || s === "signText")) want.push(sub2(s));
@@ -33106,7 +33106,7 @@ var PlannerCore = (() => {
     let s = seed >>> 0;
     return () => (s = Math.imul(s, 1103515245) + 12345 >>> 0) / 4294967296;
   }
-  var version = "1.36.1";
+  var version = "1.37.0";
   function init(blocksJsonText) {
     CAT = catalogFrom(JSON.parse(blocksJsonText));
     return CAT.rows.length;

@@ -398,7 +398,9 @@ class EngineParityTest {
         int seen = 0;
         for (String plan : new String[] { "{}", "{\"style\":\"castle\",\"floors\":3}",
             "{\"style\":\"pyramid\",\"fineDetail\":\"tiles\",\"detailSet\":\"own\",\"monument\":\"theme\"}",
-            "{\"fineDetail\":\"tiles\",\"detailSet\":\"theme\",\"preset\":\"Castle\"}" }) {
+            "{\"fineDetail\":\"tiles\",\"detailSet\":\"theme\",\"preset\":\"Castle\"}",
+            "{\"style\":\"tower\",\"fineDetail\":\"tiles\",\"detailSet\":\"own\",\"water\":true}",
+            "{\"style\":\"town\",\"fineDetail\":\"tiles\",\"detailSet\":\"own\",\"water\":true}" }) {
             String s = engine.adopt(plan)
                 .get();
             JsonObject menus = new JsonParser().parse(
