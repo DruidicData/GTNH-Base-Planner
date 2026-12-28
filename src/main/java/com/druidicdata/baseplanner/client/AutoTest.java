@@ -2072,12 +2072,16 @@ final class AutoTest {
                     "seed",
                     PlannerScreen.parse(tourPlan)
                         .get("seed")); // builds it
+                // (without the pack's blocks a fountain has no basin, and its water runs over the base: a dry court)
+                if (!cpw.mods.fml.common.Loader.isModLoaded("chisel"))
+                    screen.set("yards", new com.google.gson.JsonPrimitive("monument"));
                 screen.showSection("plan");
                 step = 49;
                 wait = 10;
                 break;
             }
             default: {
+                if (!settled()) break;
                 step = 4;
                 wait = 40;
             }
