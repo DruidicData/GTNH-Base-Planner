@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.36.1 core (4fe22185501e). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.36.1 core (5a5c9a5e5271). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -22048,6 +22048,7 @@ var PlannerCore = (() => {
     const coffin2 = /* @__PURE__ */ new Set();
     const faceCells = /* @__PURE__ */ new Set();
     const pyrLaid = [];
+    const panesOut = [];
     const crest2 = new Uint8Array(W2 * L);
     const pointed = (sp) => castleStyle && cfg.towerRoof === "spire" && !!sp.tower && sp.area > 0;
     const flatTop = (sp) => castleStyle && cfg.towerRoof === "battlements" && !!sp.tower;
@@ -22389,6 +22390,7 @@ var PlannerCore = (() => {
       curAcc = accs[0];
       tombWayBack();
     }
+    closeWindows();
     if (cfg.corbelCeilings) {
       for (const st2 of storeys) {
         curAcc = accs[st2.k];
@@ -22883,6 +22885,7 @@ var PlannerCore = (() => {
           if (headLines && lookOut && winCol && r !== role("window", own) && y > 3 && vox[idx(x, Y + y - 1, z)] === role("window", own) && !thin.has(idx(x, Y + y, z)))
             thinAt(x, Y + y, z, "line", "trim", null, r, { up: -5, sides: outs, what: "window head line" });
           set2(x, y, z, r);
+          if (y > 1 && (lookOut && r === role("window", own) || court && !exterior && !glassWall && r === role("glass", own))) panesOut.push({ x, y: Y + y, z, k: st2.k, glass: r, wall: role("wall", own), own, part: wallPart(near2.some((q) => spaces2[q].round), exterior) });
           if (r === role("wall", own)) mark(x, Y + y, z, wallPart(near2.some((q) => spaces2[q].round), exterior), own);
           else if (exterior && (r === role("skirting", own) || r === role("pillar", own))) outMark(x, Y + y, z, own);
         }
@@ -24115,6 +24118,35 @@ var PlannerCore = (() => {
         warnings.push(`Level ${N - 1 - k} of the tomb has no way up to the level above.`);
       }
       curAcc = accs[0];
+    }
+    function closeWindows() {
+      const cols = /* @__PURE__ */ new Map(), key2 = (k, x, z) => k * W2 * L + at7(x, z);
+      for (const p of panesOut) {
+        if (vox[idx(p.x, p.y, p.z)] !== p.glass) continue;
+        const q = key2(p.k, p.x, p.z);
+        if (!cols.has(q)) cols.set(q, []);
+        cols.get(q).push(p);
+      }
+      const solid = (v) => {
+        const b2 = v && pal[v];
+        return !!b2 && b2.shape == null && ![palette2.glass, palette2.window].some((r) => r && r.id === b2.id && (r.meta | 0) === (b2.meta | 0));
+      };
+      const work = [...cols].filter(([, c]) => c.some((p) => D42.some(([, dx, dz]) => plans[p.k].T(p.x + dx, p.z + dz) === FLOOR && solid(vox[idx(p.x + dx, p.y, p.z + dz)])))).map(([q]) => q), gone = /* @__PURE__ */ new Set();
+      while (work.length) {
+        const q = work.pop(), c = cols.get(q);
+        if (!c || gone.has(q)) continue;
+        gone.add(q);
+        const { k, x, z } = c[0];
+        for (const p of c) {
+          setAbs(p.x, p.y, p.z, p.wall);
+          mark(p.x, p.y, p.z, p.part, p.own);
+          const i = idx(p.x, p.y + 1, p.z);
+          if (thin.get(i)?.what === "window head line") thin.delete(i);
+        }
+        for (const [, dx, dz] of D42) work.push(key2(k, x + dx, z + dz));
+        if (folds.includes("x")) work.push(key2(k, W2 - 1 - x, z));
+        if (folds.includes("z")) work.push(key2(k, x, L - 1 - z));
+      }
     }
     function roomWindows(which) {
       const cells = /* @__PURE__ */ new Set(), glass = palette2.glass || palette2.window;
