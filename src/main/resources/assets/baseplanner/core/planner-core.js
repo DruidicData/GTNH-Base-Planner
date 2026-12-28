@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.36.1 core (53fc34d05437). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.36.1 core (8b763f6261ff). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -4862,7 +4862,7 @@ var PlannerCore = (() => {
       const most = Math.max(...cands.map(len)), fits = cands.filter((c) => len(c) >= Math.min(need, most));
       const c0 = fits.slice().sort((a, b2) => score(a) - score(b2))[0];
       let [lo, hi] = runOf(c0);
-      const w = fitW(Math.min(o.corridor, hi - lo + 1, 6), hi - lo + 1);
+      const run = hi - lo + 1, w = fitW(Math.min(o.corridor, c0.kind !== "corridor" && run > 4 ? run - 2 : run, 6), run);
       const st2 = Math.round((lo + hi - w + 1) / 2);
       const cells = [];
       for (let t = Math.max(lo, Math.min(st2, hi - w + 1)); cells.length < w && t <= hi; t++) {
@@ -4881,13 +4881,14 @@ var PlannerCore = (() => {
       if (s.doorAll) sides = s.door.map((d) => [d]);
       const done = /* @__PURE__ */ new Set();
       let placed = false;
-      for (let shrink = 0; shrink < 4 && !placed; shrink++) for (const [side3] of sides) {
+      const framed = s.doorAll || s.doorWidth ? [false] : [true, false];
+      for (const jamb of framed) for (let shrink = 0; shrink < 4 && !placed; shrink++) for (const [side3] of sides) {
         if (done.has(side3)) continue;
         const ns = side3 === "N" || side3 === "S";
         const line = side3 === "N" ? b2.z0 - 1 : side3 === "S" ? b2.z1 + 1 : side3 === "W" ? b2.x0 - 1 : b2.x1 + 1;
         const [lo, hi] = ns ? [b2.x0, b2.x1] : [b2.z0, b2.z1];
         const w = fitW(Math.min((s.doorWidth || dw(o, o.corridor)) - shrink, hi - lo + 1), hi - lo + 1), t0 = Math.floor((lo + hi - w + 1) / 2);
-        if (w < Math.min(2, s.doorWidth || dw(o, o.corridor))) continue;
+        if (w < Math.min(jamb ? 3 : 2, s.doorWidth || dw(o, o.corridor))) continue;
         const cells = [];
         for (let t = t0; t < t0 + w; t++) cells.push(ns ? [t, line] : [line, t]);
         const outward = ([x, z]) => ns ? [x, z + (side3 === "N" ? -1 : 1)] : [x + (side3 === "W" ? -1 : 1), z];
@@ -4896,6 +4897,14 @@ var PlannerCore = (() => {
           return inb(...c) && type[at7(...c)] === WALL && (!inb(ox, oz) || type[at7(ox, oz)] === OUT);
         });
         if (!ok) continue;
+        const inward = ([x, z]) => {
+          const [ox, oz] = outward([x, z]);
+          return [2 * x - ox, 2 * z - oz];
+        };
+        if (jamb && ![t0 - 1, t0 + w].every((t) => {
+          const c = ns ? [t, line] : [line, t], q3 = inward(c);
+          return inb(...c) && type[at7(...c)] === WALL && inb(...q3) && type[at7(...q3)] === FLOOR;
+        })) continue;
         for (const c of cells) type[at7(...c)] = DOOR;
         entrances.push({ side: side3, cells, space: s.id });
         done.add(side3);
