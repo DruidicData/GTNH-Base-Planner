@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.36.1 core (5a5c9a5e5271). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.36.1 core (7c1563e92370). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -22676,6 +22676,7 @@ var PlannerCore = (() => {
         const cells = [];
         for (let i = 0; i < W2 * L; i++) if (sid[i] === sp.id && P.type[i] === FLOOR) cells.push(i);
         if (up && cells.some((i) => isB(up.type[i]) || up.type[i] === VOID)) continue;
+        if (fine2 && (lays.monuments || []).some((m) => m.kind === "hall" && cells.some((i) => i % W2 >= m.x - 2 && i % W2 < m.x + m.n + 2 && i / W2 >= m.z - 2 && i / W2 < m.z + m.n + 2))) continue;
         if (pyr(sp)) {
           for (const i of cells) spireOf[i] = sp.id;
           pyramids.push(sp);
