@@ -54,7 +54,7 @@ This page is about what only the mod does.
 6. **Plans** saves the plan under a name, and lists your saved plans to open, duplicate, rename or delete. They
    are the website's own project files, in `baseplanner/plans/` in the instance folder: a project saved on the
    website opens here, and the reverse. **Copy share link** puts the website's share link for the plan on the
-   clipboard, to paste in chat or a browser; **Paste share link** opens a link (or a bare code) from the website or
+   clipboard, to paste in chat or a browser (short: only what differs from the defaults); **Paste share link** opens a link (or a bare code) from the website or
    another player. A plan from a newer planner opens with a note of the settings this version doesn't know.
 7. **In the world** (beside Map and 3D) turns the planner into a panel on the left with the game beside it. Once the base
    is placed, it changes in the world (in Schematica, and in WorldEdit's clipboard) as you change the settings.

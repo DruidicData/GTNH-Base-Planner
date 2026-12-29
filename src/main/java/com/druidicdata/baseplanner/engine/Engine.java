@@ -76,6 +76,14 @@ public final class Engine implements AutoCloseable {
     }
 
     /**
+     * The plan as a share link holds it: only what differs from the defaults, so the link stays short ({@link #adopt}
+     * makes it whole again). The whole plan with an older core.
+     */
+    public Future<String> link(String settingsJson) {
+        return run(() -> core.has("link") ? core.invokeString("link", settingsJson) : settingsJson);
+    }
+
+    /**
      * The settings controls for this plan, ready to draw (the planner's settings.js form()): panels of groups of
      * controls, each with its label, choices, range, help, whether it shows, its padlock and its value; as JSON.
      */

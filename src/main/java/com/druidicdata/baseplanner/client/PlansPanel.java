@@ -29,6 +29,9 @@ final class PlansPanel {
         /** Makes a plan (settings JSON, from a file or a code) the current plan, with Undo back to the one before. */
         void openPlan(String json, String name, String said);
 
+        /** Puts the current plan's share link on the clipboard. */
+        void copyLink();
+
         void say(String text);
 
         void fail(String text);
@@ -149,10 +152,7 @@ final class PlansPanel {
             cw,
             mx,
             my,
-            () -> {
-                GuiScreen.setClipboardString(ShareCode.link(s().settings()));
-                act.say(I18n.format("baseplanner.plans.copied"));
-            });
+            act::copyLink);
         yy = button(
             col,
             "plans:paste",

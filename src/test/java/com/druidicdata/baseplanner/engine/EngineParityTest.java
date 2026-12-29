@@ -123,6 +123,25 @@ class EngineParityTest {
     }
 
     @Test
+    void aShareLinkIsShortAndOpensAsTheSamePlan() throws Exception {
+        String plan = engine.defaults()
+            .get(1, TimeUnit.MINUTES);
+        for (int seed : new int[] { 11, 2026, 31337 }) {
+            plan = engine.randomize(plan, seed)
+                .get(5, TimeUnit.MINUTES).settings;
+            String link = ShareCode.link(
+                engine.link(plan)
+                    .get(1, TimeUnit.MINUTES));
+            assertEquals(true, link.length() < 1200, "a link of " + link.length() + " characters");
+            assertEquals(
+                new JsonParser().parse(plan),
+                new JsonParser().parse(
+                    engine.adopt(ShareCode.decode(link))
+                        .get(1, TimeUnit.MINUTES)));
+        }
+    }
+
+    @Test
     void savesAGzippedSchematicNextToOthers() throws Exception {
         Built b = engine.generate(
             engine.defaults()

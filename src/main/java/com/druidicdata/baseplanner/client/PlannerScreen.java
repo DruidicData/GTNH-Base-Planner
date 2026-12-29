@@ -28,6 +28,7 @@ import com.druidicdata.baseplanner.engine.Built;
 import com.druidicdata.baseplanner.engine.Engine;
 import com.druidicdata.baseplanner.engine.Randomized;
 import com.druidicdata.baseplanner.engine.SchematicFile;
+import com.druidicdata.baseplanner.engine.ShareCode;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -691,6 +692,18 @@ public class PlannerScreen extends GuiScreen
                 }
             },
             "baseplanner.plans.opening");
+    }
+
+    @Override
+    public void copyLink() {
+        run(
+            session.formEngine()
+                .link(session.settings()),
+            l -> {
+                setClipboardString(ShareCode.link((String) l));
+                say(I18n.format("baseplanner.plans.copied"));
+            },
+            "baseplanner.plans.copying");
     }
 
     // undo changes the settings, not the padlocks (as the page)

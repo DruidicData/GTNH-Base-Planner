@@ -325,6 +325,7 @@ baseplanner.plans.failed=Could not do that: %s
 baseplanner.plans.shareHow=A share link opens this plan on the planner website, and in this mod (Paste share link). Paste takes a link or a bare share code.
 baseplanner.plans.copy=Copy share link
 baseplanner.plans.copied=The share link is on the clipboard.
+baseplanner.plans.copying=Making the share link...
 baseplanner.plans.paste=Paste share link or code
 baseplanner.plans.notCode=The clipboard holds no share link or code of a plan.
 baseplanner.plans.notPlan=That is not a planner plan.

@@ -1686,12 +1686,23 @@ final class AutoTest {
             }
             case 101: { // its share link, on the clipboard
                 if (!inView("plans:copy")) break;
-                click(col.where("plans:copy"));
+                if (shareLink == null) {
+                    net.minecraft.client.gui.GuiScreen.setClipboardString("none yet");
+                    click(col.where("plans:copy"));
+                    shareLink = "";
+                    break;
+                }
                 String link = net.minecraft.client.gui.GuiScreen.getClipboardString();
+                if ("none yet".equals(link)) break; // (the engine is making it)
                 if (!link.startsWith(com.druidicdata.baseplanner.engine.ShareCode.SITE + "#p="))
                     throw new IllegalStateException("the clipboard holds " + link);
-                if (!s.equals(PlannerScreen.parse(com.druidicdata.baseplanner.engine.ShareCode.decode(link))))
-                    throw new IllegalStateException("the share link holds another plan");
+                com.google.gson.JsonObject held = PlannerScreen
+                    .parse(com.druidicdata.baseplanner.engine.ShareCode.decode(link));
+                for (java.util.Map.Entry<String, com.google.gson.JsonElement> e : held.entrySet()) if (!e.getKey()
+                    .equals("palette")
+                    && !e.getValue()
+                        .equals(s.get(e.getKey())))
+                    throw new IllegalStateException("the share link holds another plan: " + e.getKey());
                 shareLink = link;
                 BasePlanner.LOG
                     .info("BASEPLANNER AUTOTEST ui plans: saved, and a share link of {} characters", link.length());
