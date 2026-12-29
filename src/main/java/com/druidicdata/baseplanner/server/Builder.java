@@ -376,7 +376,15 @@ final class Builder {
             if (tile) world.func_147451_t(o.x, o.y, o.z);
             putTile(world, o.x, o.y, o.z, o.tile);
         }
-        return undoAt == 0;
+        if (undoAt > 0) return false;
+        // (a chest put down turns by what is beside it, and turns the chest next to it)
+        for (int k = old.size() - 1; k >= 0; k--) {
+            Old o = old.get(k);
+            if (o.tile != null && world.getBlock(o.x, o.y, o.z) == o.block
+                && world.getBlockMetadata(o.x, o.y, o.z) != o.meta)
+                world.setBlockMetadataWithNotify(o.x, o.y, o.z, o.meta, 2);
+        }
+        return true;
     }
 
     // Puts a block's saved tile entity in the world. Some blocks (LittleTiles, microblocks) give the light their tile

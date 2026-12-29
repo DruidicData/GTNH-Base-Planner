@@ -414,7 +414,13 @@ final class AutoTest {
             if (!Placement.buildable() || !ServerLink.canBuild() || ServerLink.busy()) return;
             Built b = Placement.current();
             if (SERVER == null && !onWorldThread(() -> reachesOutOfView(b))) return; // the player is not there yet
-            before = onWorldThread(() -> cells(b));
+            before = onWorldThread(() -> {
+                // (a chest in the way that faces where the game would not turn it: Undo has to bring it back as it was)
+                int x = Placement.x0 + b.width / 2, y = Placement.y0 + 2, z = Placement.z0 + b.length / 2;
+                checked().setBlock(x, y, z, net.minecraft.init.Blocks.chest, 5, 2);
+                checked().setBlockMetadataWithNotify(x, y, z, 5, 2);
+                return cells(b);
+            });
             if (!Placement.build()) throw new IllegalStateException("Build now: could not send the base");
             step = 22;
             wait = 2400;

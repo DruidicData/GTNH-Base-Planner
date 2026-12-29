@@ -42,7 +42,7 @@
 {"kind":"randomize","settings":"{\"progress\":\"MV\"}","seed":701,"tried":1,"sha256":"ce5bdd5f2169aa282218eedb02881c6a63dd72f379e8bb292b0bef755ef5a31d"}
 {"kind":"randomize","settings":"{}","seed":702,"tried":1,"sha256":"85c13cce418e2f1898de72e1211f33b94566dbf8482fd0eccad86e9e542c5aa4"}
 {"kind":"randomize","settings":"{\"progress\":\"EV\"}","seed":703,"tried":1,"sha256":"f06caad41b758cbf183dbe9784d8d14875d3a3a59e7542166e870587b274a3bc"}
-{"kind":"randomize","settings":"{\"fineDetail\":\"tiles\",\"detailSet\":\"theme\"}","seed":704,"tried":1,"sha256":"f3dfee92e43493ac5c11616535832f73d356eb2d2cdde5f2a6ad8e9682b80621"}
+{"kind":"randomize","settings":"{\"fineDetail\":\"tiles\",\"detailSet\":\"theme\"}","seed":704,"tried":1,"sha256":"399bb3b6ff2e784475e6b701ac1810406588f2530879df1fc106c1b2e7472b9d"}
 {"kind":"randomize","settings":"{\"progress\":\"LuV\",\"fineDetail\":\"tiles\",\"detailSet\":\"theme\"}","seed":705,"tried":1,"sha256":"9deaadea06d0ffd0253d3c2982866bbdd927ed4ef9232c387ffd8ca09e2bd7fb"}
 {"kind":"generate","settings":"{\"style\":\"pavilion\",\"width\":64,\"length\":64,\"rooms\":6,\"fineDetail\":\"tiles\",\"monument\":\"racks\",\"tunnels\":\"shell\"}","sha256":"b766869c65191503a551684958a396e0752966b5ba2446724667bb185274322c"}
 {"kind":"generate","settings":"{\"style\":\"cross\",\"width\":72,\"length\":72,\"rooms\":6,\"fineDetail\":\"tiles\",\"monument\":\"emblem\",\"preset\":\"Industrial\",\"monumentAt\":\"hall\"}","sha256":"88c0f86c938a88839ec6e9782da77ca6cc40a676fb0fe93d570d657b2a735502"}
