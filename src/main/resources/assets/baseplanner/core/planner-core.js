@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.37.0 core (836dc2e70916). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.38.0 core (7389b9d49111). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -33478,7 +33478,7 @@ var PlannerCore = (() => {
     let s = seed >>> 0;
     return () => (s = Math.imul(s, 1103515245) + 12345 >>> 0) / 4294967296;
   }
-  var version = "1.37.0";
+  var version = "1.38.0";
   function init(blocksJsonText) {
     CAT = catalogFrom(JSON.parse(blocksJsonText));
     return CAT.rows.length;
