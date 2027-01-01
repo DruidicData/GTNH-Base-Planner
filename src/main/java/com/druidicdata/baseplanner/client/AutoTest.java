@@ -26,6 +26,33 @@ final class AutoTest {
     static final int SEED = Integer.getInteger("baseplanner.autotest.seed", 2026);
     private static PlannerScreen screen;
     private static int step, wait;
+    // -PautotestPlans=C:/a.json;C:/b.json: only these plans are placed, pasted, built and undone, one after the other
+    private static final java.util.ArrayDeque<String> PLANS = new java.util.ArrayDeque<>();
+    static {
+        String p = System.getProperty("baseplanner.autotest.plans");
+        if (p != null) java.util.Collections.addAll(PLANS, p.split(";"));
+    }
+    private static final boolean ONLY_PLANS = !PLANS.isEmpty();
+    private static String planName = "";
+
+    // the next of those plans, built by the planner from the start
+    private static void nextPlan() throws java.io.IOException {
+        File f = new File(PLANS.poll());
+        planName = f.getName()
+            .replaceAll("\\.json$", "");
+        String json = new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8);
+        com.google.gson.JsonObject plan = PlannerScreen.parse(
+            ClientProxy.session()
+                .settings());
+        for (java.util.Map.Entry<String, com.google.gson.JsonElement> e : PlannerScreen.parse(json)
+            .entrySet()) plan.add(e.getKey(), e.getValue());
+        ClientProxy.session()
+            .setSettings(plan.toString());
+        BasePlanner.LOG.info("BASEPLANNER AUTOTEST plan {}", planName);
+        tries = cycle = 0;
+        facing = 3; // (pasted in the last facing, and then built with Build now in the first)
+    }
+
     private static boolean widthWas; // whether the plan had the width locked before the padlock was pressed
 
     private AutoTest() {}
@@ -406,14 +433,15 @@ final class AutoTest {
             Placement.placeAt(ClientProxy.session(), tx, GROUND, tz, Facing.fromLook(0));
             // so the base's far side is past the view distance, wherever the player started (on a dedicated server only
             // what this client is sent can be compared, so there it stays in view)
-            if (SERVER == null) back(-96);
+            if (SERVER == null && !ONLY_PLANS) back(-96);
             step = 21;
             wait = 2400;
         } else if (step == 21) {
             if (--wait <= 0) throw new IllegalStateException("Build now: placing took too long");
             if (!Placement.buildable() || !ServerLink.canBuild() || ServerLink.busy()) return;
             Built b = Placement.current();
-            if (SERVER == null && !onWorldThread(() -> reachesOutOfView(b))) return; // the player is not there yet
+            if (SERVER == null && !ONLY_PLANS && !onWorldThread(() -> reachesOutOfView(b))) return; // the player is not
+                                                                                                    // there yet
             before = onWorldThread(() -> {
                 // (a chest in the way that faces where the game would not turn it: Undo has to bring it back as it was)
                 int x = Placement.x0 + b.width / 2, y = Placement.y0 + 2, z = Placement.z0 + b.length / 2;
@@ -431,6 +459,33 @@ final class AutoTest {
             if (!compare(Placement.current(), ++tries >= 30, "build=built")) return;
             tries = 0;
             BasePlanner.LOG.info("BASEPLANNER AUTOTEST build status: {}", ServerLink.status);
+            Built b = Placement.current();
+            onWorldThread(() -> shapes(b));
+            if (ONLY_PLANS) { // a picture of it, from the air in front of a corner
+                step = 25;
+                wait = 1;
+                return;
+            }
+            step = 23;
+            wait = 200;
+        } else if (step == 25 && --wait <= 0) {
+            Built b = Placement.current();
+            double far = 0.75 * Math.max(b.width, Math.max(b.length, b.height));
+            mc.gameSettings.hideGUI = true;
+            mc.gameSettings.renderDistanceChunks = 16;
+            mc.thePlayer.capabilities.isFlying = true;
+            look(
+                Placement.x0 + b.width + far * 0.6,
+                Placement.y0 + b.height * 0.9 + 6,
+                Placement.z0 - far * 0.6,
+                Placement.x0 + b.width / 2.0,
+                Placement.y0 + b.height * 0.45,
+                Placement.z0 + b.length / 2.0);
+            step = 26;
+            wait = 400; // the chunks are drawn
+        } else if (step == 26 && --wait <= 0) {
+            shot("plan-" + planName + ".png");
+            mc.gameSettings.hideGUI = false;
             step = 23;
             wait = 200;
         } else if (step == 23) {
@@ -481,6 +536,15 @@ final class AutoTest {
                 wait = 2400;
                 return;
             }
+            if (ONLY_PLANS) {
+                if (!PLANS.isEmpty()) {
+                    nextPlan();
+                    eastward();
+                    step = 6;
+                    wait = 80;
+                } else step = 15;
+                return;
+            }
             Placement.cancel();
             if (SERVER == null) back(96);
             sidePanel();
@@ -490,6 +554,75 @@ final class AutoTest {
             FMLCommonHandler.instance()
                 .exitJava(0, false);
         }
+    }
+
+    // the player at a place, looking at another
+    private static void look(double x, double y, double z, double tx, double ty, double tz) {
+        net.minecraft.client.entity.EntityClientPlayerMP p = Minecraft.getMinecraft().thePlayer;
+        double dx = tx - x, dy = ty - y, dz = tz - z;
+        p.sendChatMessage("/tp " + p.getCommandSenderName() + " " + x + " " + y + " " + z);
+        p.rotationYaw = p.prevRotationYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        p.rotationPitch = p.prevRotationPitch = (float) -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)));
+    }
+
+    // the player onto fresh ground east of the last base
+    private static void eastward() {
+        net.minecraft.client.entity.EntityClientPlayerMP p = Minecraft.getMinecraft().thePlayer;
+        p.sendChatMessage(
+            "/tp " + p.getCommandSenderName()
+                + " "
+                + (Placement.x0 + 2 * apart())
+                + " "
+                + (GROUND + 1)
+                + " "
+                + (Math.floor(p.posZ) + 0.5));
+    }
+
+    // what a built base's blocks keep beside their id: every ArchitectureCraft piece with its shape and turn, every
+    // block of LittleTiles with its tiles
+    private static boolean shapes(Built b) throws java.io.IOException {
+        net.minecraft.nbt.NBTTagList l = net.minecraft.nbt.CompressedStreamTools
+            .read(new java.io.DataInputStream(new java.io.ByteArrayInputStream(b.nbt)))
+            .getTagList("TileEntities", 10);
+        net.minecraft.world.World w = checked();
+        int slopes = 0, slopesSame = 0, tiled = 0, tiledSame = 0, other = 0;
+        String first = null;
+        for (int i = 0; i < l.tagCount(); i++) {
+            net.minecraft.nbt.NBTTagCompound t = l.getCompoundTagAt(i), is = new net.minecraft.nbt.NBTTagCompound();
+            int x = Placement.x0 + t.getInteger("x"), y = Placement.y0 + t.getInteger("y"),
+                z = Placement.z0 + t.getInteger("z");
+            net.minecraft.tileentity.TileEntity te = w.getTileEntity(x, y, z);
+            if (te != null) te.writeToNBT(is);
+            boolean slope = t.hasKey("Shape"), little = t.hasKey("tilesCount"), ok = te != null;
+            for (String k : slope ? new String[] { "Shape", "side", "turn", "BaseName", "BaseData" }
+                : new String[] { "tilesCount" })
+                // (a number that is 0 may be left out)
+                if (t.hasKey(k) && (is.hasKey(k) || t.getInteger(k) != 0 || "BaseName".equals(k))
+                    && !t.getTag(k)
+                        .equals(is.getTag(k)))
+                    ok = false;
+            if (slope) {
+                slopes++;
+                if (ok) slopesSame++;
+            } else if (little) {
+                tiled++;
+                if (ok) tiledSame++;
+            } else other++;
+            if (!ok && (slope || little) && first == null) first = x + "," + y + "," + z + " " + is + " not " + t;
+        }
+        BasePlanner.LOG.info(
+            "BASEPLANNER AUTOTEST shapes slopes={} same={} tiled={} same={} other={} firstDifference={}",
+            slopes,
+            slopesSame,
+            tiled,
+            tiledSame,
+            other,
+            first == null ? null : first.substring(0, Math.min(600, first.length())));
+        // (a dev run may lack ArchitectureCraft: its blocks then read as air)
+        if (cpw.mods.fml.common.Loader.isModLoaded("ArchitectureCraft") && slopesSame != slopes)
+            throw new IllegalStateException("ArchitectureCraft pieces differ: " + first);
+        if (tiledSame != tiled) throw new IllegalStateException("LittleTiles differ: " + first);
+        return true;
     }
 
     // how far east of the last base the next one goes: a path laid under a block still there turns to dirt
@@ -2355,6 +2488,12 @@ final class AutoTest {
             } else if (step == 2 && !screen.isBusy()
                 && ClientProxy.session()
                     .settings() != null) {
+                        if (ONLY_PLANS) {
+                            nextPlan();
+                            mc.displayGuiScreen(null);
+                            step = 4;
+                            return;
+                        }
                         screen.randomize(SEED);
                         step = 3;
                     } else

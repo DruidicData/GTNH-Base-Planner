@@ -30,6 +30,13 @@ dependencies {
 
     // LittleTiles as GTNH 2.9.1 has it, so the autotest can place a base's tiles (reached by its names and saved data)
     runtimeOnlyNonPublishable("com.github.GTNewHorizons:LittleTiles:1.6.67:dev")
+    // with -PautotestPlans, also the mods most of a base's blocks come from, as the pack has them: ArchitectureCraft's
+    // slopes, Et Futurum's concrete and Chisel
+    if (project.hasProperty("autotestPlans")) {
+        runtimeOnlyNonPublishable("com.github.GTNewHorizons:ArchitectureCraft:1.12.19:dev")
+        runtimeOnlyNonPublishable("ganymedes01.etfuturum:Et-Futurum-Requiem:2.6.66-GTNH:dev")
+        runtimeOnlyNonPublishable("com.github.GTNewHorizons:Chisel:2.17.37-GTNH:dev")
+    }
 
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.10.2")

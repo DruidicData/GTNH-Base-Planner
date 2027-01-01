@@ -144,7 +144,7 @@ The planner is the website's own JavaScript, run by V8 through [Javet](https://g
 and the website always build the same base from one plan. V8 is native code: the jar carries its library for each
 platform (Windows x64, Linux x64 and arm64, macOS x64 and Apple silicon). At first use the mod copies the one for your
 computer into `baseplanner/natives` in the instance folder and loads it from there. The galleries' example pictures
-are another 20 MB. Windows on ARM needs x64 Java.
+are another 23 MB. Windows on ARM needs x64 Java.
 
 ## Building
 
@@ -181,6 +181,10 @@ The version comes from the latest git tag. Without one, set it: `VERSION=1.1.0-d
   (two facings sent through the server half, as on a dedicated server) and compares every block with the
   schematic, builds a base with Build now and compares it, undoes it and checks the ground is as it was, opens the side panel over the world, and right-clicks Stone Bricks in
   the block picker to open NEI's recipe for them and comes back with Esc. It logs `BASEPLANNER AUTOTEST` lines and quits.
+- `./gradlew runClient -Pautotest "-PautotestPlans=C:/a.json;C:/b.json"` tests only those plans: each is pasted with
+  WorldEdit facing one way and built with Build now facing another, checked block by block (ArchitectureCraft shapes and LittleTiles
+  too), photographed (`screenshots/plan-a.png`) and undone. `node tools/plans/make.mjs` writes the plans of three factories and
+  prints what to pass; add others to its list.
 - To run the same test on a dedicated server: start `./gradlew runServer` with `run/server/server.properties` set to
   `online-mode=false`, `level-type=FLAT`, `generator-settings=2;7,59x1,3x3,2;1;` and `view-distance=15`, and the dev
   player (`Developer`, UUID `a01a21f5-c117-3c1f-b5d0-e055b927f733`) in `ops.json`; then run a client with

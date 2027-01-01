@@ -46,6 +46,11 @@ if (project.hasProperty("autotest")) {
     if (project.hasProperty("autotestMenus")) {
         tasks.withType<JavaExec>().configureEach { systemProperty("baseplanner.autotest.menus", "true") }
     }
+    // -PautotestPlans=C:/a.json;C:/b.json: only those plans (see tools/plans/make.mjs), pasted facing one way, then
+    // built facing another and undone, each with a picture (screenshots/plan-<file>.png)
+    project.findProperty("autotestPlans")?.let { files ->
+        tasks.withType<JavaExec>().configureEach { systemProperty("baseplanner.autotest.plans", files.toString()) }
+    }
     // -PautotestCycles=25: Build now and its undo that many times over, while the far chunks unload
     project.findProperty("autotestCycles")?.let { n ->
         tasks.withType<JavaExec>().configureEach { systemProperty("baseplanner.autotest.cycles", n.toString()) }
