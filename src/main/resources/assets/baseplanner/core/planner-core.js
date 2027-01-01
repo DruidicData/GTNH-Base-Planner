@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.38.0 core (71fc92c16135). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.38.0 core (be25dec3cb5b). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -58,7 +58,7 @@ var PlannerCore = (() => {
     const changed = /* @__PURE__ */ new Set();
     const { W: W2, L, type } = g2;
     const floor0 = Uint8Array.from(type, (t) => t === FLOOR ? 1 : 0), wall0 = Uint8Array.from(type, (t) => t === WALL ? 1 : 0);
-    for (let round23 = 0; round23 < 3; round23++) {
+    for (let round24 = 0; round24 < 3; round24++) {
       let any2 = false;
       for (const ax of ["x", "z"]) {
         const fixed = /* @__PURE__ */ new Set();
@@ -238,15 +238,15 @@ var PlannerCore = (() => {
     }
     const seg2 = (side4, u, v) => inb(u, v) ? segAt[side4][u + v * U] : -1;
     const par = segs.map((_, i) => i), sg = segs.map(() => 1), hold = [];
-    const find2 = (i) => {
+    const find3 = (i) => {
       if (par[i] === i) return i;
-      const p = par[i], r = find2(p);
+      const p = par[i], r = find3(p);
       sg[i] *= sg[p];
       par[i] = r;
       return r;
     };
     const unite = (a, b2, k) => {
-      const ra = find2(a), rb = find2(b2), sa = sg[a], sb = sg[b2];
+      const ra = find3(a), rb = find3(b2), sa = sg[a], sb = sg[b2];
       if (ra === rb) {
         if (sa !== k * sb) hold.push(a);
         return;
@@ -327,7 +327,7 @@ var PlannerCore = (() => {
         else hold.push(i);
       }
     }
-    const held2 = new Set(hold.map(find2));
+    const held2 = new Set(hold.map(find3));
     const N2 = W2 * L, linked = touching(), keep = new Set((g2.links || []).map((lk) => key3(lk.a, lk.b)).filter((k) => linked.has(k))), parts = pieces2();
     const bb = /* @__PURE__ */ new Map();
     const grow = (s, i) => {
@@ -347,7 +347,7 @@ var PlannerCore = (() => {
     };
     const members = /* @__PURE__ */ new Map();
     for (let i = 0; i < segs.length; i++) {
-      const r = find2(i);
+      const r = find3(i);
       if (!members.has(r)) members.set(r, []);
       members.get(r).push(i);
     }
@@ -373,7 +373,7 @@ var PlannerCore = (() => {
       }
       return o;
     };
-    return { segs, find: find2, sg, held: held2, ext, members, tryMove, room: room2, moved: () => lastMoved, boxOf: boxOf2 };
+    return { segs, find: find3, sg, held: held2, ext, members, tryMove, room: room2, moved: () => lastMoved, boxOf: boxOf2 };
     function tryMove(list, d) {
       const add2 = [], del = [];
       for (const i of list) {
@@ -501,10 +501,10 @@ var PlannerCore = (() => {
     }
   }
   function pass(g2, ax, fixed, changed) {
-    const { segs, find: find2, sg, held: held2, ext, members, tryMove } = wallModel(g2, ax, fixed, changed);
+    const { segs, find: find3, sg, held: held2, ext, members, tryMove } = wallModel(g2, ax, fixed, changed);
     const adj = /* @__PURE__ */ new Map(), eqs = [];
     for (const [s, e] of ext) {
-      const need = (e.umax - e.umin) % 2 ? 1 : 0, a = find2(e.hi[0]), b2 = find2(e.lo[0]);
+      const need = (e.umax - e.umin) % 2 ? 1 : 0, a = find3(e.hi[0]), b2 = find3(e.lo[0]);
       eqs.push({ s, a, b: b2, need });
       if (a === b2) continue;
       for (const [p2, q] of [[a, b2], [b2, a]]) {
@@ -551,7 +551,7 @@ var PlannerCore = (() => {
     const sized = [...want].filter(([id, w]) => spaces[id] && spaces[id].kind !== "corridor" && (w.w > 0 || w.l > 0));
     if (!sized.length) return { changed, short: [], walls: [] };
     const mid0 = boxes();
-    for (let round23 = 0; round23 < 4; round23++) {
+    for (let round24 = 0; round24 < 4; round24++) {
       let any2 = false;
       for (const ax of ["x", "z"]) {
         const key3 = ax === "x" ? "w" : "l";
@@ -657,7 +657,7 @@ var PlannerCore = (() => {
       return false;
     }
   }
-  function stretchRooms(g2, want, max64 = MAX_PLOT, extra = [], opt = {}) {
+  function stretchRooms(g2, want, max65 = MAX_PLOT, extra = [], opt = {}) {
     let { W: W2, L, type, sid, ground } = g2;
     const { spaces } = g2, sym = g2.sym || [];
     const W0 = W2, L0 = L;
@@ -774,7 +774,7 @@ var PlannerCore = (() => {
     }
     function insert(ax, line) {
       const n = ax === "x" ? W2 : L, mir = sym.includes(ax) && !line.mid;
-      let k = Math.min(line.k, Math.floor((max64 - n) / (mir ? 2 : 1)));
+      let k = Math.min(line.k, Math.floor((max65 - n) / (mir ? 2 : 1)));
       if (opt.even) k -= k % 2;
       if (k < 1) return false;
       const at7 = line.at, im = n - 1 - at7;
@@ -1859,7 +1859,7 @@ var PlannerCore = (() => {
       };
       const n = e.cells.length;
       let best = null;
-      const find2 = (from, edge4) => {
+      const find3 = (from, edge4) => {
         for (const side4 of [e.side, ...["S", "E", "W", "N"].filter((s) => s !== e.side)]) {
           const [a, b2] = DIRS2[side4], lo = a ? box4.z0 : box4.x0, hi = a ? box4.z1 : box4.x1, line = a ? a > 0 ? box4.x1 + 1 : box4.x0 - 1 : b2 > 0 ? box4.z1 + 1 : box4.z0 - 1, mid2 = (lo + hi - n + 1) / 2;
           for (let t = lo; t + n - 1 <= hi; t++) {
@@ -1873,12 +1873,12 @@ var PlannerCore = (() => {
           }
         }
       };
-      find2(air, !streets);
+      find3(air, !streets);
       if (!best && streets) {
         alley ||= openAir(lay, true, true);
         if (frontOpen(lay, alley, e, "some", false)) continue;
         any2 ||= openAir(lay);
-        find2(any2, true);
+        find3(any2, true);
       }
       if (!best) continue;
       for (const [g2, fn] of set2) {
@@ -1903,7 +1903,7 @@ var PlannerCore = (() => {
         entrances.splice(j, 1);
       }
     }
-    const made7 = [], tube3 = /* @__PURE__ */ new Set(), T = (x, z) => inb(x, z) ? type[at7(x, z)] : -1;
+    const made8 = [], tube3 = /* @__PURE__ */ new Set(), T = (x, z) => inb(x, z) ? type[at7(x, z)] : -1;
     const street = (x, z) => {
       const g2 = ground?.[at7(x, z)];
       return g2 === GROUND.ROAD || g2 === GROUND.LINE || g2 === GROUND.PATH || g2 === GROUND.PLAZA ? 0 : g2 === GROUND.WALK ? 0.4 : 1.2;
@@ -1922,15 +1922,15 @@ var PlannerCore = (() => {
       const id = sid[at7(...behind[0])];
       return wall2.every(([a, b2]) => T(a, b2) === WALL) && behind.every(([a, b2]) => sid[at7(a, b2)] === id) ? id : -1;
     };
-    const known2 = new Uint8Array(W2 * L), dead = new Uint8Array(W2 * L), beside = new Uint8Array(W2 * L), NEAR2 = 8;
+    const known2 = new Uint8Array(W2 * L), dead = new Uint8Array(W2 * L), beside = new Uint8Array(W2 * L), NEAR3 = 8;
     const stamp2 = (x0, z0, x1, z1, ew) => {
       dead.fill(0);
       for (let z = max3(0, z0 - w - 3); z <= min2(L - 1, z1 + 3); z++) for (let x = max3(0, x0 - w - 3); x <= min2(W2 - 1, x1 + 3); x++) known2[at7(x, z)] = 0;
-      for (let z = max3(0, z0 - NEAR2); z <= min2(L - 1, z1 + NEAR2); z++) for (let x = max3(0, x0 - NEAR2); x <= min2(W2 - 1, x1 + NEAR2); x++) beside[at7(x, z)] = 1;
+      for (let z = max3(0, z0 - NEAR3); z <= min2(L - 1, z1 + NEAR3); z++) for (let x = max3(0, x0 - NEAR3); x <= min2(W2 - 1, x1 + NEAR3); x++) beside[at7(x, z)] = 1;
       const id = spaces.length, s = { id, kind: "corridor", name: "Tunnel", rects: [{ x0, z0, x1, z1 }], area: (x1 - x0 + 1) * (z1 - z0 + 1), bridge: true, spoke: true, street: true, ew, wide: w };
       spaces.push(s);
       tube3.add(id);
-      made7.push(s);
+      made8.push(s);
       for (let z = z0 - 1; z <= z1 + 1; z++) for (let x = x0 - 1; x <= x1 + 1; x++) {
         const i = at7(x, z);
         if (x >= x0 && x <= x1 && z >= z0 && z <= z1) {
@@ -2011,9 +2011,9 @@ var PlannerCore = (() => {
       }
       return best;
     };
-    const round23 = !main || square2 ? loop() : null;
-    if (round23 && (!main || round23.near >= main.near)) {
-      mains = round23.list.map((q) => stamp2(...q));
+    const round24 = !main || square2 ? loop() : null;
+    if (round24 && (!main || round24.near >= main.near)) {
+      mains = round24.list.map((q) => stamp2(...q));
       main = null;
       for (const v of [2, 3]) for (const h of [0, 1]) {
         const q = mains[v].rects[0], z = h ? q.z1 + 1 : q.z0 - 1;
@@ -2323,7 +2323,7 @@ var PlannerCore = (() => {
     if (!entrances.some((e) => e.gate)) {
       const size = ({ rects: [q], ew }) => [ew, q.x1 - q.x0, q.z1 - q.z0, abs3(q.x0 + q.x1 + 1 - W2), abs3(q.z0 + q.z1 + 1 - L)].join();
       let like = null;
-      for (const s of made7) if (!like || sym.length && size(s) === like) {
+      for (const s of made8) if (!like || sym.length && size(s) === like) {
         let any2 = false;
         for (const side4 of s.ew ? ["S", "N"] : ["E", "W"]) if (wayIn(s, side4)) {
           any2 = true;
@@ -2339,7 +2339,7 @@ var PlannerCore = (() => {
       return !d || d >= APART;
     });
     const long = ({ rects: [q] }) => max3(q.x1 - q.x0, q.z1 - q.z0);
-    for (const s of [...made7].sort((a, b2) => long(b2) - long(a))) {
+    for (const s of [...made8].sort((a, b2) => long(b2) - long(a))) {
       const [q] = s.rects, ew = s.ew, N2 = ew ? q.x1 - q.x0 + 1 : q.z1 - q.z0 + 1, c0 = ew ? q.z0 : q.x0, u0 = ew ? q.x0 : q.z0, cell = (a, c) => ew ? [a, c] : [c, a];
       const reach3 = w + 6, mine = doors.filter((d) => (d.a === s.id || d.b === s.id) && d.cells.some((c) => {
         const v = c[ew ? 1 : 0];
@@ -2389,7 +2389,7 @@ var PlannerCore = (() => {
       s.mid = m;
       bays2.push(middle2(ew, u0 + m, c0));
     }
-    for (const s of made7) s.box = s.rects.reduce((b2, q) => ({ x0: min2(b2.x0, q.x0), z0: min2(b2.z0, q.z0), x1: max3(b2.x1, q.x1), z1: max3(b2.z1, q.z1) }));
+    for (const s of made8) s.box = s.rects.reduce((b2, q) => ({ x0: min2(b2.x0, q.x0), z0: min2(b2.z0, q.z0), x1: max3(b2.x1, q.x1), z1: max3(b2.z1, q.z1) }));
     if (ground) {
       for (let i = 0; i < ground.length; i++) if ([GROUND.ROAD, GROUND.LINE, GROUND.WALK].includes(ground[i])) ground[i] = GROUND.GREEN;
     }
@@ -2401,7 +2401,7 @@ var PlannerCore = (() => {
     }
     const left = entrances.filter((e) => !e.joined && !e.gate).length;
     for (let i = entrances.length - 1; i >= 0; i--) if (entrances[i].joined) entrances.splice(i, 1);
-    return { made: made7.length, left };
+    return { made: made8.length, left };
   }
   function withoutTunnels(lay) {
     const { W: W2, L } = lay, type = lay.type.slice(), sid = lay.sid.slice(), gone = lay.spaces.map((s) => !!s.street), at7 = (x, z) => x + W2 * z;
@@ -2513,10 +2513,10 @@ var PlannerCore = (() => {
     for (const q of [...PADS].reverse()) if (q <= p && (q === p || shrink) && padAxis(n, q, bx) && padAxis(m, q, bz)) return q;
     return 0;
   }
-  function designFor(style, override, seed, floor57, sid) {
+  function designFor(style, override, seed, floor58, sid) {
     const k = override && DESIGN_KEYS.includes(override) && override !== "mixed" ? override : style;
     if (k !== "mixed") return DESIGN_KEYS.includes(k) ? k : "plain";
-    let h = (seed | 0) * 2654435761 ^ (floor57 + 1) * 40503 ^ (sid + 1) * 2246822519;
+    let h = (seed | 0) * 2654435761 ^ (floor58 + 1) * 40503 ^ (sid + 1) * 2246822519;
     h = Math.imul(h ^ h >>> 15, 2246822507);
     h ^= h >>> 13;
     return MIX[(h >>> 0) % MIX.length];
@@ -2755,15 +2755,15 @@ var PlannerCore = (() => {
     const twin = plan === "twin", low = plan === "sawtooth" || plan === "stepped";
     if (plan !== "long" && (both2 || small6 || twin && (U < 56 || V < 64) || plan === "stepped" && floors < 2)) return null;
     const rise = Math.max(3, cfg.storeyH | 0 || 6) + 1 + (cfg.service && floors > 1 ? clamp(cfg.serviceH | 0 || 2, 2, 6) + 1 : 0);
-    const max64 = (n) => n < 400 ? n + 1 : n - 1;
-    if (both2 && !odd(U)) U = max64(U);
+    const max65 = (n) => n < 400 ? n + 1 : n - 1;
+    if (both2 && !odd(U)) U = max65(U);
     const asked = Math.min(padFor(cfg.padSize, cfg.progress), plan === "sawtooth" && !(+cfg.padSize > 0) ? 9 : 99), fixed = cfg.machineRows === "1" || cfg.machineRows === "2" ? +cfg.machineRows : 0;
     const sizes = PADS.filter((p) => p <= Math.max(5, asked)).reverse();
     let best = null;
     for (const pad2 of sizes) {
       const u = pad2 + 2;
       if (twin) {
-        const VV = odds && !odd(V) ? max64(V) : V;
+        const VV = odds && !odd(V) ? max65(V) : V;
         for (let r = fixed || 4; r >= 1 && !best; r--) for (const gw of [4, 3]) {
           let pick3 = null;
           for (let walk = r > 1 ? 3 : 5; walk <= (r > 1 ? 7 : 5); walk++) for (let d = 5; d <= 16; d++) {
@@ -2783,7 +2783,7 @@ var PlannerCore = (() => {
       if (low) {
         for (let r = fixed || 12; r >= 1 && !best; r--) {
           let pick3 = null;
-          for (const VV of odd(V) ? [V] : [V, max64(V)]) for (let walk = 5; walk <= 7; walk++) {
+          for (const VV of odd(V) ? [V] : [V, max65(V)]) for (let walk = 5; walk <= 7; walk++) {
             const gw = 3, hw = 2 * gw + r * u + (r - 1) * walk, d2 = VV - 4 - hw;
             if (r === 1 && walk > 5 || odd(d2) || d2 / 2 < 5 || odds && !odd(d2 / 2)) continue;
             const miss = Math.abs(d2 / 2 - clamp(Math.round(VV * (plan === "stepped" ? 0.2 : 0.13)), 5, plan === "stepped" ? 14 : 10)) + Math.abs(walk - 5) * 0.6 + (VV !== V ? 0.5 : 0);
@@ -2795,7 +2795,7 @@ var PlannerCore = (() => {
         else continue;
       }
       for (let r = fixed || 12; r >= 1 && !best; r--) for (const gw of [4, 3]) {
-        const VV = odd(r) && !odd(V) ? max64(V) : V;
+        const VV = odd(r) && !odd(V) ? max65(V) : V;
         if (VV !== V && !fixed && r > 1) continue;
         const least = r > 2 ? 12 : r > 1 ? 7 : 4, aim = clamp(Math.round(VV * 0.2), 7, 14);
         let pick3 = null;
@@ -2814,7 +2814,7 @@ var PlannerCore = (() => {
     }
     if (!best && plan !== "long") return null;
     if (!best) {
-      const VV = odd(V) ? V : max64(V), hw = VV - 12;
+      const VV = odd(V) ? V : max65(V), hw = VV - 12;
       best = { r: 0, gw: 3, walk: 0, hw, d: 4, pad: 0, V: VV };
     }
     V = best.V;
@@ -2876,7 +2876,7 @@ var PlannerCore = (() => {
     if (low) sides = 0;
     else if (wide2 - 2 * best.gw < 5) sides = both2 || cfg.mirror ? 0 : 1;
     if (sides === 1 && wide2 - best.gw < 5) sides = 0;
-    const round23 = ask === "round" && sides === 2 && !both2;
+    const round24 = ask === "round" && sides === 2 && !both2;
     const first2 = hall[0] + a + (along2.m - along2.g * along2.k) * step2 / 2, span = along2.k * step2 - 1, lead = span - best.pad >> 1, G4 = best.pad ? along2.g : 0, spots = [], pits = [];
     const dig = ["half", "all"].includes(cfg.hallPits) && !!cfg.basement;
     for (let i = 0; i < G4; i++) for (let r = 0; r < best.r; r++) {
@@ -2929,7 +2929,7 @@ var PlannerCore = (() => {
       noPit: ["half", "all"].includes(cfg.hallPits) && !pits.length,
       dock,
       sides,
-      round: round23,
+      round: round24,
       fewer: ask !== "one" && sides < 2 && !low,
       floors,
       d: best.d,
@@ -3536,13 +3536,13 @@ var PlannerCore = (() => {
     const N2 = ew ? rw(r) : rl(r), w = ew ? rl(r) : rw(r), plan = bayPlan(N2, w), out = [];
     if (!plan || size < 2 * plan.B) return out;
     const n = 2 * plan.B - 2, t0 = ew ? r.x0 : r.z0, a0 = (ew ? r.z0 : r.x0) - (n - w) / 2;
-    const floor57 = (i, j) => {
+    const floor58 = (i, j) => {
       for (let a = -1; a <= 1; a++) for (let b2 = -1; b2 <= 1; b2++) if (!roundIn(plan, i + 0.5 - N2 / 2 + a, j + 0.5 - n / 2 + b2)) return false;
       return true;
     };
     for (let i = 0; i < N2; i++) {
       let e = 0;
-      while (e < n / 2 && !floor57(i, e)) e++;
+      while (e < n / 2 && !floor58(i, e)) e++;
       if (e < n / 2) out.push(ew ? R(t0 + i, a0 + e, t0 + i, a0 + n - 1 - e) : R(a0 + e, t0 + i, a0 + n - 1 - e, t0 + i));
     }
     return out;
@@ -3829,14 +3829,14 @@ var PlannerCore = (() => {
     for (let z = r.z0 - 1; z <= r.z1 + 1; z++) for (let x = r.x0 - 1; x <= r.x1 + 1; x++) if (gIn(p, x, z)) p.occ[x + z * p.W] = 1;
     return spaces[main];
   }
-  function runs(a, b2, m, gap2, min60, rand) {
+  function runs(a, b2, m, gap2, min61, rand) {
     const len = b2 - a + 1;
-    m = Math.max(0, Math.min(m, Math.floor((len + gap2) / (min60 + gap2))));
+    m = Math.max(0, Math.min(m, Math.floor((len + gap2) / (min61 + gap2))));
     if (!m) return [];
     const free = len - gap2 * (m - 1), w = [];
     for (let i = 0; i < m; i++) w.push(1 + (rand() * 2 - 1) * 0.3);
     const sum = w.reduce((s, v) => s + v, 0);
-    let parts = w.map((v) => Math.max(min60, Math.floor(free * v / sum)));
+    let parts = w.map((v) => Math.max(min61, Math.floor(free * v / sum)));
     let left = free - parts.reduce((s, v) => s + v, 0);
     for (let i = 0; left > 0; i = (i + 1) % m, left--) parts[i]++;
     while (left < 0) {
@@ -4302,8 +4302,8 @@ var PlannerCore = (() => {
     }
     if (plan === "wards" && (Math.max(W2, L) < 84 || size < 48)) plan = "keep";
     if (plan !== o.castle.plan) p.castleFell = o.castle.plan;
-    const round23 = (which) => towers === "round" || towers === "mixed" && which === "corner";
-    const shapeOf = (which) => towers === "octagon" ? "octagon" : round23(which) ? "round" : "rect";
+    const round24 = (which) => towers === "round" || towers === "mixed" && which === "corner";
+    const shapeOf = (which) => towers === "octagon" ? "octagon" : round24(which) ? "round" : "rect";
     const occupy = (r) => {
       for (let z = r.z0 - 1; z <= r.z1 + 1; z++) for (let x = r.x0 - 1; x <= r.x1 + 1; x++) if (gIn(p, x, z)) p.occ[x + z * W2] = 1;
     };
@@ -4752,13 +4752,13 @@ var PlannerCore = (() => {
       }
       const cx = cxs / 2, cz = (C.z0 + C.z1) / 2;
       spots.sort((a, b2) => Math.hypot((a.x0 + a.x1) / 2 - cx, (a.z0 + a.z1) / 2 - cz) - Math.hypot((b2.x0 + b2.x1) / 2 - cx, (b2.z0 + b2.z1) / 2 - cz) || a.x0 - b2.x0 || a.z0 - b2.z0);
-      let made7 = 0;
+      let made8 = 0;
       for (const r of spots) {
         const t = R(cxs - r.x1, r.z0, cxs - r.x0, r.z1), one = !mirX || t.x0 === r.x0, set2 = one ? [r] : [r, t];
-        if (made7 + set2.length > 40) continue;
+        if (made8 + set2.length > 40) continue;
         if (set2.some((q) => !canBuild(p, q, 1))) continue;
         if (r.z1 + 2 > L - 1 - m0) continue;
-        for (const q of set2) if (put("mastaba", q, "S", { parts: 1, names: ["Mastaba"] })) made7++;
+        for (const q of set2) if (put("mastaba", q, "S", { parts: 1, names: ["Mastaba"] })) made8++;
       }
     }
     return p;
@@ -4976,17 +4976,17 @@ var PlannerCore = (() => {
       const per = Math.floor((pb - pa + 2) / (len + 1));
       const room2 = s0 - 2 - depth2 >= 1 && s1 + 1 + depth2 <= V - 2;
       const want = crypts ? per * 2 : Math.max(0, Math.round(n / g2.D) - 1);
-      let made7 = 0;
-      if (room2) for (let i = 0; i < per && made7 < want; i++) {
+      let made8 = 0;
+      if (room2) for (let i = 0; i < per && made8 < want; i++) {
         const u1 = pb - i * (len + 1), u0 = u1 - len + 1;
         if (u0 < pa) break;
         for (const s of [-1, 1]) {
-          if (made7 >= want) break;
+          if (made8 >= want) break;
           const r = s < 0 ? map(u0, s0 - 1 - depth2, u1, s0 - 2) : map(u0, s1 + 2, u1, s1 + 1 + depth2);
-          const nm = crypts ? `Crypt ${made7 + 1}` : `${s < 0 ? g2.horiz ? "North" : "West" : g2.horiz ? "South" : "East"} Chamber ${i + 1}`;
+          const nm = crypts ? `Crypt ${made8 + 1}` : `${s < 0 ? g2.horiz ? "North" : "West" : g2.horiz ? "South" : "East"} Chamber ${i + 1}`;
           const c = p.add("room", j > 1 ? `${nm}, level ${j}` : nm, [r]);
           p.link(pass2, c, crypts ? 2 : dw(o, cw));
-          made7++;
+          made8++;
         }
       }
     }
@@ -5554,8 +5554,8 @@ var PlannerCore = (() => {
         for (const id of bMoved) r.changed.add(id);
         if ((r.short.length || o.grow || bLines.length) && !mask && !atrium && !o.castle) {
           const changed = r.changed;
-          for (let round23 = 0; round23 < 3 && (r.short.length || !round23 && (o.grow || bLines.length)); round23++) {
-            const st2 = stretchRooms({ W: W2, L, type, sid, spaces: plan.spaces, sym: o.sym, ground: plan.ground }, want, MAX_PLOT, round23 ? [] : [...o.grow || [], ...bLines]);
+          for (let round24 = 0; round24 < 3 && (r.short.length || !round24 && (o.grow || bLines.length)); round24++) {
+            const st2 = stretchRooms({ W: W2, L, type, sid, spaces: plan.spaces, sym: o.sym, ground: plan.ground }, want, MAX_PLOT, round24 ? [] : [...o.grow || [], ...bLines]);
             if (!st2) break;
             ({ W: W2, L, type, sid } = st2);
             N2 = W2 * L;
@@ -8135,7 +8135,7 @@ var PlannerCore = (() => {
   var LADDER = { 2: "0,-1", 3: "0,1", 4: "-1,0", 5: "1,0" };
   var hungOn = (p, dx, dz) => hung(p) && !(p.id === "minecraft:ladder" && LADDER[p.meta] && LADDER[p.meta] !== `${dx},${dz}`);
   function addLines(model, lines2, o) {
-    const { W: W2, L, H: H2, vox, pal } = model, WL = W2 * L, made7 = /* @__PURE__ */ new Map(), blocks2 = { ...DETAIL_BLOCKS, ...o.blocks };
+    const { W: W2, L, H: H2, vox, pal } = model, WL = W2 * L, made8 = /* @__PURE__ */ new Map(), blocks2 = { ...DETAIL_BLOCKS, ...o.blocks };
     const next = (i, dx, dz) => {
       const x = i % W2 + dx, z = (i / W2 | 0) % L + dz;
       return x < 0 || z < 0 || x >= W2 || z >= L ? -1 : i + dx + dz * W2;
@@ -8154,11 +8154,11 @@ var PlannerCore = (() => {
     };
     const may = (v) => v && !(o.noLights && (pal[v].light > 0 || pal[v].glow));
     const entry = (key3, make) => {
-      if (!made7.has(key3)) {
+      if (!made8.has(key3)) {
         const { label: label2, color, detail: cut2, under, works, meta } = make(), detail = o.noLights ? cut2.map((d) => d.block.light > 0 ? { ...d, block: one(d.block) } : d) : cut2;
         const same3 = works?.length || under ? null : `${meta | 0}|${label2}|${color}|${detail.map(({ box: box4, foot, block: block2, ...rest }) => Object.keys(rest).length ? key3 : `${box4}|${foot || ""}|${block2.id}|${block2.meta | 0}|${block2.dye ?? ""}`).join(";")}`;
         if (same3 && alike.has(same3)) {
-          made7.set(key3, alike.get(same3));
+          made8.set(key3, alike.get(same3));
           return alike.get(same3);
         }
         pal.push({
@@ -8177,10 +8177,10 @@ var PlannerCore = (() => {
           ...under && { under },
           ...works?.length && { works }
         });
-        made7.set(key3, pal.length - 1);
+        made8.set(key3, pal.length - 1);
         if (same3) alike.set(same3, pal.length - 1);
       }
-      return made7.get(key3);
+      return made8.get(key3);
     };
     const open = /* @__PURE__ */ new Map(), meets = /* @__PURE__ */ new Map(), wedges = /* @__PURE__ */ new Set();
     for (const [i, q] of [...lines2]) {
@@ -8233,12 +8233,12 @@ var PlannerCore = (() => {
         vox[i] = entry(`${q.key}|${q.air && !q.mat ? "" : `${from.id}|${from.meta}`}|${line.id}|${line.meta}|${q.ink ? `${q.ink.id}|${q.ink.meta}` : ""}|${tints.map((r) => `${r.id}|${r.meta}`)}`, () => {
           const body = q.air && !q.mat ? null : one(from), frame3 = o.frame && dull(o.frame) ? one(o.frame) : body || line;
           const { at: at7, more, parts } = q.paint({ body, frame: frame3, line, tints, block: (k) => one(blocks2[k]), ink: q.ink ? one(q.ink) : frame3, lamp: o.noLights || line.light >= 14 ? line : one(blocks2.lamp) });
-          let made8 = null;
+          let made9 = null;
           return {
             label: q.air ? q.what : `${body.label || body.id} with ${q.what}`,
             color: q.air || q.grp === "ceil" ? line.color : body.color,
-            ...parts ? { works: (made8 = workParts(parts)).works, meta: q.meta } : null,
-            detail: [...boxesOf2(at7), ...more || [], ...made8 ? made8.detail : []],
+            ...parts ? { works: (made9 = workParts(parts)).works, meta: q.meta } : null,
+            detail: [...boxesOf2(at7), ...more || [], ...made9 ? made9.detail : []],
             under: q.ground || q.grp === "borders" || q.grp === "medals" || q.grp === "ceilings" ? pal[v] : null
           };
         });
@@ -18790,7 +18790,7 @@ var PlannerCore = (() => {
     return TRUSS;
   }
   function layChimney(b2, { D, look: look2, high }, u0, v0, foot) {
-    const r = D >> 1, round23 = look2 !== "square" && D > 3, inn = (du, dv, R6) => round23 ? du * du + dv * dv <= (R6 + 0.35) ** 2 : Math.max(Math.abs(du), Math.abs(dv)) <= R6;
+    const r = D >> 1, round24 = look2 !== "square" && D > 3, inn = (du, dv, R6) => round24 ? du * du + dv * dv <= (R6 + 0.35) ** 2 : Math.max(Math.abs(du), Math.abs(dv)) <= R6;
     for (let y = foot; y <= high; y++) for (let du = -r - 1; du <= r + 1; du++) for (let dv = -r - 1; dv <= r + 1; dv++) {
       const plinth2 = y < foot + 2, rim2 = y === high - 1 || y === high - 2, R6 = plinth2 || rim2 ? r + 1 : r, m = Math.max(Math.abs(du), Math.abs(dv));
       if (plinth2 ? m > R6 : !inn(du, dv, R6)) continue;
@@ -19417,7 +19417,7 @@ var PlannerCore = (() => {
     };
   };
   var clawParts = (st2, o, near2) => [...[...jointParts(st2, o), ...tipParts(st2, o)].map((q) => ({ ...q, coarse: st2.k > 1.72 ? 8 : true })), ...cellParts(railCells(st2, o).filter((c) => c.k * 16 - o[2] >= -8 && near2(c.i * 16 - o[0] + 8, c.j * 16 - o[1] + 8, c.k * 16 - o[2] + 8)), o), ...coarse(braceParts(st2, o))];
-  function starParts(st2, { base, round: round23 = false, plain: plain2 = false, o = [8, 0, 8] }) {
+  function starParts(st2, { base, round: round24 = false, plain: plain2 = false, beam: beam2 = true, o = [8, 0, 8] }) {
     const k = st2.k, u = 16 * k, cy = st2.cy * 16 + 8, R6 = 8.4 * u, s0 = 10.6 * u, s1 = 12.5 * u, g2 = max39(24, 4 * u), out = [], C = [0, cy, 0];
     const P = (q, f) => C.map((c, i) => c + q[i] * f), both2 = (v) => [1, -1].map((s) => [v[0] * s, v[1], v[2]]);
     const w0 = 2.4 * k, fy = st2.up * 16;
@@ -19451,7 +19451,7 @@ var PlannerCore = (() => {
       }
       return list;
     }
-    const tilt = round23 || plain2 ? 0 : st2.tilt, ax = [-sin29(tilt), cos25(tilt), 0], out1 = [cos25(tilt), sin29(tilt), 0], Rm = 11.7 * u, Ro = 16.1 * u;
+    const tilt = round24 || plain2 ? 0 : st2.tilt, ax = [-sin29(tilt), cos25(tilt), 0], out1 = [cos25(tilt), sin29(tilt), 0], Rm = 11.7 * u, Ro = 16.1 * u;
     const upright = hoop(C, [0, 0, 1], Rm, 0.95 * u, 0.85 * u, (t, o2, d) => abs39(o2) < 0.3 * u && d > 0 ? d > 0.6 * u ? null : "glow" : d < -0.55 * u ? "copper" : wrap(t * 24) < 0.14 ? "gold" : wrap(t * 12 + 0.5) < 0.24 ? "accent" : "dark");
     const spun2 = spunRing(C, ax, u);
     const arcOf = (part3, n, r, w) => {
@@ -19489,7 +19489,7 @@ var PlannerCore = (() => {
         lathe2(F4[0], F4[2], [[fy, wide2], [fy + 7, wide2]], (x, y, z) => hypot35(x - F4[0], z - F4[2]) > wide2 * 0.93 ? hazard2(x, y, z) : "dark", 8)
       );
     }
-    out.push(...st2.bent ? [...tipParts(st2, o), ...latticeParts(st2, o)] : clawParts(st2, o, smallNear(st2, o)), ...beamParts(st2, base));
+    out.push(...st2.bent ? [...tipParts(st2, o), ...latticeParts(st2, o)] : clawParts(st2, o, smallNear(st2, o)), ...beam2 ? beamParts(st2, base) : []);
     return out;
   }
   function sunParts(st2) {
@@ -19580,10 +19580,10 @@ var PlannerCore = (() => {
   function ringBands(g2, foot, o, to, hubbed = true) {
     const { A: A2, B: B3, th } = g2, w = g2.w * 16 + 8;
     const side4 = (l) => abs39(l * 16 - o[0] + 8), up = (q, n) => q * 16 - 8 < foot ? null : n, R6 = th / 2 + 1.6;
-    const round23 = (e, r, half3, ink) => roundBand({ axis: 0, mid: [0, sin29(e) * (B3 + th / 2) * 16, cos25(e) * (A2 + th / 2) * 16], half: half3, a: [r, r], o, ink: (p, q, l) => up(q + sin29(e) * (B3 + th / 2), ink(hypot35(p, q), side4(l))) });
+    const round24 = (e, r, half3, ink) => roundBand({ axis: 0, mid: [0, sin29(e) * (B3 + th / 2) * 16, cos25(e) * (A2 + th / 2) * 16], half: half3, a: [r, r], o, ink: (p, q, l) => up(q + sin29(e) * (B3 + th / 2), ink(hypot35(p, q), side4(l))) });
     const hubs = !hubbed ? [] : Array.from({ length: 9 }, (_, i) => i * 22.5).flatMap((d) => {
       const e = d * PI28 / 180, pipe = PIPES.includes(min37(d, 180 - d));
-      return [...round23(e, R6, w + 16, (r, s) => r > R6 * 0.62 ? "accent" : !pipe && s > w && r < R6 * 0.3 ? "amberlight" : "dark"), ...pipe ? round23(e, max39(1.5, R6 * 0.45), to, (r, s) => s < w + 16 ? null : r < R6 * 0.24 ? "amberlight" : "accent") : []];
+      return [...round24(e, R6, w + 16, (r, s) => r > R6 * 0.62 ? "accent" : !pipe && s > w && r < R6 * 0.3 ? "amberlight" : "dark"), ...pipe ? round24(e, max39(1.5, R6 * 0.45), to, (r, s) => s < w + 16 ? null : r < R6 * 0.24 ? "amberlight" : "accent") : []];
     });
     return [...hubs, ...shellOf(g2, o).flatMap((s) => roundBand({ ...s, ink: (p, q, l) => up(q, s.ink(p, q, l)) }))];
   }
@@ -19619,13 +19619,13 @@ var PlannerCore = (() => {
     }
     const crown = [0, 1, 2, 3].flatMap((i) => [1, -1].flatMap((s) => {
       const y02 = 9 * k + i * k, y1 = y02 + k, r = [8.8, 7.6, 5.8, 3.6][i] * k;
-      return roundBand({ axis: 1, mid: [0, C[1] + s * (y02 + y1) * 8, 0], half: k * 8 + 1, a: [r, r], o, ink: (p, q) => i === 0 ? "accent" : i === 2 && hypot35(p, q) > r - 1.3 && turn(p, q, 12) < 0.3 ? "glow" : i === 3 ? "dark" : "body" });
+      return roundBand({ axis: 1, mid: [0, C[1] + s * (y02 + y1) * 8, 0], half: k * 8 + 1, a: [r, r], o, ink: (p, q) => i === 0 ? hypot35(p, q) > r - 1.5 && turn(p, q, 8) < 0.12 ? "whitelight" : "accent" : i === 2 && hypot35(p, q) > r - 1.3 && turn(p, q, 12) < 0.3 ? "glow" : i === 3 ? hypot35(p, q) < 1.1 ? "whitelight" : "dark" : "body" });
     }));
     return [
       ...one(1, 16.1 * k, max39(0.9, 1.05 * k), max39(12, 1.1 * 16 * k), (p, q) => turn(p, q, 12) < 0.3 ? "glow" : turn(p, q, 12) < 0.4 ? "accent" : "dark"),
       ...one(2, 11.7 * k, max39(0.9, 1.1 * k), max39(9, 0.9 * 16 * k), (p, q) => turn(p, q, 8) < 0.12 ? "accent" : "dark"),
       ...st2.bent ? armBands(st2, o) : railCells(st2, o, only !== "mixed"),
-      ...[1, -1].flatMap((a) => [1, -1].flatMap((b2) => [disc4(a * fu * 16, b2 * st2.foot[1] * 16, fy, fy + 16, w0 * 1.7, () => "dark"), disc4(a * fu * 16, b2 * st2.foot[1] * 16, fy + 16, fy + 32, w0 * 1.4, () => "accent")].flat())),
+      ...[1, -1].flatMap((a) => [1, -1].flatMap((b2) => [disc4(a * fu * 16, b2 * st2.foot[1] * 16, fy, fy + 16, w0 * 1.7, (p, q) => hypot35(p, q) > w0 * 1.7 - 1.2 && turn(p, q, 4) < 0.14 ? "whitelight" : "dark"), disc4(a * fu * 16, b2 * st2.foot[1] * 16, fy + 16, fy + 32, w0 * 1.4, () => "accent")].flat())),
       ...disc4(0, 0, y0, y0 + 16, R22, (p, q) => hypot35(p, q) > R22 - 1.2 && turn(p, q, 8) < 0.2 ? "whitelight" : "dark"),
       ...disc4(0, 0, y0 + 16, y0 + 32, R22 - 1, () => "accent"),
       ...disc4(0, 0, y0 + 32, top, 2.5, (p, q, l) => (l - base) % 7 === 5 ? "accent" : hypot35(p, q) < 1.6 ? "glow" : null),
@@ -19950,6 +19950,21 @@ var PlannerCore = (() => {
     const st2 = (full <= SMALL3 ? null : first2(plan, 1, full <= 1.72 ? 0.9 : 0.6)) || first2(bent, full <= 1.72 ? 1 : 0.62, 0.3) || plan(full * 0.6, true);
     return { ...st2, tilt: [0.436, 0.35, 0.27, 0.18, 0.09].find((a) => gapOf(st2, a) >= 0.5) || 0 };
   }
+  function spreadOf(st2) {
+    const k = st2.k, w0 = 2.4 * k, ring5 = 17.7 * k;
+    let u = max40(ring5, st2.foot[0] + w0 * 1.7), v = max40(ring5, st2.foot[1] + w0 * 1.7);
+    if (!st2.bent) {
+      const j = jointOf(k), g2 = (j.r + j.w) * 0.71 + 0.5, out = st2.arm.runs[0][1];
+      return { u: max40(u, st2.arm.at[0] + out + g2), v: max40(v, st2.arm.at[2] + out + g2), feet: [st2.foot] };
+    }
+    const [fu, fv] = st2.foot, bow2 = st2.bent.bow;
+    for (let t = 0; t <= 1; t += 0.05) {
+      const p = (1 - t) ** 2, m = 2 * t * (1 - t), e = t * t * 8.5 * k, w = w0 * 1.3;
+      u = max40(u, p * fu + m * bow2 * fu / fv + e + w);
+      v = max40(v, p * fv + m * bow2 + e + w);
+    }
+    return { u: max40(u, st2.legs + w0 * 1.7), v: max40(v, st2.arc.A + w0), feet: [st2.foot, [st2.legs, fv]] };
+  }
   var art = (b2, key3, make, opt) => b2.fine ? bigGrid(key3, () => make(false), opt) : bigBlocks(key3, () => make(true), opt);
   var middle = (m) => [floor38(m + 0.5), m % 1 ? 0 : 8];
   function layStar(b2, FC, st2, { rise, roof, floorY, single, hung: hung2, base }) {
@@ -19961,7 +19976,7 @@ var PlannerCore = (() => {
     const beam2 = (u, v) => hypot36(u, v - mid2) < 1.2, R22 = max40(3, round9(4.5 * k)), floorC = floorY + (single ? 5 : 4), low = r ? max40(floorC, -9) : 0, from = FC.court ? base ?? 0 : rise + 1, round_ = FC.both || FC.mirrored;
     const [iu, ou] = middle(U), [iv, ov] = middle(mid2), key3 = `${k.toFixed(3)}|${cy}|${foot}|${JSON.stringify(st2.arm || st2.bent)}|${st2.tilt}|${up}|${half3}|${from}|${!!round_}`;
     const sculpt = (id, parts, free) => {
-      const opt = { o: [ou, 0, ov], twin: "z", more: () => starBands(st2, from, [ou, 0, ov], b2.fine ? "mixed" : "").filter((c) => id.includes("air") ? c.j > cy - 18 * k : true), cut: k > 1.1 ? 4 : 2 };
+      const opt = { o: [ou, 0, ov], twin: "z", more: () => starBands(st2, from, [ou, 0, ov], b2.fine ? "mixed" : "").filter((c) => id.includes("air") ? c.j > cy - 13 * k - 1 || hypot36(c.i + 0.5 - ou / 16, c.k + 0.5 - ov / 16) > R22 + 2 : true), cut: k > 1.1 ? 4 : 2 };
       b2.sculpt("Captive star", st2.bent ? art(b2, id, parts, opt) : small6 ? bigMix(id, (plain2) => plain2 ? [] : parts(false), smallNear(st2, opt.o), { ...opt, loose: true, more: () => starBands(st2, from, opt.o, "rails") }) : b2.fine ? bigMix(id, (plain2) => plain2 ? parts(true) : starDress(st2, from, opt.o), dressNear(st2, from, opt.o), { ...opt, loose: true }) : art(b2, id, parts, opt), [iu, 0, iv], free);
     };
     const w0 = 2.4 * k * (up ? 1.95 : 1), solid = [];
@@ -20010,7 +20025,7 @@ var PlannerCore = (() => {
         b2.sculpt("Star collector", art(b2, `collector|${r}|${H2}|${-1 - low}`, (plain2) => collectorParts(0, 16 * (H2 + 1), 16 * (-1 - low), 16 * r + 4, plain2), { o: [ou, 0, ov], twin: "z" }), [iu, low, iv], (u, v, y) => hypot36(u - U, v - mid2) <= r + 0.4 && (!rise || y < -1 || !b2.at(u, v, y)));
       }
     }
-    if (FC.court && base == null) sculpt("star|air|" + key3, (plain2) => starParts(st2, { base: from, round: round_, plain: plain2, o: [ou, 0, ov] }).filter((q) => q.hi[1] > 16 * (cy - 18 * k)), (u, v, y) => !b2.at(u, v, y));
+    if (FC.court && base == null) sculpt("star|air|" + key3, (plain2) => starParts(st2, { base: from, round: round_, plain: plain2, beam: false, o: [ou, 0, ov] }), (u, v, y) => !b2.at(u, v, y));
     else sculpt("star|" + key3, (plain2) => starParts(st2, { base: from, round: round_, plain: plain2, o: [ou, 0, ov] }), (u, v, y) => hypot36(u - U, v - mid2) <= R22 + 1 && y >= from || !b2.at(u, v, y));
     const wr = ceil7(w0) + 3;
     if (rise) for (const su of [-1, 1]) for (const sv of [-1, 1]) for (let y = 0; y <= rise; y++) for (let du = -wr; du <= wr; du++) for (let dv = -wr; dv <= wr; dv++) {
@@ -21219,7 +21234,7 @@ var PlannerCore = (() => {
       if (ways.some((go) => attempt(go))) any2 = true;
     });
     if (!any2) return null;
-    const made7 = floors.filter((f) => mine(f).length);
+    const made8 = floors.filter((f) => mine(f).length);
     const stairs = (f, g2, n) => {
       for (let e = 0; e < n; e++) {
         const from2 = mine(f).filter((q) => apart(q % A2, spots.stair, 26));
@@ -21233,20 +21248,20 @@ var PlannerCore = (() => {
       }
     };
     if (!net) {
-      const g2 = floors[floors.indexOf(made7[0]) + 1];
+      const g2 = floors[floors.indexOf(made8[0]) + 1];
       if (g2 != null) {
-        const p = lay(mine(made7[0]), (c, i, d) => level2(g2)(i) && isEnd(c, i, d), { climb: true, way: 1, port: true, tries: 2 }, false);
+        const p = lay(mine(made8[0]), (c, i, d) => level2(g2)(i) && isEnd(c, i, d), { climb: true, way: 1, port: true, tries: 2 }, false);
         if (p) rest(p[0]);
       }
     } else {
-      for (let n = 1; n < made7.length; n++) stairs(made7[n - 1], made7[n], count2(70));
+      for (let n = 1; n < made8.length; n++) stairs(made8[n - 1], made8[n], count2(70));
       const high = levels.findIndex((q) => q.high);
-      if (high >= 0 && len >= 40 && made7.length) {
-        const f = made7[made7.length - 1], all2 = doors((d, i) => level2(f)(i)), ok = (i) => i === high || level2(f)(i), a = within(all2.filter((e) => apart(e.c, spots.stair, 8)), flip2 ? 0.7 : 0.1, flip2 ? 0.9 : 0.3);
+      if (high >= 0 && len >= 40 && made8.length) {
+        const f = made8[made8.length - 1], all2 = doors((d, i) => level2(f)(i)), ok = (i) => i === high || level2(f)(i), a = within(all2.filter((e) => apart(e.c, spots.stair, 8)), flip2 ? 0.7 : 0.1, flip2 ? 0.9 : 0.3);
         let mid2 = null;
         if (a.length) attempt(() => (mid2 = lay(away3(a), (c, i) => i === high && abs42(along2(c) - 0.5) < 0.06 && used[c] < 2, { climb: true, way: 1, dear: (i) => i === high ? 0 : 10, on: ok })) && lay([mid2[mid2.length - 1]], (c, i, d) => level2(f)(i) && isEnd(c, i, d) && (flip2 ? along2(c) < 0.35 : along2(c) > 0.65), { climb: true, way: -1, dear: (i) => i === high ? 0 : 10, port: true, on: ok }, false));
       }
-      for (const [m, f] of made7.entries()) for (let n = 0, all2 = count2(44); n < all2; n++) {
+      for (const [m, f] of made8.entries()) for (let n = 0, all2 = count2(44); n < all2; n++) {
         const p = (n + 0.5 + m % 2 * 0.35) / all2, q = doors((d, i, c) => level2(f)(i) && d % 2 !== long && abs42(along2(c) - p) * len < 7 && used[c] < 3 && apart(c, spots.branch, 14)), one = q.filter((e) => e.d > 1 === ((n + m) % 2 === 1)), at22 = one.length ? one : q;
         if (at22.length) {
           const way = lay(away3(at22), onRun(f), { on: level2(f), tries: 2 });
@@ -21257,9 +21272,9 @@ var PlannerCore = (() => {
         }
       }
       if (ground) for (let n = 0; n < count2(80); n++) {
-        const from2 = mine(made7[0]).filter((q) => apart(q % A2, spots.foot, 40) && apart(q % A2, spots.stair, 6));
+        const from2 = mine(made8[0]).filter((q) => apart(q % A2, spots.foot, 40) && apart(q % A2, spots.stair, 6));
         if (!from2.length) break;
-        const p = lay(from2, () => true, { toGround: true, climb: true, way: -1, on: level2(made7[0]), tries: 3 }, false);
+        const p = lay(from2, () => true, { toGround: true, climb: true, way: -1, on: level2(made8[0]), tries: 3 }, false);
         if (!p) break;
         keep("foot", p[0]);
         rest(p[0]);
@@ -22230,7 +22245,7 @@ var PlannerCore = (() => {
     const gate2 = /* @__PURE__ */ new Set();
     let side4 = null, bent = false;
     if (district2) {
-      const find2 = (kinds) => {
+      const find3 = (kinds) => {
         const on = (i) => kinds.includes(ground[i]);
         for (const sd of ["S", "N", "E", "W"]) {
           const [n, cell] = SIDES4[sd];
@@ -22247,7 +22262,7 @@ var PlannerCore = (() => {
         return null;
       };
       const mid2 = W2 - 1 >> 1;
-      const best = find2([GROUND.ROAD, GROUND.LINE]) || find2([GROUND.PATH, GROUND.WALK, GROUND.PLAZA]) || { sd: "S", t: mid2 - 2, e: mid2 + 2 };
+      const best = find3([GROUND.ROAD, GROUND.LINE]) || find3([GROUND.PATH, GROUND.WALK, GROUND.PLAZA]) || { sd: "S", t: mid2 - 2, e: mid2 + 2 };
       {
         const [n, cell] = SIDES4[best.sd];
         let a = best.t, b2 = best.e;
@@ -22318,7 +22333,7 @@ var PlannerCore = (() => {
     return true;
   }
   var isSymmetric = (l) => isMirrored(l, "x") && isMirrored(l, "z");
-  var PLACED = [["walkways", "off", /^The catwalks were left out: (no atrium|one of)/], ["raisedRoofs", "off", /^The raised roofs were left out/], ["roofChimneys", "0", /^The chimneys were left out: no room beside/], ["wallPiers", "off", /^The outside piers were left out: no outside/], ["yardPieces", "off", /^The yard pieces were left out/], ["surround", "off", /^What runs round the plot was left out/], ["roofSign", "off", /^The roof sign was left out/], ["railSiding", false, /^The rail siding was left out/], ["controlRoom", "plain", /^The Art Deco control room was left out/]];
+  var PLACED = [["walkways", "off", /^The catwalks were left out: (no atrium|one of)/], ["raisedRoofs", "off", /^The raised roofs were left out/], ["roofChimneys", "0", /^The chimneys were left out: no room beside/], ["wallPiers", "off", /^The outside piers were left out: no outside/], ["yardPieces", "off", /^The yard pieces were left out/], ["surround", "off", /^What runs round the plot was left out/], ["roofSign", "off", /^The roof sign was left out/], ["railSiding", false, /^The rail siding was left out/], ["controlRoom", "plain", /^The Art Deco control room was left out/], ["grandFeature", "off", /^The (captive star was|accelerator rings were) left out: (no roofs|they go)/]];
   function dropUnplaced(S, warnings, lock2 = []) {
     const gone = PLACED.filter(([k, , said]) => !lock2.includes(k) && warnings.some((w) => said.test(w)));
     for (const [k, off] of gone) S[k] = off;
@@ -25486,12 +25501,12 @@ var PlannerCore = (() => {
         if (!plan) continue;
         const T = plans[k].T, along2 = (p, a, b2, out) => ew ? roundCut(p, a, b2, out) : roundCut(roundPlan(p.B, p.A), b2, a, out), reach3 = ceil16(plan.B - w / 2);
         for (let i = 0; i < N2; i++) for (let j = -reach3; j < w + reach3; j++) {
-          const x = ew ? q.x0 + i : q.x0 + j, z = ew ? q.z0 + j : q.z0 + i, a = i + 0.5 - mid2, b2 = j + 0.5 - w / 2, floor57 = own(x, z);
-          if (!floor57 && T(x, z) !== WALL) continue;
+          const x = ew ? q.x0 + i : q.x0 + j, z = ew ? q.z0 + j : q.z0 + i, a = i + 0.5 - mid2, b2 = j + 0.5 - w / 2, floor58 = own(x, z);
+          if (!floor58 && T(x, z) !== WALL) continue;
           const c = along2(plan, a, b2), beside = j === -1 || j === w;
           if (!c) continue;
           const piece2 = c !== "full" && cuts && !beside ? c : null, lay = (y, r, s) => put(x, y, z, r, s);
-          if (!floor57) {
+          if (!floor58) {
             const Y = st2.y, open = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([g2, f]) => outdoors(T(x + g2, z + f)));
             if (v(x, Y, z) && piece2 && open.length && open.every(([g2, f]) => !v(x + g2, Y, z + f))) lay(Y, null, piece2);
             else if (c !== "full" && open.length && open.every(([g2, f]) => whole(pal[v(x + g2, Y, z + f)]))) lay(Y, pal[v(x + open[0][0], Y, z + open[0][1])], null);
@@ -25504,7 +25519,7 @@ var PlannerCore = (() => {
   function planTunnels({ model, cfg, palette: palette2, plans, roleBlock, onFloor, noLights, v, add: add2, inside, heightOf }) {
     if (!tunnelsOn(cfg)) return 0;
     const { W: W2, L, pal, storeys } = model, look2 = tunnelLook(cfg), lit = !noLights, D = palette2.detail, { mat, ink } = blocksOf2(look2, palette2);
-    let made7 = 0;
+    let made8 = 0;
     const runTogether = (list, { P, T, st: st2 }) => {
       const { w, h } = list[0], pad2 = look2 === "shell" ? 16 : 9, net = netOf({ T, SID: P.SID, list, w, kind: look2, pitch: LOOKS3[look2].pitch }), inb = (x, z) => x >= 0 && z >= 0 && x < W2 && z < L, done = /* @__PURE__ */ new Set();
       const gate2 = net.flatMap((s) => [s.gate, ...Object.values(s.gates || {})]).find(Boolean);
@@ -25528,18 +25543,18 @@ var PlannerCore = (() => {
         for (let i = -2; i <= N2 + 1; i++) for (let j = -max56(2, reach3); j < w + max56(2, reach3); j++) {
           const x = ew ? q.x0 + i : q.x0 + j, z = ew ? q.z0 + j : q.z0 + i, id = x + W2 * z;
           if (!inb(x, z) || done.has(id)) continue;
-          const round23 = bay2 && abs56(i + 0.5 - mid2) < plan.A + 1, type = T(x, z), end = i < 0 ? "lo" : i >= N2 ? "hi" : null, edge4 = j < 0 || j >= w;
-          if (!round23 && (j < -2 || j > w + 1) || end && me.ends[end] === "house") continue;
-          const floor57 = street(x, z), wall2 = type === WALL && (i >= -1 && i <= N2 && (round23 || j >= -1 && j <= w)) || type === DOOR && (end ? (i === -1 || i === N2) && !edge4 : j === -1 || j === w);
-          if (floor57 && !own(x, z) || !floor57 && !wall2 && !outdoors(type) || (type === WALL || type === DOOR && !end) && housed(x, z)) continue;
+          const round24 = bay2 && abs56(i + 0.5 - mid2) < plan.A + 1, type = T(x, z), end = i < 0 ? "lo" : i >= N2 ? "hi" : null, edge4 = j < 0 || j >= w;
+          if (!round24 && (j < -2 || j > w + 1) || end && me.ends[end] === "house") continue;
+          const floor58 = street(x, z), wall2 = type === WALL && (i >= -1 && i <= N2 && (round24 || j >= -1 && j <= w)) || type === DOOR && (end ? (i === -1 || i === N2) && !edge4 : j === -1 || j === w);
+          if (floor58 && !own(x, z) || !floor58 && !wall2 && !outdoors(type) || (type === WALL || type === DOOR && !end) && housed(x, z)) continue;
           const near2 = nearCell(net, x, z, w);
-          if (!near2.length && !round23) continue;
+          if (!near2.length && !round24) continue;
           done.add(id);
           const o = j < 0 ? -1 : 1, hatch2 = type === DOOR && !end && (ew ? T(x, z + o) : T(x + o, z)) === DOOR;
           const X = 16 * x, Z = 16 * z;
           const doorH = near2.some((s) => s.ends.lo === "gate" || s.ends.hi === "gate") ? high0 : 0;
-          const pic = round23 ? null : drawNet(near2, { kind: look2, look: LOOKS3[look2], skin: skin[look2], w, h, doorH });
-          const here = round23 ? `bay|${N2}|${flat}|${mid2}|${off}|${step2}|${ew}|${i}|${j}` : near2.map((s) => {
+          const pic = round24 ? null : drawNet(near2, { kind: look2, look: LOOKS3[look2], skin: skin[look2], w, h, doorH });
+          const here = round24 ? `bay|${N2}|${flat}|${mid2}|${off}|${step2}|${ew}|${i}|${j}` : near2.map((s) => {
             const t = s.ew ? X : Z, near3 = look2 === "arcade" ? s.ribs.filter((q2, i2) => (s.ribs[i2 + 1] ?? q2) > t && (s.ribs[i2 - 1] ?? q2) < t + 16) : s.ribs.filter((q2) => q2 > t - pad2 && q2 < t + 16 + pad2);
             return [s.ew ? "x" : "z", s.c - (s.ew ? Z : X), s.lo > t - 17 ? s.lo - t : "", s.hi < t + 33 ? s.hi - t : "", s.flat ? 1 : 0, s.lo > t - 17 ? s.ends.lo : "", s.hi < t + 33 ? s.ends.hi : "", s.cuts.map((c) => {
               const q2 = [c(X, Z), c(X + 16, Z), c(X, Z + 16), c(X + 16, Z + 16)];
@@ -25549,8 +25564,8 @@ var PlannerCore = (() => {
           for (let y = 1; y <= h + (flat ? 0 : 2); y++) {
             const Y = st2.y + y, was = v(x, Y, z);
             if (model.bays.has(x + W2 * (z + L * Y)) || hatch2 && !was) continue;
-            if (!inside(x, Y, z) || was && (floor57 && y <= h || !floor57 && !wall2 || y > h + 1)) continue;
-            const key3 = `net|${look2}|${w}|${h}|${here}|${y}`, f = round23 ? (a, b2, c) => old(16 * i + (ew ? a : c) + 0.5, 16 * j + (ew ? c : a) + 0.5 - 8 * w, 16 * (y - 1) + b2 + 0.5) : (a, b2, c) => pic(X + a + 0.5, 16 * (y - 1) + b2 + 0.5, Z + c + 0.5);
+            if (!inside(x, Y, z) || was && (floor58 && y <= h || !floor58 && !wall2 || y > h + 1)) continue;
+            const key3 = `net|${look2}|${w}|${h}|${here}|${y}`, f = round24 ? (a, b2, c) => old(16 * i + (ew ? a : c) + 0.5, 16 * j + (ew ? c : a) + 0.5 - 8 * w, 16 * (y - 1) + b2 + 0.5) : (a, b2, c) => pic(X + a + 0.5, 16 * (y - 1) + b2 + 0.5, Z + c + 0.5);
             if (!inBlock(key3, f)) {
               if (was || type === DOOR) add2(x, Y, z, "tunnels", "Tunnel", "none", () => ({ at: () => null }), { clear: true, outside: true });
               continue;
@@ -25573,9 +25588,9 @@ var PlannerCore = (() => {
         if (!alike.has(key3)) alike.set(key3, []);
         alike.get(key3).push(q);
       }
-      for (const list of alike.values()) made7 += runTogether(list, { P, T, st: st2 });
+      for (const list of alike.values()) made8 += runTogether(list, { P, T, st: st2 });
     });
-    return made7;
+    return made8;
   }
 
   // ../../docs/js/vaults.js
@@ -26191,8 +26206,8 @@ var PlannerCore = (() => {
     };
   }
   function drawn4(faces, m, lamp2) {
-    const f = faces.map(([s, kind, cols, rows, c, r, floor57], i) => ({ s, floor: floor57, ink: m.tints[2 * i], line: m.tints[2 * i + 1], q: picture(kind, cols, rows), c: 16 * c, r: 16 * r }));
-    const pixel2 = ({ s, q, c, r, floor: floor57 }, x, y, z) => q.px[c + across3(s, x, z) + q.W * (r + (floor57 ? 15 - depth(s, x, z) : 15 - y))];
+    const f = faces.map(([s, kind, cols, rows, c, r, floor58], i) => ({ s, floor: floor58, ink: m.tints[2 * i], line: m.tints[2 * i + 1], q: picture(kind, cols, rows), c: 16 * c, r: 16 * r }));
+    const pixel2 = ({ s, q, c, r, floor: floor58 }, x, y, z) => q.px[c + across3(s, x, z) + q.W * (r + (floor58 ? 15 - depth(s, x, z) : 15 - y))];
     const lit = lamp2 || m.lamp !== m.line && f.some(({ q, c, r }) => {
       for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (shines(q.px[c + x + q.W * (r + y)])) return true;
       return false;
@@ -26369,27 +26384,27 @@ var PlannerCore = (() => {
         const { area, box: b2 } = P.spaces[r];
         return (area | 0) + (b2 ? 3 * Math.min(b2.x0, W2 - 1 - b2.x1) + 7 * Math.min(b2.z0, L - 1 - b2.z1) : 0);
       };
-      const made7 = /* @__PURE__ */ new Map();
+      const made8 = /* @__PURE__ */ new Map();
       const placeOf = (s, list) => {
         const k2 = s === "S" || s === "N" ? 0 : 1, off = list[0][k2] + list[list.length - 1][k2] - (k2 ? L : W2) + 1;
         return { far: Math.abs(off) >> 3, way: !off ? "=" : off < 0 === (s === "S" || s === "W") ? "" : "<" };
       };
-      const draw = (grp, what, s, list, y1, rows, kind, sp, floor57, ok) => list.forEach(([x, z], c) => {
+      const draw = (grp, what, s, list, y1, rows, kind, sp, floor58, ok) => list.forEach(([x, z], c) => {
         for (let r = 0; r < rows; r++) {
           if (ok && !ok(x, y1 - r, z)) continue;
-          const y = y1 - r, k2 = `${x},${y},${z}`, face = [s, kind, list.length, rows, c, r, ...floor57 ? [1] : []];
+          const y = y1 - r, k2 = `${x},${y},${z}`, face = [s, kind, list.length, rows, c, r, ...floor58 ? [1] : []];
           if (!inked(face)) continue;
-          if (!made7.has(k2)) made7.set(k2, { x, y, z, grp, what, sps: [], faces: [] });
-          made7.get(k2).faces.push(face);
-          made7.get(k2).sps.push(sp);
+          if (!made8.has(k2)) made8.set(k2, { x, y, z, grp, what, sps: [], faces: [] });
+          made8.get(k2).faces.push(face);
+          made8.get(k2).sps.push(sp);
         }
       });
       const place2 = () => {
-        for (const { x, y, z, grp, what, sps, faces, mat } of made7.values()) if (!has(x, y, z)) {
+        for (const { x, y, z, grp, what, sps, faces, mat } of made8.values()) if (!has(x, y, z)) {
           const inks2 = sps.map((sp) => grp === "medals" ? medalInk(sp) : grp === "borders" ? lineOf(sp).find((q, i) => i || !is(mat || p(x, y, z), q)) : inkOn(p(x, y, z), sp)), lines3 = sps.map((sp) => roleBlock(grp === "grooves" ? "trim" : "bar", sp));
           add2(x, y, z, grp, what, `${faces.map((f) => f.join()).join(";")}|${lit}|${!!mat}`, (m) => ({ at: drawn4(faces, lit ? m : { ...m, lamp: m.line }, !!mat) }), { ...mat && { mat, any: true }, ink: inks2[0], line: lines3[0], tints: sps.flatMap((_, i) => [inks2[i], lines3[i]]) });
         }
-        made7.clear();
+        made8.clear();
       };
       const walls = (f) => {
         for (const [s, dx, dz] of SIDES2) for (let c = 0; c < (dx ? W2 : L); c++) {
@@ -26821,7 +26836,7 @@ var PlannerCore = (() => {
               return !g2 ? m.body : g2 === "rim" ? m.frame : g2 === "lead" ? y > 12 ? m.block("black") : glow : y > 13 ? m.block(`tint${g2[0].toUpperCase()}${g2.slice(1)}`) : glow;
             } };
           }, { ...mat && { mat, any: true }, ink: medalInk(r) });
-          else for (const [x, z, face, mat] of list) made7.set(`${x},${Y},${z}`, { x, y: Y, z, mat, grp: "medals", what: "a floor medallion", sps: [r], faces: [face] });
+          else for (const [x, z, face, mat] of list) made8.set(`${x},${Y},${z}`, { x, y: Y, z, mat, grp: "medals", what: "a floor medallion", sps: [r], faces: [face] });
           break;
         }
       });
@@ -27025,7 +27040,7 @@ var PlannerCore = (() => {
             }
           });
         });
-        for (const e of faces.values()) if (!made7.has(`${e.x},${e.y},${e.z}`)) add2(e.x, e.y, e.z, "panels", rust ? "a rust panel" : "a panel moulding", (rust ? "rust|" : "") + e.faces.map((f) => f.join(":")).join("|"), (m) => ({ at: (rust ? rusted : panel)(e.faces, m) }));
+        for (const e of faces.values()) if (!made8.has(`${e.x},${e.y},${e.z}`)) add2(e.x, e.y, e.z, "panels", rust ? "a rust panel" : "a panel moulding", (rust ? "rust|" : "") + e.faces.map((f) => f.join(":")).join("|"), (m) => ({ at: (rust ? rusted : panel)(e.faces, m) }));
         place2();
       }
       const pattern = cfg.bandPattern, tech = pattern === "mix" || pattern === "own" || BAND_NAMES.includes(pattern);
@@ -27135,9 +27150,9 @@ var PlannerCore = (() => {
             const n = y - y0 + 1, sp = SIDES2.map(([, dx, dz]) => sid(x + dx, z + dz)).filter((q) => q >= 0).sort((a, b2) => design(a) - design(b2))[0] ?? null;
             for (let c = y0; c <= y; c++) for (const q of carvedSides(x, c, z)) {
               const k2 = `${x},${c},${z}`;
-              if (!made7.has(k2)) made7.set(k2, { x, y: c, z, grp: "grooves", what: "a tech strip", sps: [], faces: [] });
-              made7.get(k2).sps.push(sp);
-              made7.get(k2).faces.push([q, `column:${sp == null ? 0 : design(sp) % COLUMN_COUNT}`, 1, n, 0, y - c]);
+              if (!made8.has(k2)) made8.set(k2, { x, y: c, z, grp: "grooves", what: "a tech strip", sps: [], faces: [] });
+              made8.get(k2).sps.push(sp);
+              made8.get(k2).faces.push([q, `column:${sp == null ? 0 : design(sp) % COLUMN_COUNT}`, 1, n, 0, y - c]);
             }
             continue;
           }
@@ -28150,24 +28165,118 @@ var PlannerCore = (() => {
     return out.map((g2) => g2[1]);
   }
 
+  // ../../docs/js/gigasite.js
+  var { abs: abs59, ceil: ceil18, floor: floor54, hypot: hypot50, max: max59, min: min55, round: round20, sqrt: sqrt22 } = Math;
+  var starFits = (S) => {
+    const s = STYLES[S.style] || {};
+    return !s.factory && !s.pyramid && !s.tomb && !s.necropolis && !["tower", "village", "suburb"].includes(S.style);
+  };
+  var starOn = (S) => starFits(S) && featureOf(S) === "star";
+  var LEAST2 = 0.48;
+  var NEAR2 = 9;
+  function frameFor(a, [eu, ev], mirrored2) {
+    const odd2 = (n, e) => {
+      const r = max59(7, round20(n));
+      return r % 2 === (e ? 0 : 1) ? r : r + 1;
+    }, wide2 = odd2(1.4 * a, ev), len = odd2(1.4 * a, eu), d = 2 * (a - wide2 / 2 - 1), mid2 = (len - 1) / 2;
+    return { wide: wide2, len, d, ends: [mid2 - 1.7 * a, mid2 + 1.7 * a], shut: true, both: mirrored2 || eu, mirrored: mirrored2, pads: [], frames: [], gw: 0, a: 0, c: -1 };
+  }
+  var made7 = /* @__PURE__ */ new Map();
+  var starFor = (a, even, mirrored2) => {
+    const key3 = `${a}|${even}|${mirrored2}`;
+    if (!made7.has(key3)) {
+      const fc = frameFor(a, even, mirrored2);
+      const st2 = starOf(fc, 0, null, 0);
+      made7.set(key3, { fc, st: st2, spread: spreadOf(st2) });
+    }
+    return made7.get(key3);
+  };
+  var starRoom = (W2, L) => {
+    let top = 0;
+    for (let a = NEAR2; a <= min55(W2, L) / 2; a += 1) top = max59(top, starFor(a, [false, false], false).st.top);
+    return top;
+  };
+  function starSite(site) {
+    const { W: W2, L, tops } = site, all2 = [];
+    for (let z = NEAR2; z < L - NEAR2; z++) for (let x = NEAR2; x < W2 - NEAR2; x++) if ((x + z) % 2 === 0) all2.push({ x, z, rank: 1 - 0.3 * hypot50(x - (W2 - 1) / 2, z - (L - 1) / 2) / max59(W2, L) });
+    const over = find2(site, site.spots) || find2(site, all2.filter((q) => tops[q.x + W2 * q.z] > 0)), air = find2(site, [{ x: (W2 - 1) / 2, z: (L - 1) / 2, rank: 1 }, ...all2], true);
+    return over && !(air && air.score > over.score * 1.7) ? over : air;
+  }
+  function find2({ W: W2, L, tops, flat, axes: axes3 }, spots, air = false) {
+    const at7 = (x, z) => x + W2 * z, inb = (x, z) => x >= 0 && z >= 0 && x < W2 && z < L, same3 = (p, q) => abs59(p - q) < 0.01, cx = (W2 - 1) / 2, cz = (L - 1) / 2, sx = axes3.includes("x"), sz = axes3.includes("z");
+    const all2 = /* @__PURE__ */ new Map();
+    for (const s of spots) for (const [x, z] of [[s.x, s.z], ...sx ? [[cx, s.z]] : [], ...sz ? [[s.x, cz]] : [], ...sx && sz ? [[cx, cz]] : []]) {
+      const X = sx && same3(x, cx) ? x : floor54(x + (x > cx ? 0 : 0.5)), Z = sz && same3(z, cz) ? z : floor54(z + (z > cz ? 0 : 0.5)), on = (sx && same3(X, cx) ? 1 : 0) + (sz && same3(Z, cz) ? 1 : 0), rank = s.rank * (1 + 0.3 * on), key3 = X + "," + Z;
+      if (!all2.has(key3) || all2.get(key3).rank < rank) all2.set(key3, { X, Z, rank });
+    }
+    const disc4 = (x, z, r, f) => {
+      for (let c = ceil18(z - r); c <= z + r; c++) for (let a = ceil18(x - r); a <= x + r; a++) if (hypot50(a - x, c - z) <= r) {
+        if (!f(a, c)) return false;
+      }
+      return true;
+    };
+    let best = null;
+    for (const { X, Z, rank } of all2.values()) {
+      if (!inb(round20(X), round20(Z))) continue;
+      const mu = sx && same3(X, cx), mv = sz && same3(Z, cz), images = [[false, false], ...sx && !mu ? [[true, false]] : [], ...sz && !mv ? [[false, true]] : [], ...sx && !mu && sz && !mv ? [[true, true]] : []];
+      const shared = rank / sqrt22(images.length), y0 = tops[at7(round20(X), round20(Z))];
+      if (!air && y0 < 0) continue;
+      for (let a = floor54(min55(W2, L) / 2); a >= NEAR2; a--) {
+        const { fc, st: st2, spread: spread3 } = starFor(a, [X % 1 !== 0, Z % 1 !== 0], axes3.length > 0), { k } = st2;
+        if (k < LEAST2) break;
+        if (best && k * shared <= best.score) break;
+        if (X - spread3.u < 0 || X + spread3.u > W2 - 1 || Z - spread3.v < 0 || Z + spread3.v > L - 1) continue;
+        const w = 2.4 * k, all3 = spread3.feet.flatMap(([u, v]) => [[u, v], [u, -v], [-u, v], [-u, -v]]), reach3 = max59(...spread3.feet.flat()) + w, wide2 = max59(spread3.u, spread3.v) + 2;
+        if (images.some(([ix, iz]) => (!ix || abs59(X - cx) < wide2) && (!iz || abs59(Z - cz) < wide2) && (ix || iz))) continue;
+        const y = air ? max59(...all3.map(([u, v]) => tops[at7(round20(X + u), round20(Z + v))])) : y0;
+        if (y < 1) continue;
+        if (!air && !disc4(X, Z, max59(3, 4.5 * k) + 1, (x, z) => inb(x, z) && tops[at7(x, z)] === y && flat(x, z, true))) continue;
+        let ok = true;
+        for (const [u, v] of all3) if (ok) {
+          let n = 0, bad3 = 0;
+          ok = disc4(X + u, Z + v, w, (x, z) => {
+            n++;
+            if (!inb(x, z) || tops[at7(x, z)] < y - 8 || tops[at7(x, z)] > y + 1) return false;
+            if (tops[at7(x, z)] > y || !flat(x, z)) bad3++;
+            return true;
+          }) && bad3 <= n * 0.12;
+        }
+        if (!ok) continue;
+        for (let z = ceil18(Z - reach3 * 1.35); ok && z <= Z + reach3 * 1.35; z++) for (let x = ceil18(X - reach3 * 1.35); x <= X + reach3 * 1.35; x++) if (inb(x, z) && tops[at7(x, z)] > y + (abs59(x - X) <= reach3 && abs59(z - Z) <= reach3 ? 2 : 3 + 5 * k)) {
+          ok = false;
+          break;
+        }
+        if (!ok) continue;
+        const mid2 = (fc.len - 1) / 2, vid = (fc.wide - 1) / 2;
+        const R6 = max59(3, 4.5 * k) + 1;
+        best = { score: k * shared, st: st2, fc, y, air, ground: air && disc4(X, Z, R6, (x, z) => inb(x, z) && tops[at7(x, z)] < 0), x: X, z: Z, cells: images.map(([ix, iz]) => (u, v) => {
+          const x = X + u - mid2, z = Z + v - vid;
+          return [ix ? W2 - 1 - x : x, iz ? L - 1 - z : z];
+        }) };
+        break;
+      }
+    }
+    return best;
+  }
+
   // ../../docs/js/deco-room.js
-  var { abs: abs59, atan2: atan239, cos: cos30, floor: floor54, hypot: hypot50, max: max59, min: min55, round: round20, sin: sin36, PI: PI40 } = Math;
+  var { abs: abs60, atan2: atan239, cos: cos30, floor: floor55, hypot: hypot51, max: max60, min: min56, round: round21, sin: sin36, PI: PI40 } = Math;
   var turned2 = (parts, K, dir) => dir > 0 ? parts : parts.map((q) => mirrored(K * 8, [q])[1]);
   var desk2 = (n, dir, metal) => bigGrid(`decodesk|${n}|${dir}|${metal}`, () => {
     const A2 = n * 8 - 3, B3 = 60, Z = 62, W2 = 24;
     const body = { lo: [-A2, 0, 0], hi: [A2, 27, Z], at: (x, y, z) => {
-      const v = Z - z, r = hypot50(x, v), e = hypot50(x / A2, v / B3);
+      const v = Z - z, r = hypot51(x, v), e = hypot51(x / A2, v / B3);
       if (e > 1 || e < 0.05) return null;
       const d = r / e - r, g2 = atan239(x * B3 / A2, v) * (A2 + B3) / 2;
       if (d > W2) return null;
       if (y < 3) return d > 4 && d < W2 - 6 ? "dark" : null;
       const top = d < 5 ? 25 : 20 - (d - 5) * 0.34;
       if (y > top) return null;
-      if (d < 5) return y > 23 || y < 5 ? metal : d < 2 ? y > 12 && y < 14 ? metal : abs59(g2 % 8) < 2 ? null : "pale" : d > 3.6 && y > 20 ? abs59(g2 % 12) < 4 ? "whitelight" : "dark" : "pale";
+      if (d < 5) return y > 23 || y < 5 ? metal : d < 2 ? y > 12 && y < 14 ? metal : abs60(g2 % 8) < 2 ? null : "pale" : d > 3.6 && y > 20 ? abs60(g2 % 12) < 4 ? "whitelight" : "dark" : "pale";
       if (d > W2 - 4 && y < top - 4) return null;
       if (y < top - 1.3) return d > W2 - 2 ? metal : "brown";
       if (d > W2 - 2.5 || d < 6.5) return metal;
-      const k = floor54(g2 / 4 + 400), row = floor54((d - 7) / 3.6), here = abs59(g2 / 4 + 400 - k - 0.5) < 0.3 && (d - 7) / 3.6 - row < 0.62;
+      const k = floor55(g2 / 4 + 400), row = floor55((d - 7) / 3.6), here = abs60(g2 / 4 + 400 - k - 0.5) < 0.3 && (d - 7) / 3.6 - row < 0.62;
       return here && k % 6 > 0 ? ["greenlight", "pale", "amberlight", "pale", "redlight", "greenlight", "pale"][(k * 3 + row * 2) % 7] : "dark";
     } };
     const chair = [lathe2(0, 52, [[0, 6], [1.5, 6], [2, 1.4], [8, 1.4], [9, 5]], metal), block(-6, 6, 9, 12, 46, 58, "red"), limb([[-5, 11, 59, 1.6], [-5, 24, 61, 1.6]], "red"), limb([[5, 11, 59, 1.6], [5, 24, 61, 1.6]], "red"), block(-5, 5, 13, 25, 58.5, 61.5, "red"), ...[-7, 7].map((x) => bar([x, 15, 49], [x, 15, 58], 1, metal))];
@@ -28178,32 +28287,32 @@ var PlannerCore = (() => {
     const H2 = h * 16 - 2, face = 7, at7 = H2 - 22;
     return turned2([
       // fluted pilasters, a stepped head with a fan of gold, and a black foot
-      ...[-1, 1].flatMap((s) => [block(min55(s * 12.5, s * 16), max59(s * 12.5, s * 16), 5, H2 - 8, 0, 9, (x, y, z) => z > 8 && floor54(abs59(x)) % 2 ? null : metal)]),
+      ...[-1, 1].flatMap((s) => [block(min56(s * 12.5, s * 16), max60(s * 12.5, s * 16), 5, H2 - 8, 0, 9, (x, y, z) => z > 8 && floor55(abs60(x)) % 2 ? null : metal)]),
       block(-16, 16, 0, 5, 0, 10, "dark"),
       block(-16, 16, H2 - 8, H2 - 5, 0, 10, metal),
       block(-12, 12, H2 - 5, H2 - 2, 0, 8, "pale"),
       block(-8, 8, H2 - 2, H2, 0, 7, metal),
-      ...[-2, -1, 0, 1, 2].map((i) => bar([0, at7 + 3, face + 0.6], [i * 4.6, H2 - 9 - abs59(i) * 1.2, face + 0.6], 0.7, metal)),
+      ...[-2, -1, 0, 1, 2].map((i) => bar([0, at7 + 3, face + 0.6], [i * 4.6, H2 - 9 - abs60(i) * 1.2, face + 0.6], 0.7, metal)),
       ball(0, at7 + 3, face, 2.4, 2.4, 2, "amberlight"),
       ...k % 2 ? dial3(0, at7 - 9, 8, face + 0.9, 0.9 + k, metal) : [-5.8, 5.8].flatMap((x, i) => dial3(x, at7 - 6, 4.8, face + 0.9, 2.2 - i * 1.3, metal)),
       // lamps in a row, and under them the switches
       ...[-9, -5.4, -1.8, 1.8, 5.4, 9].map((x, i) => block(x - 1, x + 1, 21, 23, face, face + 1.4, ["greenlight", "greenlight", "amberlight", "greenlight", "redlight", "greenlight"][(i + k) % 6])),
       ...[-8, 0, 8].flatMap((x, i) => [block(x - 2.5, x + 2.5, 9, 18, face, face + 0.9, "dark"), bar([x, 11, face + 1.5], [x, 16, face + ((i + k) % 3 ? 2 : 4)], 0.8, "copper"), ball(x, 16.5, face + ((i + k) % 3 ? 2.2 : 4.4), 1.2, 1.2, 1.2, "red")]),
-      block(-12.5, 12.5, 5, H2 - 8, 0, face, (x, y, z) => z > face - 1 && (abs59(x) > 11.5 || y < 6 || y > H2 - 9.2 || y > 19 && y < 20) ? metal : "pale")
+      block(-12.5, 12.5, 5, H2 - 8, 0, face, (x, y, z) => z > face - 1 && (abs60(x) > 11.5 || y < 6 || y > H2 - 9.2 || y > 19 && y < 20) ? metal : "pale")
     ], 1, dir);
   }, { cut: 1, o: [0, 0, 0] });
   var ceiling = (n, m, metal) => bigGrid(`decoceiling|${n}|${m}|${metal}`, () => {
-    const A2 = n * 8, B3 = m * 8, step2 = (d, y, ink) => ({ lo: [-A2, y, -B3], hi: [A2, 16, B3], at: (x, q, z) => min55(A2 - abs59(x), B3 - abs59(z)) < d ? ink : null }), a = A2 - 20, b2 = B3 - 20, cx = max59(1, round20(a / 20)), cz = max59(1, round20(b2 / 20)), near2 = (v, l, c) => {
+    const A2 = n * 8, B3 = m * 8, step2 = (d, y, ink) => ({ lo: [-A2, y, -B3], hi: [A2, 16, B3], at: (x, q, z) => min56(A2 - abs60(x), B3 - abs60(z)) < d ? ink : null }), a = A2 - 20, b2 = B3 - 20, cx = max60(1, round21(a / 20)), cz = max60(1, round21(b2 / 20)), near2 = (v, l, c) => {
       const t = (v + l) / (2 * l / c);
-      return abs59(t - round20(t)) * 2 * l / c;
+      return abs60(t - round21(t)) * 2 * l / c;
     };
     return [
       step2(4, 6, metal),
       step2(8, 10, "pale"),
       step2(14, 13, metal),
       { lo: [-a - 2, 10, -b2 - 2], hi: [a + 2, 16, b2 + 2], at: (x, y, z) => {
-        const e = min55(near2(x, a, cx), near2(z, b2, cz));
-        return abs59(x) > a || abs59(z) > b2 || e < 1.1 ? metal : y > 14 ? "whitelight" : null;
+        const e = min56(near2(x, a, cx), near2(z, b2, cz));
+        return abs60(x) > a || abs60(z) > b2 || e < 1.1 ? metal : y > 14 ? "whitelight" : null;
       } }
     ];
   }, { cut: 2, o: [n % 2 ? 8 : 0, 0, m % 2 ? 8 : 0], twin: "xz" });
@@ -28214,12 +28323,12 @@ var PlannerCore = (() => {
     };
     const shape = (s) => b2.ac ? s : null, set2 = (u, v, y, name2, s) => b2.put(u, V(v), y, name2, null, shape(s));
     for (let u = 0; u < n; u++) for (let v = 0; v < m; v++) {
-      const e = min55(u, v, n - 1 - u, m - 1 - v), q = abs59(u - c) + abs59(v - (m - 1) / 2);
-      tint(u, v, e === 0 ? "frame" : e === 1 ? "accent" : floor54(q + 0.5) % 3 === 0 ? "accent" : "base");
+      const e = min56(u, v, n - 1 - u, m - 1 - v), q = abs60(u - c) + abs60(v - (m - 1) / 2);
+      tint(u, v, e === 0 ? "frame" : e === 1 ? "accent" : floor55(q + 0.5) % 3 === 0 ? "accent" : "base");
     }
-    const h = min55(4, high - 1), bays2 = [];
+    const h = min56(4, high - 1), bays2 = [];
     if (h >= 3) for (let i = 0; i < n / 4; i++) {
-      const r = floor54(n / 2) - 2 - 2 * i;
+      const r = floor55(n / 2) - 2 - 2 * i;
       if (r < 1) break;
       const pairs = [r, n - 2 - r];
       if (pairs.every((u) => all2(u, u + 1, 0, 0, h) && backed(u) && backed(u + 1))) for (const u of new Set(pairs)) bays2.push([u, i]);
@@ -28238,12 +28347,12 @@ var PlannerCore = (() => {
         set2(u + s, 0, h, "steel", k.wedge(0, -1));
       }
     }
-    const wide2 = min55(n % 2 ? 11 : 12, n - 6), v0 = 3, d0 = (n - wide2) / 2;
+    const wide2 = min56(n % 2 ? 11 : 12, n - 6), v0 = 3, d0 = (n - wide2) / 2;
     if (wide2 >= 7 && m >= 8 && all2(d0, d0 + wide2 - 1, v0, v0 + 3, 2)) {
       got.desk = 1;
       if (b2.fine) b2.sculpt("Control desk", desk2(wide2, dir, metal), [n % 2 ? c : n / 2, 1, dir > 0 ? v0 : m - v0 - 4], () => true);
       else for (let u = d0; u < d0 + wide2; u++) for (let v = v0; v < v0 + 4; v++) {
-        const e = min55(u - d0, d0 + wide2 - 1 - u), i = u < c ? -1 : 1, r = v - v0;
+        const e = min56(u - d0, d0 + wide2 - 1 - u), i = u < c ? -1 : 1, r = v - v0;
         if (e > 0 && r > 0) continue;
         if (e === 0 && r === 0) {
           set2(u, v, 1, "steel", k.prism(-i, 1));
@@ -28252,7 +28361,7 @@ var PlannerCore = (() => {
         }
         if (!r) {
           set2(u, v, 1, "steel");
-          set2(u, v, 2, abs59(u - c) < 1 || round20(abs59(u - c)) % 3 === 0 ? "glow" : "dark", k.wedge(0, -1));
+          set2(u, v, 2, abs60(u - c) < 1 || round21(abs60(u - c)) % 3 === 0 ? "glow" : "dark", k.wedge(0, -1));
         } else {
           set2(u, v, 1, "steel");
           set2(u, v, 2, "dark", k.wedge(i, 0));
@@ -28262,7 +28371,7 @@ var PlannerCore = (() => {
     if (high >= 5) {
       if (b2.fine) b2.sculpt("Ceiling of light", ceiling(n, m, metal), [n % 2 ? c : n / 2, high, m % 2 ? (m - 1) / 2 : m / 2], (u, v, y) => !b2.at(u, v, y));
       else for (let u = 0; u < n; u++) for (let v = 0; v < m; v++) {
-        const e = min55(u, v, n - 1 - u, m - 1 - v);
+        const e = min56(u, v, n - 1 - u, m - 1 - v);
         if (b2.at(u, V(v), high)) continue;
         if (e === 0) {
           const i = u === 0 ? -1 : u === n - 1 ? 1 : 0, j = v === 0 ? -1 : v === m - 1 ? 1 : 0;
@@ -28274,7 +28383,7 @@ var PlannerCore = (() => {
   }
 
   // ../../docs/js/fitshapes.js
-  var { abs: abs60, exp, max: max60, min: min56 } = Math;
+  var { abs: abs61, exp, max: max61, min: min57 } = Math;
   var KINDS = [SHAPE.roof, SHAPE.roofOuter, SHAPE.roofInner, SHAPE.bevelOuter, SHAPE.bevelInner, SHAPE.a1, SHAPE.a2, SHAPE.b1, SHAPE.b2, SHAPE.b3, SHAPE.c1, SHAPE.c2, SHAPE.c3, SHAPE.c4, SHAPE.slab];
   var DIRS5 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
   var BITS = new Uint8Array(65536);
@@ -28424,17 +28533,17 @@ var PlannerCore = (() => {
   }
 
   // ../../docs/js/yard-art.js
-  var { PI: PI41, abs: abs61, cos: cos31, hypot: hypot51, max: max61, min: min57, round: round21, sin: sin37, sqrt: sqrt22 } = Math;
+  var { PI: PI41, abs: abs62, cos: cos31, hypot: hypot52, max: max62, min: min58, round: round22, sin: sin37, sqrt: sqrt23 } = Math;
   var TAU6 = 2 * PI41;
   function towerOf(D) {
-    const R6 = (D - 1) / 2 + 0.5, legs2 = D > 13 ? 4 : 3, h = round21(1.34 * D), neck = 0.6 * (R6 - 0.6), yn = legs2 + (h - legs2) * 0.74, c = (yn - legs2) / sqrt22(((R6 - 0.6) / neck) ** 2 - 1);
-    return { D, R: R6, legs: legs2, h, at: (y) => neck * sqrt22(1 + ((y - yn) / c) ** 2) };
+    const R6 = (D - 1) / 2 + 0.5, legs2 = D > 13 ? 4 : 3, h = round22(1.34 * D), neck = 0.6 * (R6 - 0.6), yn = legs2 + (h - legs2) * 0.74, c = (yn - legs2) / sqrt23(((R6 - 0.6) / neck) ** 2 - 1);
+    return { D, R: R6, legs: legs2, h, at: (y) => neck * sqrt23(1 + ((y - yn) / c) ** 2) };
   }
   function towerParts(t) {
     const { R: R6, legs: legs2, h, at: at7 } = t, u = 16, Y = (y) => y * u - 8, prof = (off, n2 = 14) => Array.from({ length: n2 + 1 }, (_, i) => {
       const y = legs2 + (h - legs2) * i / n2;
       return [Y(y), at7(y) * u + off];
-    }), foot = at7(legs2) * u, top = at7(h) * u, n = 2 * round21(R6 * 1.35);
+    }), foot = at7(legs2) * u, top = at7(h) * u, n = 2 * round22(R6 * 1.35);
     const r = (y) => at7((y + 8) / u) * u;
     return [
       // the gallery round the top, its railing and its lamps
@@ -28450,11 +28559,11 @@ var PlannerCore = (() => {
       // a ladder up each end, standing off the shell
       ...[1, -1].flatMap((s) => [-4, 4].map((z) => limb(Array.from({ length: 11 }, (_, i) => {
         const y = Y(legs2 - 2.4 + (h - legs2 + 2) * i / 10);
-        return [s * (r(max61(y, Y(legs2))) + 8), y, z, 1.7];
+        return [s * (r(max62(y, Y(legs2))) + 8), y, z, 1.7];
       }), "dark"))),
-      ...[1, -1].map((s) => ({ lo: [s > 0 ? 0 : -foot - 11, Y(legs2 - 2.4), -4], hi: [s > 0 ? foot + 11 : 0, Y(h) - 8, 4], at: (x, y, z) => abs61(z) < 4 && wrap(y / 8) < 0.26 && abs61(abs61(x) - r(max61(y, Y(legs2))) - 8) < 2 ? "iron" : null })),
+      ...[1, -1].map((s) => ({ lo: [s > 0 ? 0 : -foot - 11, Y(legs2 - 2.4), -4], hi: [s > 0 ? foot + 11 : 0, Y(h) - 8, 4], at: (x, y, z) => abs62(z) < 4 && wrap(y / 8) < 0.26 && abs62(abs62(x) - r(max62(y, Y(legs2))) - 8) < 2 ? "iron" : null })),
       // what shows down the top and through the legs: the packing with its light
-      { ...lathe2(0, 0, [[Y(legs2) + 10, foot - 9], [Y(legs2) + 18, foot - 9]], (x, y, z) => wrap(x / 16) < 0.3 || wrap(z / 16) < 0.3 ? "dark" : hypot51(x, z) < foot * 0.5 && wrap(x / 64 + 0.5) < 0.3 && wrap(z / 64 + 0.5) < 0.3 ? "glow" : "iron"), coarse: true },
+      { ...lathe2(0, 0, [[Y(legs2) + 10, foot - 9], [Y(legs2) + 18, foot - 9]], (x, y, z) => wrap(x / 16) < 0.3 || wrap(z / 16) < 0.3 ? "dark" : hypot52(x, z) < foot * 0.5 && wrap(x / 64 + 0.5) < 0.3 && wrap(z / 64 + 0.5) < 0.3 ? "glow" : "iron"), coarse: true },
       lathe2(0, 0, prof(-9), "none"),
       // the shell: rings where one pour of it meets the next, fine ribs, a band of the accent under the rim
       lathe2(0, 0, [[Y(h) - 10, top + 2], [Y(h), top + 2]], "ash"),
@@ -28469,23 +28578,23 @@ var PlannerCore = (() => {
         return limb([[cos31(b2) * (R6 * u - 9), 0, sin37(b2) * (R6 * u - 9), 4], [cos31(a) * (foot - 4), Y(legs2) + 2, sin37(a) * (foot - 4), 3.6]], "ash");
       })),
       { lo: [-R6 * u, -8, -R6 * u], hi: [R6 * u, 6, R6 * u], at: (x, y, z) => {
-        const q = hypot51(x, z);
+        const q = hypot52(x, z);
         return q > R6 * u || q < R6 * u - 16 ? null : y > 3 ? "dark" : wrap(y / 8) < 0.2 ? "ash" : "pale";
       } }
     ];
   }
   function tapers(D) {
-    const { legs: legs2, h, at: at7 } = towerOf(D), foot = round21(at7(legs2) - 0.5) + 0.5, neck = round21(at7(h * 0.8) - 0.5) + 0.5, drop = foot - neck, wide2 = round21((foot + neck) / 2 * 0.414 - 0.5) + 0.5, room2 = h - 6 - legs2 - drop;
+    const { legs: legs2, h, at: at7 } = towerOf(D), foot = round22(at7(legs2) - 0.5) + 0.5, neck = round22(at7(h * 0.8) - 0.5) + 0.5, drop = foot - neck, wide2 = round22((foot + neck) / 2 * 0.414 - 0.5) + 0.5, room2 = h - 6 - legs2 - drop;
     const gap2 = Array.from({ length: drop }, (_, i) => i * (i + 1) / 2), sum = gap2.reduce((a2, b2) => a2 + b2, 0) + drop, lean = /* @__PURE__ */ new Set();
     let y = legs2, g2 = 0;
     for (let i = 0; i < drop; i++) {
       g2 += gap2[i];
-      lean.add(legs2 + i + round21(room2 * g2 / sum));
+      lean.add(legs2 + i + round22(room2 * g2 / sum));
     }
     const a = [foot];
     for (; y < h; y++) a.push(a[a.length - 1] - (lean.has(y) ? 1 : 0) + (y === h - 2 ? 1 : 0));
     return (q) => {
-      const j = max61(0, min57(a.length - 2, Math.floor(q) - legs2)), e = a[j] + (a[j + 1] - a[j]) * max61(0, min57(1, q - legs2 - j));
+      const j = max62(0, min58(a.length - 2, Math.floor(q) - legs2)), e = a[j] + (a[j + 1] - a[j]) * max62(0, min58(1, q - legs2 - j));
       return [e, e + wide2];
     };
   }
@@ -28493,16 +28602,16 @@ var PlannerCore = (() => {
   function towerBlocks(D) {
     const { R: R6, legs: legs2, h } = towerOf(D), out = [], o = [8, 8, 8], band = (a, inner2, j, name2) => {
       for (const c of roundBand({ a: [a, a], inner: inner2 && [inner2, inner2], axis: 1, mid: [0, 0, 0], half: 8, o, ink: () => "body" })) out.push({ i: c.i, j, k: c.k, name: typeof name2 === "function" ? name2(c.i, c.k) : name2, shape: c.shape });
-    }, half3 = (v) => round21(v * 2) / 2;
+    }, half3 = (v) => round22(v * 2) / 2;
     band(R6, R6 - 1, 0, "base");
-    const f = tapers(D), [foot, edge4] = f(legs2), e = foot - 0.5, u = edge4 - foot - 0.5, mid2 = round21((e + u) / 2), posts = /* @__PURE__ */ new Set();
+    const f = tapers(D), [foot, edge4] = f(legs2), e = foot - 0.5, u = edge4 - foot - 0.5, mid2 = round22((e + u) / 2), posts = /* @__PURE__ */ new Set();
     for (const [p, q] of [[e, u], [u, e], [e, 0], [0, e], ...e - u > 3 ? [[mid2, mid2]] : []]) for (const s of [1, -1]) for (const c of [1, -1]) posts.add(`${s * p}|${c * q}`);
     for (const p of posts) {
       const [i, k] = p.split("|").map(Number);
       for (let j = 1; j < legs2; j++) out.push({ i: i || 0, j, k: k || 0, name: "pillar", shape: null });
     }
     const m = (D + 1) / 2, w = D + 2, r = fitShapes((x, y, z) => {
-      const X = abs61(x - m - 0.5), Z = abs61(z - m - 0.5), [a, s] = f(y);
+      const X = abs62(x - m - 0.5), Z = abs62(z - m - 0.5), [a, s] = f(y);
       return y >= legs2 && X < a && Z < a && X + Z < s;
     }, [w, h, w], { fold: "xzd" }), inner = (i, j, k) => r.at(i, j, k) === "full" && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b2]) => r.at(i + a, j, k + b2) === "full");
     for (let j = legs2; j < h; j++) for (let k = 0; k < w; k++) for (let i = 0; i < w; i++) {
@@ -28516,13 +28625,13 @@ var PlannerCore = (() => {
   }
   var basinOf = (D) => {
     const R6 = (D - 1) / 2;
-    return (i, k) => hypot51(i, k) < R6 - 0.6;
+    return (i, k) => hypot52(i, k) < R6 - 0.6;
   };
   var linkGrid = (n) => bigGrid(`coolpipe|${n}`, () => {
     const a = -8, b2 = n * 16 - 8;
     return [
       ...[a + 3, b2 - 3, ...n > 4 ? [(a + b2) / 2] : []].flatMap((x) => [drum2([x, 20, 0], [1, 0, 0], 13, 2, "dark"), ...circle(8, (g2) => [limb([[x - 3, 20 + 11 * sin37(g2), 11 * cos31(g2), 1.2], [x + 3, 20 + 11 * sin37(g2), 11 * cos31(g2), 1.2]], "iron")])]),
-      tube2(a, b2, 20, 0, 10, (x) => abs61(x - (a + b2) / 2) < 6 && n < 5 ? "accent" : "copper"),
+      tube2(a, b2, 20, 0, 10, (x) => abs62(x - (a + b2) / 2) < 6 && n < 5 ? "accent" : "copper"),
       ...[a + 10, b2 - 10].map((x) => block(x - 4, x + 4, -8, 12, -8, 8, (p, y) => y < -4 ? "dark" : "ash"))
     ];
   }, { cut: 2, twin: "z" });
@@ -29003,7 +29112,7 @@ var PlannerCore = (() => {
       F4 + (yardOn(cfg) ? YARD_TOP + 1 : 0),
       lays.siding ? F4 + 14 : 0,
       lays.surround ? F4 + SURROUND_TOP[lays.surround.kind] + 1 : 0,
-      storeys[N2 - 1].y + maxTop + 4 + (roofSigned ? 6 : 0) + Math.max(maxRise, ...RS.map((q) => q.roof.rise), CS.length ? stackTop + 4 : 0, HR ? HR.rise : 0, HC2 ? HC2.high : 0, starM ? starM.top : 0, ringM ? ringM.top + F4 - storeys[N2 - 1].y - maxTop : 0),
+      storeys[N2 - 1].y + maxTop + 4 + (roofSigned ? 6 : 0) + Math.max(maxRise, ...RS.map((q) => q.roof.rise), CS.length ? stackTop + 4 : 0, HR ? HR.rise : 0, HC2 ? HC2.high : 0, starM ? starM.top : 0, starOn(cfg) ? starRoom(W2, L) : 0, ringM ? ringM.top + F4 - storeys[N2 - 1].y - maxTop : 0),
       // walls, roof, parapet and a merlon above it
       shell4 ? storeys[0].y + lowH + 3 + faceUp(Math.ceil((Math.min(PB.x1 - PB.x0, PB.z1 - PB.z0) + 1) / 2)) + (pyrBody.plan === "tombworld" ? 6 : 0) : 0
     );
@@ -29017,7 +29126,7 @@ var PlannerCore = (() => {
     const PART = Object.fromEntries(GRADIENT_PARTS.map((p, i) => [p.key, i + 1]));
     const wallOut = grads.some(([k, g2]) => k === "wall" && g2.dir === "outside");
     const towersOwn = grads.some(([k]) => k === "towerWall");
-    const wallPart = (round23, exterior) => round23 && !(wallOut && exterior && !towersOwn) ? "towerWall" : "wall";
+    const wallPart = (round24, exterior) => round24 && !(wallOut && exterior && !towersOwn) ? "towerWall" : "wall";
     const mark = partOf2 ? (x, y, z, part3, obj) => {
       if (y < 0 || y >= H2) return;
       const i = idx(x, y, z);
@@ -29331,6 +29440,8 @@ var PlannerCore = (() => {
     }
     const catwalkAt = { cells: [], opens: [], legs: [], runs: [] }, catwalked = catwalks();
     if (walkwaysOn(cfg) && !lays.walkways && !catwalked) warnings.push("The catwalks were left out: no atrium is wide enough, and no two walls face each other over open ground on the floors above.");
+    const gigaAt = starOn(cfg) ? roofStar() : null;
+    if (starFits(cfg) && cfg.grandFeature === "rings") warnings.push("The accelerator rings were left out: they go round the hall of the Factory layout only.");
     if (roofsOn(cfg) || stacksOn(cfg)) partsRoof();
     if (yardOn(cfg)) yardWorks();
     const outdoor = lay.ground ? outdoors2() : yardIs ? { paved: new Uint8Array(W2 * L), poles: 0, poleSpots: [], groundLights: 0 } : null;
@@ -29469,6 +29580,7 @@ var PlannerCore = (() => {
     const carve = (p, sh) => ref2({ ...p, glow: false }, sh);
     if (craned) model.crane = craned;
     if (bridged) model.conveyor = bridged;
+    if (gigaAt) model.giga = gigaAt;
     if (catwalkAt.cells.length) model.catwalks = catwalkAt;
     model.bays = /* @__PURE__ */ new Set();
     const putIn = (x, y, z, r, sh) => {
@@ -29533,7 +29645,7 @@ var PlannerCore = (() => {
         if (all2 <= limit) break;
         out.push(...overLimit(thin, tiles, limit));
         if ([...thin.values()].some((q) => isGrand(q) && q.skip)) {
-          const m = inBlocks(), name2 = FEAT === "star" ? "captive star is" : "accelerator rings are";
+          const m = inBlocks(), name2 = FEAT === "star" || gigaAt ? "captive star is" : "accelerator rings are";
           m.warnings.push(`The ${name2} in whole blocks: in fine detail the base would have more than ${String(limit).replace(/\B(?=(\d{3})+$)/g, ",")} tiles. Raise "Most tiles" (Tiles) to have it all.`);
           return m;
         }
@@ -30403,7 +30515,7 @@ var PlannerCore = (() => {
     function lightSlots() {
       const P = plans[0], y = storeys[0].y + Math.max(2, Math.min(cfg.doorH | 0 || 7, (storeys[0].top ? topH({ kind: "corridor" }) : lowH) - 1)) + 1;
       const core = P.spaces.find((s) => s.area > 0 && s.kind === "hub" && inPB(s.box.x0, s.box.z0));
-      let made7 = 0;
+      let made8 = 0;
       const front = chapelSides(cfg).map((s) => pyrEnts().find((f) => f.side === s)).filter(Boolean);
       for (const e of front.length ? front : pyrEnts().slice(0, 1)) {
         const [ox, oz] = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] }[e.side], ts = e.cells.map(([x, z]) => oz ? x : z).sort((a, b2) => a - b2), n = ts.length;
@@ -30443,9 +30555,9 @@ var PlannerCore = (() => {
         }
         if (!ok) continue;
         for (const [x, z, what] of cuts) setAbs(x, y, z, what === "open" ? 0 : what === "glass" ? ref2(palette2.window || palette2.glass) : noLights ? role("frame") : role("light"));
-        made7++;
+        made8++;
       }
-      if (!made7) warnings.push("The way from the front doorway to the core is not clear, so there is no light slot: use the pyramid chambers floor plan, or try another seed.");
+      if (!made8) warnings.push("The way from the front doorway to the core is not clear, so there is no light slot: use the pyramid chambers floor plan, or try another seed.");
     }
     function frontStair(s = "S", covered = /* @__PURE__ */ new Set()) {
       const NAME = { S: "south", N: "north", E: "east", W: "west" }, IN = { S: "N", N: "S", E: "W", W: "E" }[s];
@@ -30605,7 +30717,7 @@ var PlannerCore = (() => {
       }
     }
     function landingPlatform() {
-      const st2 = storeys[N2 - 1], P = plans[N2 - 1], ceil19 = st2.y + topH({}) + 1;
+      const st2 = storeys[N2 - 1], P = plans[N2 - 1], ceil20 = st2.y + topH({}) + 1;
       let x0 = W2, x1 = 0, z0 = L, z1 = 0;
       for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) if (P.T(x, z) !== OUT) {
         x0 = Math.min(x0, x);
@@ -30615,20 +30727,20 @@ var PlannerCore = (() => {
       }
       const bar2 = noLights ? role("accent") : ref2(palette2.bar || palette2.accent), R6 = Math.min(x1 - x0, z1 - z0) / 2 - 3;
       for (let z = z0 + 1; z < z1; z++) for (let x = x0 + 1; x < x1; x++) {
-        const v = vox[idx(x, ceil19, z)], dx = Math.abs(x - (x0 + x1) / 2), dz = Math.abs(z - (z0 + z1) / 2);
-        if (!v || emits(v) || pal[v].shape != null || pal[v].flags & 1 || !airAt(x, ceil19 + 1, z)) continue;
+        const v = vox[idx(x, ceil20, z)], dx = Math.abs(x - (x0 + x1) / 2), dz = Math.abs(z - (z0 + z1) / 2);
+        if (!v || emits(v) || pal[v].shape != null || pal[v].flags & 1 || !airAt(x, ceil20 + 1, z)) continue;
         const corner = Math.min(x - x0, x1 - x) === 2 && Math.min(z - z0, z1 - z) === 2;
         const cross2 = Math.min(dx, dz) < 1 && Math.max(dx, dz) < 3;
-        if (corner || cross2) setAbs(x, ceil19, z, bar2);
-        else if (Math.abs(Math.hypot(dx, dz) - R6) < 0.55) setAbs(x, ceil19, z, role("accent"));
+        if (corner || cross2) setAbs(x, ceil20, z, bar2);
+        else if (Math.abs(Math.hypot(dx, dz) - R6) < 0.55) setAbs(x, ceil20, z, role("accent"));
       }
       const occ = used.get(st2.y), full = (x, y, z) => {
         const v = vox[idx(x, y, z)];
         return !!v && !pal[v].fixed && pal[v].shape == null;
       };
       const clear = (x, z, id, trim2 = false) => {
-        if (P.T(x, z) !== FLOOR || P.SID(x, z) !== id || occ?.[at7(x, z)] || !full(x, st2.y, z) || !full(x, ceil19, z)) return false;
-        for (let y = st2.y + 1; y < ceil19; y++) {
+        if (P.T(x, z) !== FLOOR || P.SID(x, z) !== id || occ?.[at7(x, z)] || !full(x, st2.y, z) || !full(x, ceil20, z)) return false;
+        for (let y = st2.y + 1; y < ceil20; y++) {
           const v = vox[idx(x, y, z)];
           if (v && !(trim2 && pal[v].shape != null)) return false;
         }
@@ -30637,16 +30749,16 @@ var PlannerCore = (() => {
       };
       const live = P.spaces.filter((s) => s.area > 0 && s.box).sort((a, b2) => (b2.kind === "hub") - (a.kind === "hub") || (a.kind === "corridor") - (b2.kind === "corridor") || b2.area - a.area);
       for (const free of [false, true]) for (const sp of live) for (let z = sp.box.z0; z <= sp.box.z1; z++) for (let x = sp.box.x0; x <= sp.box.x1; x++) {
-        if (!clear(x, z, sp.id, !free) || pal[vox[idx(x, ceil19, z)]].flags & 1) continue;
+        if (!clear(x, z, sp.id, !free) || pal[vox[idx(x, ceil20, z)]].flags & 1) continue;
         for (const [dx, dz, meta] of [[0, 1, 2], [0, -1, 3], [1, 0, 4], [-1, 0, 5]]) {
           const lx = x - dx, lz = z - dz;
           if (!free && [-2, -1, 1, 2].some((o) => P.T(x + (dz ? o : 0), z + (dx ? o : 0)) !== FLOOR || P.T(x + dx + (dz ? o : 0), z + dz + (dx ? o : 0)) !== WALL)) continue;
-          if ((free ? P.T(x + dx, z + dz) !== FLOOR : P.T(x + dx, z + dz) !== WALL) || !clear(lx, lz, sp.id) || P.T(lx - dx, lz - dz) !== FLOOR || !airAt(lx - dx, st2.y + 1, lz - dz) || !airAt(lx, ceil19 + 1, lz)) continue;
+          if ((free ? P.T(x + dx, z + dz) !== FLOOR : P.T(x + dx, z + dz) !== WALL) || !clear(lx, lz, sp.id) || P.T(lx - dx, lz - dz) !== FLOOR || !airAt(lx - dx, st2.y + 1, lz - dz) || !airAt(lx, ceil20 + 1, lz)) continue;
           const lv = ref2({ id: "minecraft:ladder", meta, label: "Ladder", color: "8a6a3e", flags: 1 | 4 });
           pal[lv].fixed = true;
-          for (let y = st2.y + 1; y < ceil19; y++) setAbs(x, y, z, role("pillar", sp.id));
-          if (emits(vox[idx(x, ceil19, z)])) setAbs(x, ceil19, z, role("ceiling", sp.id));
-          for (let y = st2.y + 1; y <= ceil19; y++) setAbs(lx, y, lz, lv);
+          for (let y = st2.y + 1; y < ceil20; y++) setAbs(x, y, z, role("pillar", sp.id));
+          if (emits(vox[idx(x, ceil20, z)])) setAbs(x, ceil20, z, role("ceiling", sp.id));
+          for (let y = st2.y + 1; y <= ceil20; y++) setAbs(lx, y, lz, lv);
           return;
         }
       }
@@ -30696,7 +30808,7 @@ var PlannerCore = (() => {
       const district2 = lays.some((l) => l.spaces.some((s) => s.bld != null));
       const flat = (sp) => sp.box && sp.area > 0 && !sp.round && !pyr(sp) && !pointed(sp) && sp.kind !== "corridor" && !sp.temple && !(PT && PT !== "flat" && inPB(sp.box.x0, sp.box.z0));
       const done = /* @__PURE__ */ new Set();
-      let made7 = 0;
+      let made8 = 0;
       for (let k = N2 - 1; k >= 0; k--) {
         const P = plans[k], groups = /* @__PURE__ */ new Map();
         for (const sp of P.spaces) if (sp.box && sp.area > 0 && sp.kind !== "corridor") {
@@ -30720,11 +30832,11 @@ var PlannerCore = (() => {
             const alongX2 = b2.x1 - b2.x0 >= b2.z1 - b2.z0;
             const a0 = alongX2 ? b2.x0 : b2.z0, a1 = alongX2 ? b2.x1 : b2.z1, c0 = alongX2 ? b2.z0 : b2.x0, c1 = alongX2 ? b2.z1 : b2.x1;
             if (a1 - a0 < 6 || c1 - c0 < 2) continue;
-            if (combOn(k, b2, alongX2)) made7++;
+            if (combOn(k, b2, alongX2)) made8++;
           }
         }
       }
-      if (!made7) warnings.push("No building had a flat roof over its core or largest room for a roof comb (round rooms and pyramid roofs get none).");
+      if (!made8) warnings.push("No building had a flat roof over its core or largest room for a roof comb (round rooms and pyramid roofs get none).");
     }
     function combOn(k, b2, alongX2) {
       const wallB = role("wall"), cap = noLights ? wallB : ref2(palette2.bar || palette2.wall), floorY = storeys[k].y;
@@ -30916,17 +31028,17 @@ var PlannerCore = (() => {
       }
     }
     function grandGallery() {
-      let made7 = 0;
+      let made8 = 0;
       const zS = southWall(), gx0 = W2 % 2 ? (W2 - 3) / 2 : W2 / 2 - 1, gx1 = W2 % 2 ? gx0 + 2 : gx0 + 1;
       const wallish = (t) => t === WALL || t === DOOR;
       for (let k = 0; k < N2 - 1; k++) {
-        const P = plans[k], Q = plans[k + 1], st2 = storeys[k], zD = zS - k * rise, ceil19 = st2.y + lowH + 1;
+        const P = plans[k], Q = plans[k + 1], st2 = storeys[k], zD = zS - k * rise, ceil20 = st2.y + lowH + 1;
         let ok = true;
         for (let x = gx0; x <= gx1; x++) if (!wallish(P.T(x, zD)) || !wallish(Q.T(x, zD - rise)) || Q.T(x, zD - rise - 1) !== FLOOR) ok = false;
         for (let i = 1; i < rise && ok; i++) for (let x = gx0; x <= gx1; x++) {
           const z = zD - i;
           if (P.T(x, z) !== FLOOR) ok = false;
-          for (let y = st2.y + 1; y < ceil19 && ok; y++) {
+          for (let y = st2.y + 1; y < ceil20 && ok; y++) {
             const v = vox[idx(x, y, z)];
             if (v && pal[v].fixed && pal[v].shape == null) ok = false;
           }
@@ -30943,7 +31055,7 @@ var PlannerCore = (() => {
           setAbs(x, y, z, step2);
           steps.push(idx(x, y, z));
           for (let yy = y + 1; yy <= y + 3; yy++) {
-            if (yy === ceil19 && vox[idx(x, yy, z)]) hole2.push([x, z]);
+            if (yy === ceil20 && vox[idx(x, yy, z)]) hole2.push([x, z]);
             if (vox[idx(x, yy, z)]) cleared.push([x, yy, z]);
             setAbs(x, yy, z, 0);
           }
@@ -30952,7 +31064,7 @@ var PlannerCore = (() => {
         for (const [x, z] of hole2) for (const [, dx, dz] of D42) {
           const nx = x + dx, nz = z + dz;
           if (!inb(nx, nz) || inHole.has(at7(nx, nz)) || dz < 0) continue;
-          if (vox[idx(nx, ceil19, nz)] && airAt(nx, ceil19 + 1, nz) && plans[k + 1].T(nx, nz) === OUT) setAbs(nx, ceil19 + 1, nz, rail);
+          if (vox[idx(nx, ceil20, nz)] && airAt(nx, ceil20 + 1, nz) && plans[k + 1].T(nx, nz) === OUT) setAbs(nx, ceil20 + 1, nz, rail);
         }
         const Pv = (x, y, z) => {
           if (!inb(x, z) || y < 0 || y >= H2) return null;
@@ -30963,9 +31075,9 @@ var PlannerCore = (() => {
           const nx = x - d[0], ny = y - d[1], nz = z - d[2], p = Pv(nx, ny, nz);
           if (p && p.shape != null && faceSeam(Pv, nx, ny, nz, d)) setAbs(nx, ny, nz, role("base"));
         }
-        made7++;
+        made8++;
       }
-      if (made7 < N2 - 1) warnings.push(`The Grand Gallery fits ${made7 ? `only ${made7} of the ${N2 - 1} flights` : "none of its flights"}: it needs open floor (a passage) running in from the middle of each floor's south wall, clear of other stairs.`);
+      if (made8 < N2 - 1) warnings.push(`The Grand Gallery fits ${made8 ? `only ${made8} of the ${N2 - 1} flights` : "none of its flights"}: it needs open floor (a passage) running in from the middle of each floor's south wall, clear of other stairs.`);
     }
     function corbels(st2) {
       const P = plans[st2.k], base = role("base");
@@ -30973,10 +31085,10 @@ var PlannerCore = (() => {
       for (let z = 1; z < L - 1; z++) for (let x = 1; x < W2 - 1; x++) {
         const s = P.SID(x, z);
         if (P.T(x, z) !== FLOOR || s < 0 || P.spaces[s].kind !== "corridor") continue;
-        const ceil19 = st2.y + clearH(st2, P.spaces[s]) + 1;
-        if (!vox[idx(x, ceil19, z)] || clearH(st2, P.spaces[s]) < 4) continue;
+        const ceil20 = st2.y + clearH(st2, P.spaces[s]) + 1;
+        if (!vox[idx(x, ceil20, z)] || clearH(st2, P.spaces[s]) < 4) continue;
         let stair = false;
-        for (let y = st2.y + 1; y < ceil19; y++) {
+        for (let y = st2.y + 1; y < ceil20; y++) {
           const v = vox[idx(x, y, z)];
           if (v && pal[v].fixed && pal[v].shape == null) stair = true;
         }
@@ -30987,12 +31099,12 @@ var PlannerCore = (() => {
           if (airAt(x, y, z)) setAbs(x, y, z, v);
         };
         if (walls.length === 1) {
-          put(ceil19 - 2, stairRef(ascOf(walls[0]), true));
-          put(ceil19 - 1, base);
+          put(ceil20 - 2, stairRef(ascOf(walls[0]), true));
+          put(ceil20 - 1, base);
         } else if (walls.length > 1 && !(walls.length === 2 && OPP4[walls[0]] === walls[1])) {
-          put(ceil19 - 2, base);
-          put(ceil19 - 1, base);
-        } else if (second.length === 1) put(ceil19 - 1, stairRef(ascOf(second[0]), true));
+          put(ceil20 - 2, base);
+          put(ceil20 - 1, base);
+        } else if (second.length === 1) put(ceil20 - 1, stairRef(ascOf(second[0]), true));
       }
     }
     function niches(st2, plain2 = false) {
@@ -31234,15 +31346,15 @@ var PlannerCore = (() => {
       const P = plans[st2.k];
       for (const sp of P.spaces) {
         if (!sp.pillared || !sp.area) continue;
-        const ceil19 = st2.y + clearH(st2, sp) + 1, arms2 = sp.rects?.length > 1 ? sp.rects : [sp.box];
+        const ceil20 = st2.y + clearH(st2, sp) + 1, arms2 = sp.rects?.length > 1 ? sp.rects : [sp.box];
         const fits = (x, z) => {
           if (P.T(x, z) !== FLOOR || P.SID(x, z) !== sp.id || onPad(st2, x, z) || coffin2.has(at7(x, z) + W2 * L * st2.k)) return false;
           for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
             const t = P.T(x + dx, z + dz);
             if (t === DOOR || Math.abs(dx) < 2 && Math.abs(dz) < 2 && t !== FLOOR) return false;
           }
-          for (let y = st2.y + 1; y < ceil19; y++) if (vox[idx(x, y, z)]) return false;
-          const over = vox[idx(x, ceil19, z)];
+          for (let y = st2.y + 1; y < ceil20; y++) if (vox[idx(x, y, z)]) return false;
+          const over = vox[idx(x, ceil20, z)];
           return !!over && !emits(over);
         };
         for (const b2 of arms2) {
@@ -31269,7 +31381,7 @@ var PlannerCore = (() => {
               share3 = got.length / want;
             }
           }
-          for (const [x, z] of best) for (let y = st2.y + 1; y < ceil19; y++) setAbs(x, y, z, role(y === st2.y + 1 || y === ceil19 - 1 ? "base" : "pillar", sp.id));
+          for (const [x, z] of best) for (let y = st2.y + 1; y < ceil20; y++) setAbs(x, y, z, role(y === st2.y + 1 || y === ceil20 - 1 ? "base" : "pillar", sp.id));
         }
       }
     }
@@ -31637,7 +31749,7 @@ var PlannerCore = (() => {
       };
       const busy2 = used.get(Y);
       const wallish = (t) => t === WALL || t === DOOR;
-      const ceil19 = [];
+      const ceil20 = [];
       const bands = /* @__PURE__ */ new Map();
       for (const name2 of ["skirting", "accent", "trim"]) for (let s = 0; s < P.spaces.length; s++) {
         const r = role(name2, name2 === "trim" ? null : s);
@@ -31651,7 +31763,7 @@ var PlannerCore = (() => {
         if (bridge(sp)) continue;
         const h = st2.top ? topH(sp) : lowH;
         if (h < 4) continue;
-        if (cfg.chamfer !== false && !(up && up.type[c] === VOID)) ceil19.push([x, Y + h, z]);
+        if (cfg.chamfer !== false && !(up && up.type[c] === VOID)) ceil20.push([x, Y + h, z]);
         const walls = D42.filter(([, dx, dz]) => wallish(Tk(x + dx, z + dz))).map(([d]) => d);
         if (!walls.length || walls.length > 2) continue;
         if (walls.length === 2 && OPP4[walls[0]] === walls[1]) continue;
@@ -31676,7 +31788,7 @@ var PlannerCore = (() => {
         if (!vox[idx(x, Y + h + 1, z)] || vox[idx(x, Y + h, z)]) continue;
         setAbs(x, Y + h, z, shaped("slope", corner ? cornerInDown(a, b2) : wedgeDown(a)));
       }
-      smoothCeiling(ceil19);
+      smoothCeiling(ceil20);
     }
     function smoothCeiling(cells) {
       const F6 = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0], [0, 1, 0]];
@@ -32525,13 +32637,13 @@ var PlannerCore = (() => {
         for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) if (P0.T(x + dx, z + dz) === DOOR) return true;
         return false;
       };
-      let made7 = 0;
+      let made8 = 0;
       const one = (x, z, h) => {
         setAbs(x, F4 + 1, z, role("base"));
         for (let y = F4 + 2; y < F4 + h; y++) setAbs(x, y, z, role("pillar"));
         setAbs(x, F4 + h, z, tip);
         note("obelisk", x, F4 + 1, z, { h });
-        made7++;
+        made8++;
       };
       if (kind === "pairs") {
         const OUTV = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] };
@@ -32548,7 +32660,7 @@ var PlannerCore = (() => {
             }
           }
         }
-        if (!made7 && (lay.entrances || []).length) warnings.push("No outside doorway had room for a pair of obelisks before it.");
+        if (!made8 && (lay.entrances || []).length) warnings.push("No outside doorway had room for a pair of obelisks before it.");
         return;
       }
       const OPEN2 = /* @__PURE__ */ new Set([GROUND.PLAZA, GROUND.GREEN, GROUND.YARD]);
@@ -32604,7 +32716,7 @@ var PlannerCore = (() => {
         if (!spots.every(([x, z]) => inb(x, z) && ok[at7(x, z)])) continue;
         for (const [x, z, h] of spots) one(x, z, h);
       }
-      if (!made7) warnings.push("No plaza, lawn, yard or open courtyard had room for an obelisk: it needs open ground 3 across, clear of doorways.");
+      if (!made8) warnings.push("No plaza, lawn, yard or open courtyard had room for an obelisk: it needs open ground 3 across, clear of doorways.");
     }
     function sacredLake(out) {
       const r = lay.necro.lake, cells = [];
@@ -33577,6 +33689,28 @@ var PlannerCore = (() => {
       }
       if (cells.length) notes.push({ kind: "sculpture", what, swap, cells, half: grid2.cut >= 2 });
     }
+    function roofStar() {
+      const tops = new Int16Array(W2 * L).fill(-1), here = new Uint8Array(W2 * L);
+      for (const l of lays) for (let i = 0; i < W2 * L; i++) if (isB(l.type[i])) here[i] = 1;
+      for (let i = 0; i < W2 * L; i++) for (let y = H2 - 1; y > F4; y--) if (vox[i + W2 * L * y]) {
+        tops[i] = y;
+        break;
+      }
+      for (const m of lays.monuments || []) for (let z = m.z; z < m.z + m.n; z++) for (let x = m.x; x < m.x + m.n; x++) if (inb(x, z)) tops[at7(x, z)] = H2;
+      const flat = (x, z, any2) => {
+        const i = at7(x, z), p = here[i] && tops[i] > 0 && tops[i] < H2 && pal[vox[i + W2 * L * tops[i]]];
+        return !!p && p.shape == null && (any2 || !(p.flags & 1));
+      };
+      const spots = [{ x: (W2 - 1) / 2, z: (L - 1) / 2, rank: 1 }];
+      for (const l of new Set(lays)) for (const s of l.spaces) if (s.box && s.area > 0) spots.push({ x: (s.box.x0 + s.box.x1) / 2, z: (s.box.z0 + s.box.z1) / 2, rank: s.kind === "hub" || /Factory Hall/.test(s.name) ? 1.35 : s.kind === "corridor" ? 0.9 : 1 });
+      const q = starSite({ W: W2, L, tops, flat, spots, axes: symAxes(cfg, W2, L) || [] });
+      if (!q) {
+        warnings.push("The captive star was left out: no roofs are flat and wide enough for its four claws. Try a larger plot, or flat roofs.");
+        return null;
+      }
+      for (const cell2 of q.cells) layStar(kitAt(cell2, q.y, 0), q.air ? { ...q.fc, court: [0, 0] } : q.fc, q.st, { base: q.ground ? F4 + 1 - q.y : null, rise: 0, roof: null, floorY: 0, single: false, hung: 0 });
+      return { kind: "star", k: q.st.k, y: q.y, air: q.air, at: q.cells.map((c) => c((q.fc.len - 1) / 2, (q.fc.wide - 1) / 2)) };
+    }
     function raiseRoof() {
       const y0 = hallTopY() + 1, yT = FO.atop ? storeys[N2 - 1].y + Math.max(topH({ kind: "room" }), topH({ kind: "corridor" })) + 1 : y0, floorY = storeys[KH].y - y0, single = KH < 1;
       let hung2 = 0;
@@ -33713,7 +33847,7 @@ var PlannerCore = (() => {
       });
       const maps = folds.length > 1 ? [(x, z) => [W2 - 1 - x, z], (x, z) => [x, L - 1 - z], (x, z) => [W2 - 1 - x, L - 1 - z]] : folds.map((a) => a === "x" ? (x, z) => [W2 - 1 - x, z] : (x, z) => [x, L - 1 - z]);
       const empty = (x, z, y) => inb(x, z) && y >= 0 && y < H2 && !vox[idx(x, y, z)], top = storeys[K].y + (K === N2 - 1 ? topH({ kind: "hub" }) : lowH), railV = ref2(palette2.rail || palette2.glass), done = /* @__PURE__ */ new Set();
-      let made7 = 0;
+      let made8 = 0;
       wells.forEach((w, n) => {
         if (done.has(w)) return;
         const [i0] = w.in, image = (f) => wells.find((q) => q.in.has(at7(...f(i0 % W2, i0 / W2 | 0)))), own = maps.filter((f) => image(f) === w), { box: box4 } = w, floorAt = (y) => {
@@ -33776,7 +33910,7 @@ var PlannerCore = (() => {
         for (const f of places2) {
           layCatwalks(d, r.opens, f);
           catwalkAt.runs.push(...r.runs);
-          made7 += r.cells.length;
+          made8 += r.cells.length;
         }
       });
       for (const { r, images, places: places2 } of lays.catwalks || []) {
@@ -33785,11 +33919,11 @@ var PlannerCore = (() => {
         for (const f of places2) {
           layCatwalks(d, up.opens, f);
           catwalkAt.runs.push(...r.runs);
-          made7 += r.cells.length;
+          made8 += r.cells.length;
         }
       }
-      if (FC && !made7) warnings.push("The catwalks through the hall were left out: there is no room between the machines for them, or no gallery to start from.");
-      return made7;
+      if (FC && !made8) warnings.push("The catwalks through the hall were left out: there is no room between the machines for them, or no gallery to start from.");
+      return made8;
     }
     function layCatwalks({ cells, legs: legs2 }, opens, f) {
       const slab3 = AC && { shape: SHAPE.slab, ...orient(SHAPE.slab, "over", (x, y) => y > 0), cut: "round" }, steel = roleBlock("frame"), rail = ref2(palette2.rail || palette2.glass), stb = palette2.stairs || steel, accent = roleBlock("accent");
@@ -33852,7 +33986,7 @@ var PlannerCore = (() => {
       return true;
     }
     function partsRoof() {
-      const look2 = partsLook(cfg), ceil19 = (q) => storeys[q.k].y + (storeys[q.k].top ? topH(q.sp) : lowH) + 1;
+      const look2 = partsLook(cfg), ceil20 = (q) => storeys[q.k].y + (storeys[q.k].top ? topH(q.sp) : lowH) + 1;
       const bare = (x, z, y, up) => {
         if (!inb(x, z) || !vox[idx(x, y, z)] || emits(vox[idx(x, y, z)]) && !cfg.ceilingLights) return false;
         for (let h = y + 1; h <= Math.min(H2 - 1, y + up); h++) if (vox[idx(x, h, z)]) return false;
@@ -33860,7 +33994,7 @@ var PlannerCore = (() => {
       };
       let laid = 0, stood = 0;
       if (cfg.roofCombs !== true) for (const q of RS) {
-        const y0 = ceil19(q), { len, wide: wide2, frames } = q.fc;
+        const y0 = ceil20(q), { len, wide: wide2, frames } = q.fc;
         let ok = true;
         for (let u = 0; ok && u < len; u++) for (let v = 0; ok && v < wide2; v++) ok = bare(...q.cell(u, v), y0, q.roof.rise + 1);
         if (!ok) continue;
@@ -33892,9 +34026,9 @@ var PlannerCore = (() => {
         }
         laid++;
       }
-      if (roofsOn(cfg) && !laid) warnings.push("The raised roofs were left out: they need a room 11 by 11 or more, with a flat roof and nothing built over it.");
+      if (roofsOn(cfg) && !laid && !gigaAt) warnings.push("The raised roofs were left out: they need a room 11 by 11 or more, with a flat roof and nothing built over it.");
       for (const q of CS) {
-        const y0 = ceil19(q), b2 = kitAt(q.cell, y0, q.sp.id), r = (q.D >> 1) + 1;
+        const y0 = ceil20(q), b2 = kitAt(q.cell, y0, q.sp.id), r = (q.D >> 1) + 1;
         const free = (u) => {
           for (let a = -r; a <= r; a++) for (let c = -r; c <= r; c++) if (!bare(...q.cell(u + a, q.v + c), y0, stackTop + 4)) return false;
           return true;
@@ -34175,7 +34309,7 @@ var PlannerCore = (() => {
       });
     }
     function decoRooms() {
-      let made7 = 0, rooms = 0;
+      let made8 = 0, rooms = 0;
       for (const st2 of storeys) for (const s of plans[st2.k].spaces) {
         if (!/^Control Room/.test(s.name) || !s.area || !s.box) continue;
         rooms++;
@@ -34218,11 +34352,11 @@ var PlannerCore = (() => {
           mark(x, st2.y, z, "floor", s.id);
         };
         const got = layDeco({ ...kitAt(cell2, st2.y, s.id), old: !["office", "control"].includes(deskFor(cfg.preset, cfg.style)) }, { n, m, high, alongX: alongX2, dir, free, backed, tint });
-        if (got.desk || got.bays) made7++;
+        if (got.desk || got.bays) made8++;
       }
       curAcc = accs[0];
-      if (!made7 && rooms) warnings.push("The Art Deco control room was left out: the control room is too small for it. Make the plot wider.");
-      else if (!made7) warnings.push("The Art Deco control room was left out: there is no control room. It is on the second floor of a factory, over the front of the hall.");
+      if (!made8 && rooms) warnings.push("The Art Deco control room was left out: the control room is too small for it. Make the plot wider.");
+      else if (!made8) warnings.push("The Art Deco control room was left out: there is no control room. It is on the second floor of a factory, over the front of the hall.");
     }
     function lookouts(cells) {
       const glass = palette2.glass || palette2.window;
@@ -34863,7 +34997,7 @@ var PlannerCore = (() => {
     const { W: W2, L, H: H2, vox, light } = model;
     const F4 = model.floorY | 0;
     const per = /* @__PURE__ */ new Map();
-    let dark = 0, total = 0, min60 = 15, sum = 0;
+    let dark = 0, total = 0, min61 = 15, sum = 0;
     let subN = 0, subMin = 15, subDark = 0;
     const darkCells = [];
     for (const { y, main, sub: sub2, ok } of walkLevels(model, lay, true)) for (let z = 0; z < L; z++) for (let x = 0; x < W2; x++) {
@@ -34873,7 +35007,7 @@ var PlannerCore = (() => {
       const lv = light[i1];
       total++;
       sum += lv;
-      min60 = Math.min(min60, lv);
+      min61 = Math.min(min61, lv);
       if (lv <= 7) {
         dark++;
         darkCells.push([x, z, y + 1]);
@@ -34923,7 +35057,7 @@ var PlannerCore = (() => {
     return {
       total,
       dark,
-      min: total ? min60 : 0,
+      min: total ? min61 : 0,
       mean: total ? sum / total : 0,
       per,
       darkCells,
@@ -36723,6 +36857,7 @@ var PlannerCore = (() => {
     now("roofChimneys", plain2, works ? 30 : 3, ["1", "2", "2", "3", "4"], "0");
     now("wallPiers", plain2, works ? 25 : 8, ["buttress", "fins"], "off");
     now("yardPieces", factory ? out.grandFeature !== "rings" : plain2 && works && yardFits(out), factory ? 40 : 25, ["tanks", "silos", "water", "headframe", "pipes", "mix"], "off");
+    if (!factory) now("grandFeature", starFits(out) && !castle && Math.min(out.width, out.length) >= 80, works ? 10 : 5, ["star"], "off");
     if (!has("yardPieces") && out.yardPieces !== "off" && roll("cooling", 5) === 0) out.yardPieces = "cooling";
     now("catwalkLook", out.hallWalks !== "off" || out.walkways !== "off", 60, ["mod", "mod", "tape"], "own");
     now("floorMarks", factory, 40, ["yellow", "yellow", "white"], "off");
@@ -37512,7 +37647,7 @@ var PlannerCore = (() => {
         { type: "select", key: "monument", id: "monumentF", label: "Monument", options: [["off", "Off"], ["theme", "To suit the theme"], ...MONUMENT_OPTIONS], help: "One great sculpture on a stepped base, with pylons at its corners and paving round it: a far larger and finer version of a centrepiece. Most take 15,000 to 40,000 tiles at the usual size. A base more than 150 blocks across gets a second one, of another design." },
         { type: "range", key: "monumentSize", id: "monumentSizeF", label: "Size of the monument (blocks across)", slider: [12, 35], min: 12, max: 35, help: "How wide its base is. Smaller where there is less room. Twice the size is twice as high and takes about 4 times the tiles." },
         { type: "select", key: "monumentAt", id: "monumentAtF", label: "The monument stands", options: [["auto", "Wherever it fits best"], ["front", "Before the main entrance"], ["court", "In a courtyard"], ["hall", "In a grand hall inside"]], help: "Best is a courtyard or square wide enough for it, or else before the main entrance, where the plot grows to make room. A grand hall makes the core as large as the monument needs and open to the roof; castles and wizard towers have none." },
-        { type: "select", key: "grandFeature", id: "grandFeatureF", label: "Giga structure", options: [["off", "Off"], ["star", "Captive star"], ["rings", "Accelerator rings"]], help: "The one huge piece of a base, to be seen from far away. For now the designs are for the Factory layout. Captive star: a glowing ball in a cage of rings, held over the hall by four jointed lattice arms (curved on a small base), with a beam down through the roof into a collector. Accelerator rings: three giant rings of magnets in the ground with the building running through them, joined by beam pipes. With Fine detail on they are sculpted in fine detail. The schematic grows on every side to hold them." },
+        { type: "select", key: "grandFeature", id: "grandFeatureF", label: "Giga structure", options: [["off", "Off"], ["star", "Captive star"], ["rings", "Accelerator rings"]], help: "The one huge piece of a base, to be seen from far away. Captive star: a glowing ball in a cage of rings, held by four jointed lattice arms (curved on a small one) that stand on the roofs, with a beam down to the roof or the ground below; in a factory it goes on through the roof into a collector. It takes the largest place the flat roofs have for it, so a wider base gets a bigger one. Accelerator rings (Factory layout only): three giant rings of magnets in the ground with the building running through them, joined by beam pipes. With Fine detail on they are sculpted in fine detail. The schematic grows on every side to hold the rings." },
         { type: "select", key: "tunnels", id: "tunnelsF", label: "Glazed tunnels", options: [["off", "Off"], ["theme", "To suit the theme"], ["shell", "White beams and struts"], ["arcade", "Arches"], ["tube", "Round tube"]], help: "The glass hallways between pavilions, or the corridors that cross the courtyards of a Ring or a Cross, as rounded tunnels of clear glass with ribs and lines of light, and a round bay in the middle of the longer ones. Needs the Ring or Cross layout, or Pavilions with its glass skybridges on." },
         { type: "select", key: "tunnelStreets", id: "tunnelStreetsF", label: "Tunnels in place of streets", options: [["off", "Off"], ["theme", "To suit the theme"], ["shell", "White beams and struts"], ["arcade", "Arches"], ["tube", "Round tube"]], help: "A glazed tunnel runs down the main street, and others lead from it to every front door, with round bays where there is room, so you can walk between all the buildings under cover. The roads become lawn. For the Cityscape, Village, Town square, Suburb, Warehouse and Industrial layouts." }
       ] },
@@ -37669,7 +37804,8 @@ var PlannerCore = (() => {
       h.atriumF = h.upperF = h.floorsHint = true;
     }
     const factory = !!STYLES[S.style]?.factory;
-    h.factoryF = h.hallsF = h.grandFeatureF = !factory;
+    h.factoryF = h.hallsF = !factory;
+    h.grandFeatureF = !factory && !starFits(S);
     h.chimneyLookF = factory && !hallLook(S).chimneys;
     h.stairTowerLookF = !stairTowersOn(S);
     const lowHall = factory && ["sawtooth", "stepped"].includes(S.factoryPlan);
@@ -37743,7 +37879,7 @@ var PlannerCore = (() => {
       corridorLbl: district2 ? "Road width (asphalt is one wider)" : "Corridor width"
     };
     const off = Object.fromEntries(LIGHT_SWITCHES.map((k) => [k, !!S.noLights]));
-    const hideOptions = { center: S.style === "ring" ? ["none"] : S.style === "spine" ? ["courtyard"] : [] };
+    const hideOptions = { center: S.style === "ring" ? ["none"] : S.style === "spine" ? ["courtyard"] : [], grandFeature: factory ? [] : ["rings"] };
     return { hidden: h, labels, off, max: { atrium: S.floors }, hideOptions, texts: { styleHint: STYLE_HINTS[S.style] || "", oddHint: oddHintText(S) } };
   }
   function form(S, tiers = []) {
@@ -37881,8 +38017,8 @@ var PlannerCore = (() => {
   var sawTier = (cat3) => cat3.byKey.get(blockKey("ArchitectureCraft:sawbench", 0))?.tier ?? 2;
   var needTier = (cat3, p) => Math.max(p.tier ?? 0, p.shape != null || p.glow ? sawTier(cat3) : 0);
   function gradientShown(S, p) {
-    const round23 = anyRoundRooms(S), roofed = round23 && !STYLES[S.style]?.tomb;
-    if (p.key === "towerWall") return round23;
+    const round24 = anyRoundRooms(S), roofed = round24 && !STYLES[S.style]?.tomb;
+    if (p.key === "towerWall") return round24;
     if (p.key === "dome") return roofed && S.roundRoof === "dome";
     if (p.key === "spire") return !!STYLES[S.style]?.pyramid || roofed && S.roundRoof === "spire" || ["smooth", "stepped"].includes(S.pyramidRoof);
     return true;
@@ -38275,7 +38411,8 @@ var PlannerCore = (() => {
       return `<div class="dr${on(k) ? " on" : ""}"><button type="button" class="rl" data-gal="${k}" data-f="gal-${k}" aria-current="${!win.hidden && shownKey === k}" title="${esc(i.help)}">${img(k, value(k)) || '<span class="ex"></span>'}<span class="nm">${esc(i.label)}<small>${esc(word(k))}</small></span></button>${lk([k], i.label)}` + (check ? `<button type="button" class="tg" data-tog="${k}" data-f="tog-${k}" role="switch" aria-checked="${!!D[k]}" aria-label="${esc(i.label)}"><span class="swt"></span></button>` : '<i aria-hidden="true">\u203A</i>') + "</div>";
     };
     const shots = (k, box4, keep = () => true) => {
-      fill(box4, choicesOf(k, plan()).filter(keep).map(([v, l]) => `<button type="button" class="shot" data-pick="${k}" data-v="${esc(v)}" data-f="${k}-${esc(v)}">${img(k, v) || '<span class="no">Draw it yourself</span>'}<span>${esc(name2(l))}</span></button>`).join(""));
+      const no = formState(plan()).hideOptions[k] || [];
+      fill(box4, choicesOf(k, plan()).filter((c) => !no.includes(c[0])).filter(keep).map(([v, l]) => `<button type="button" class="shot" data-pick="${k}" data-v="${esc(v)}" data-f="${k}-${esc(v)}">${img(k, v) || '<span class="no">Draw it yourself</span>'}<span>${esc(name2(l))}</span></button>`).join(""));
       for (const b2 of box4.children) b2.setAttribute("aria-pressed", String(b2.dataset.v === value(k)));
     };
     const ownBox = Object.assign(document.createElement("div"), { className: "sub2" });
@@ -38826,7 +38963,7 @@ var PlannerCore = (() => {
   }
 
   // ../../docs/js/readmodel.js
-  var { abs: abs62, floor: floor55, ceil: ceil18, max: max62, min: min58, round: round22, hypot: hypot52 } = Math;
+  var { abs: abs63, floor: floor56, ceil: ceil19, max: max63, min: min59, round: round23, hypot: hypot53 } = Math;
   var bad = (m) => new Error(m);
   var MODEL_FILES = /\.(obj|stl|vox)$/i;
   var MODEL_LONGEST = 24;
@@ -38834,8 +38971,8 @@ var PlannerCore = (() => {
   var PLAIN5 = "d8d8d4";
   var WHITE2 = DETAIL_BLOCKS.white.color;
   var channel = (c, i) => parseInt(c.substr(2 * i, 2), 16);
-  var hex = (a) => a.map((n) => max62(0, min58(255, round22(n))).toString(16).padStart(2, "0")).join("");
-  var inkFor = (c) => `etfuturum:concrete|0|${[0, 1, 2].reduce((n, i) => n * 256 + min58(255, round22(channel(c, i) * 255 / channel(WHITE2, i))), 0)}`;
+  var hex = (a) => a.map((n) => max63(0, min59(255, round23(n))).toString(16).padStart(2, "0")).join("");
+  var inkFor = (c) => `etfuturum:concrete|0|${[0, 1, 2].reduce((n, i) => n * 256 + min59(255, round23(channel(c, i) * 255 / channel(WHITE2, i))), 0)}`;
   var textOf = (u8) => {
     let s = "";
     for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192));
@@ -38892,7 +39029,7 @@ var PlannerCore = (() => {
         put(v.getFloat32(o, true), v.getFloat32(o + 4, true), v.getFloat32(o + 8, true));
       }
     } else for (const m of textOf(u8).matchAll(/vertex\s+(\S+)\s+(\S+)\s+(\S+)/g)) put(+m[1], +m[2], +m[3]);
-    return { a, of: Array(floor55(a.length / 9)).fill(0), colours: [PLAIN5] };
+    return { a, of: Array(floor56(a.length / 9)).fill(0), colours: [PLAIN5] };
   }
   function cubesOf({ a, of, colours }, long) {
     if (a.length < 9 || a.some((n2) => !isFinite(n2))) throw bad("There is no shape in that model.");
@@ -38902,19 +39039,19 @@ var PlannerCore = (() => {
       if (a[i] < lo[k]) lo[k] = a[i];
       if (a[i] > hi[k]) hi[k] = a[i];
     }
-    const size = hi.map((q, i) => q - lo[i]), scale = long / max62(...size);
-    if (!(max62(...size) > 0) || !isFinite(scale)) throw bad("There is no shape in that model.");
-    const n = size.map((q) => max62(1, min58(long, ceil18(q * scale - 1e-6)))), [X, Y, Z] = n, at7 = [0, 1, 2].map((i) => (n[i] - size[i] * scale) / 2), p = Float64Array.from(a, (q, i) => (q - lo[i % 3]) * scale + at7[i % 3]);
+    const size = hi.map((q, i) => q - lo[i]), scale = long / max63(...size);
+    if (!(max63(...size) > 0) || !isFinite(scale)) throw bad("There is no shape in that model.");
+    const n = size.map((q) => max63(1, min59(long, ceil19(q * scale - 1e-6)))), [X, Y, Z] = n, at7 = [0, 1, 2].map((i) => (n[i] - size[i] * scale) / 2), p = Float64Array.from(a, (q, i) => (q - lo[i % 3]) * scale + at7[i % 3]);
     const v = new Uint16Array(X * Y * Z), step2 = [1, X * Z, X], votes = new Uint8Array(v.length), faces = new Uint8Array(v.length);
     for (let t = 0; t < of.length; t++) {
       const c3 = [0, 1, 2].map((i) => (p[9 * t + i] + p[9 * t + 3 + i] + p[9 * t + 6 + i]) / 3), [q, r, s] = [0, 3, 6].map((i) => {
-        const u = p.subarray(9 * t + i, 9 * t + i + 3), g2 = min58(0.5, 0.02 / max62(1e-9, hypot52(c3[0] - u[0], c3[1] - u[1], c3[2] - u[2])));
+        const u = p.subarray(9 * t + i, 9 * t + i + 3), g2 = min59(0.5, 0.02 / max63(1e-9, hypot53(c3[0] - u[0], c3[1] - u[1], c3[2] - u[2])));
         return [0, 1, 2].map((k) => u[k] + (c3[k] - u[k]) * g2);
       });
-      const a1 = [0, 1, 2].map((k) => r[k] - q[k]), a2 = [0, 1, 2].map((k) => s[k] - q[k]), nn = [0, 1, 2].map((k) => abs62(a1[(k + 1) % 3] * a2[(k + 2) % 3] - a1[(k + 2) % 3] * a2[(k + 1) % 3])), way = 1 << nn.indexOf(max62(...nn)), m = max62(1, ceil18(2 * max62(hypot52(r[0] - q[0], r[1] - q[1], r[2] - q[2]), hypot52(s[0] - q[0], s[1] - q[1], s[2] - q[2]), hypot52(s[0] - r[0], s[1] - r[1], s[2] - r[2]))));
+      const a1 = [0, 1, 2].map((k) => r[k] - q[k]), a2 = [0, 1, 2].map((k) => s[k] - q[k]), nn = [0, 1, 2].map((k) => abs63(a1[(k + 1) % 3] * a2[(k + 2) % 3] - a1[(k + 2) % 3] * a2[(k + 1) % 3])), way = 1 << nn.indexOf(max63(...nn)), m = max63(1, ceil19(2 * max63(hypot53(r[0] - q[0], r[1] - q[1], r[2] - q[2]), hypot53(s[0] - q[0], s[1] - q[1], s[2] - q[2]), hypot53(s[0] - r[0], s[1] - r[1], s[2] - r[2]))));
       for (let i = 0; i <= m; i++) for (let j = 0; i + j <= m; j++) {
         let o = 0;
-        for (let k = 0; k < 3; k++) o += step2[k] * max62(0, min58(n[k] - 1, floor55(q[k] + (r[k] - q[k]) * i / m + (s[k] - q[k]) * j / m)));
+        for (let k = 0; k < 3; k++) o += step2[k] * max63(0, min59(n[k] - 1, floor56(q[k] + (r[k] - q[k]) * i / m + (s[k] - q[k]) * j / m)));
         v[o] = of[t] + 1;
         faces[o] |= way;
       }
@@ -38923,12 +39060,12 @@ var PlannerCore = (() => {
       const [e, f] = [0, 1, 2].filter((k) => k !== w), flip2 = new Uint8Array(v.length);
       for (let t = 0; t < of.length; t++) {
         const [q, r, s] = [0, 3, 6].map((i) => p.subarray(9 * t + i, 9 * t + i + 3)), area = (r[e] - q[e]) * (s[f] - q[f]) - (r[f] - q[f]) * (s[e] - q[e]);
-        if (abs62(area) < 1e-12) continue;
-        const from = (k) => max62(0, floor55(min58(q[k], r[k], s[k]) - 0.5)), to = (k) => min58(n[k] - 1, ceil18(max62(q[k], r[k], s[k])));
+        if (abs63(area) < 1e-12) continue;
+        const from = (k) => max63(0, floor56(min59(q[k], r[k], s[k]) - 0.5)), to = (k) => min59(n[k] - 1, ceil19(max63(q[k], r[k], s[k])));
         for (let i = from(e); i <= to(e); i++) for (let j = from(f); j <= to(f); j++) {
           const x = i + 0.5 + 11e-5, y = j + 0.5 + 7e-5, b2 = ((x - q[e]) * (s[f] - q[f]) - (y - q[f]) * (s[e] - q[e])) / area, c = ((r[e] - q[e]) * (y - q[f]) - (r[f] - q[f]) * (x - q[e])) / area;
           if (b2 < 0 || c < 0 || b2 + c > 1) continue;
-          const h = max62(0, ceil18(q[w] + b2 * (r[w] - q[w]) + c * (s[w] - q[w]) - 0.5));
+          const h = max63(0, ceil19(q[w] + b2 * (r[w] - q[w]) + c * (s[w] - q[w]) - 0.5));
           if (h < n[w]) flip2[i * step2[e] + j * step2[f] + h * step2[w]] ^= 1;
         }
       }
@@ -38991,12 +39128,12 @@ var PlannerCore = (() => {
     return { n: [X, Y, Z], v: out, colours: colours || Array.from({ length: 256 }, (_, j) => hex([80 + j * 0.6, 80 + j * 0.6, 80 + j * 0.6])) };
   }
   function resized({ n, v, colours }, long) {
-    const k = long / max62(...n), m = n.map((q) => max62(1, round22(q * k))), out = new Uint16Array(m[0] * m[1] * m[2]), to = m.map((q, i) => Array.from({ length: q }, (_, j) => min58(n[i] - 1, floor55((j + 0.5) * n[i] / q))));
+    const k = long / max63(...n), m = n.map((q) => max63(1, round23(q * k))), out = new Uint16Array(m[0] * m[1] * m[2]), to = m.map((q, i) => Array.from({ length: q }, (_, j) => min59(n[i] - 1, floor56((j + 0.5) * n[i] / q))));
     for (let y = 0, o = 0; y < m[1]; y++) for (let z = 0; z < m[2]; z++) for (let x = 0; x < m[0]; x++, o++) out[o] = v[to[0][x] + n[0] * (to[2][z] + n[2] * to[1][y])];
     return { n: m, v: out, colours };
   }
   function pieceOf({ n, v, colours }, cut2, most) {
-    const [X, Y, Z] = n, C = 16 / cut2, size = [ceil18(X / C), ceil18(Y / C), ceil18(Z / C)], [w, h, l] = size, ox = floor55((w * C - X) / 2), oz = floor55((l * C - Z) / 2), inks2 = [], ink = /* @__PURE__ */ new Map(), kinds = [], seen = /* @__PURE__ */ new Map(), cells = new Uint16Array(w * h * l);
+    const [X, Y, Z] = n, C = 16 / cut2, size = [ceil19(X / C), ceil19(Y / C), ceil19(Z / C)], [w, h, l] = size, ox = floor56((w * C - X) / 2), oz = floor56((l * C - Z) / 2), inks2 = [], ink = /* @__PURE__ */ new Map(), kinds = [], seen = /* @__PURE__ */ new Map(), cells = new Uint16Array(w * h * l);
     let tiles = 0, all2 = 0;
     const at7 = (x, y, z) => x < 0 || y < 0 || z < 0 || x >= X || y >= Y || z >= Z ? 0 : v[x + X * (z + Z * y)];
     for (let b2 = 0; b2 < h; b2++) for (let c = 0; c < l; c++) for (let a = 0; a < w; a++) {
@@ -39026,7 +39163,7 @@ var PlannerCore = (() => {
       for (let o = 0; o < g2.length; o++) if (g2[o] === 65535) g2[o] = best;
       const text = String.fromCharCode(...g2);
       if (!seen.has(text)) {
-        const boxes = boxesOf2((x, y, z) => g2[floor55(x / cut2) + C * (floor55(z / cut2) + C * floor55(y / cut2))]);
+        const boxes = boxesOf2((x, y, z) => g2[floor56(x / cut2) + C * (floor56(z / cut2) + C * floor56(y / cut2))]);
         tiles += boxes.length;
         if (tiles > most) return null;
         seen.set(text, kinds.push(boxes.map(({ box: box4, block: block2 }) => [box4, block2 - 1])));
@@ -39052,7 +39189,7 @@ var PlannerCore = (() => {
   function readModel(bytes, file, blocks2, mtl) {
     const kind = (MODEL_FILES.exec(file) || [])[1]?.toLowerCase();
     if (!kind) throw bad("That file is not a 3D model that can be read.");
-    blocks2 = max62(1, min58(MODEL_LONGEST, round22(+blocks2 || 4)));
+    blocks2 = max63(1, min59(MODEL_LONGEST, round23(+blocks2 || 4)));
     const raw = kind === "vox" ? readVox(bytes) : kind === "stl" ? readStl(bytes) : readObj(textOf(bytes), mtl);
     for (const cut2 of [1, 2, 4]) {
       const long = blocks2 * 16 / cut2;
@@ -39159,7 +39296,7 @@ var PlannerCore = (() => {
   }
 
   // ../../docs/js/readschematic.js
-  var { abs: abs63, floor: floor56, max: max63, min: min59 } = Math;
+  var { abs: abs64, floor: floor57, max: max64, min: min60 } = Math;
   function readNBT(u8) {
     let i = 0;
     const v = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), need = (n) => {
@@ -39277,7 +39414,7 @@ var PlannerCore = (() => {
         const s = (e, f) => (f[u] - e[u]) * (p[v] - e[v]) - (f[v] - e[v]) * (p[u] - e[u]), i = s(a, b2), j = s(b2, c), k = s(c, a);
         if (!(i >= 0 && j >= 0 && k >= 0 || i <= 0 && j <= 0 && k <= 0)) continue;
         const t = i + j + k;
-        if (abs63(t) < 1e-12) continue;
+        if (abs64(t) < 1e-12) continue;
         if ((c[w] * i + a[w] * j + b2[w] * k) / t > p[w]) n++;
       }
       return n & 1;
@@ -39290,15 +39427,15 @@ var PlannerCore = (() => {
     const vec = (k) => ["X", "Y", "Z"].map((a) => t[k + a] | 0), size = vec("cutoutSize").map((n) => n || 1), pos = vec("cutoutPos"), type = t.cutoutType | 0, from = [0, 1, 2].map((i) => q[i] + pos[i]);
     let solid = null;
     if (type === 12) {
-      const c = Array.from({ length: 8 }, (_, j) => vec("cutoutCorner" + j)), wide2 = [0, 1, 2].map((i) => max63(...c.map((p) => p[i])) - min59(...c.map((p) => p[i])) || 1), at7 = c.map((p) => p.map((n, i) => from[i] + n * size[i] / wide2[i]));
+      const c = Array.from({ length: 8 }, (_, j) => vec("cutoutCorner" + j)), wide2 = [0, 1, 2].map((i) => max64(...c.map((p) => p[i])) - min60(...c.map((p) => p[i])) || 1), at7 = c.map((p) => p.map((n, i) => from[i] + n * size[i] / wide2[i]));
       const far2 = (a, b2) => (c[a][0] - c[b2][0]) ** 2 + (c[a][1] - c[b2][1]) ** 2 + (c[a][2] - c[b2][2]) ** 2;
       const tris = FACES2.flatMap(([a, b2, e, f]) => (far2(a, e) <= far2(b2, f) ? [[a, b2, e], [a, e, f]] : [[b2, e, f], [b2, f, a]]).map((k) => k.map((j) => at7[j])));
       solid = (x, y, z) => inMesh(tris, [x + 11e-4, y + 7e-4, z + 13e-4]);
     } else if (type === 2) {
-      const [ax] = OUTWARD[t.cutoutFaceStart | 0] || [1], w = max63(1, t.cutoutThickness | 0), neg = [t.cutoutNegX, t.cutoutNegY, t.cutoutNegZ], a = [0, 1, 2].map((i) => from[i] + (neg[i] ? size[i] - w / 2 : w / 2)), b2 = [0, 1, 2].map((i) => from[i] + (neg[i] ? w / 2 : size[i] - w / 2));
+      const [ax] = OUTWARD[t.cutoutFaceStart | 0] || [1], w = max64(1, t.cutoutThickness | 0), neg = [t.cutoutNegX, t.cutoutNegY, t.cutoutNegZ], a = [0, 1, 2].map((i) => from[i] + (neg[i] ? size[i] - w / 2 : w / 2)), b2 = [0, 1, 2].map((i) => from[i] + (neg[i] ? w / 2 : size[i] - w / 2));
       solid = (...p) => {
-        const d = b2[ax] - a[ax], k = d ? max63(0, min59(1, (p[ax] - a[ax]) / d)) : 0;
-        return [0, 1, 2].every((i) => abs63(p[i] - a[i] - k * (b2[i] - a[i])) <= w / 2);
+        const d = b2[ax] - a[ax], k = d ? max64(0, min60(1, (p[ax] - a[ax]) / d)) : 0;
+        return [0, 1, 2].every((i) => abs64(p[i] - a[i] - k * (b2[i] - a[i])) <= w / 2);
       };
     } else if (CUTS3[type]) {
       const m = TURNS[t.cutoutOrientation | 0] || TURNS[0], f = CUTS3[type];
@@ -39314,7 +39451,7 @@ var PlannerCore = (() => {
     return (x, y, z) => solid(x, y, z) !== inv && more.every((o) => o(x, y, z));
   }
   var PLAIN_OF = Object.fromEntries(Object.entries(GLOW_OF).map(([k, g2]) => [g2, +k]));
-  var RIDGES = { 3: (x, y, z) => y < -abs63(z), 4: (x, y, z) => y < -max63(abs63(x), abs63(z)), 5: (x, y, z) => y < abs63(z), 6: (x, y, z) => y < max63(abs63(x), abs63(z)) };
+  var RIDGES = { 3: (x, y, z) => y < -abs64(z), 4: (x, y, z) => y < -max64(abs64(x), abs64(z)), 5: (x, y, z) => y < abs64(z), 6: (x, y, z) => y < max64(abs64(x), abs64(z)) };
   function shapeTest(p) {
     if (p.shape === SHAPE.squareGlow || hasTest(p.shape)) return (x, y, z) => solidAt(p, x, y, z);
     const m = matrix(p.side, p.turn), turned4 = (f) => (x, y, z) => f(...[0, 1, 2].map((i) => m[0][i] * x + m[1][i] * y + m[2][i] * z));
@@ -39336,8 +39473,8 @@ var PlannerCore = (() => {
     const arm2 = (half3, low, high, post2) => {
       const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b2]) => joins2(a, b2));
       return (x, y, z) => {
-        const a = abs63(x - 7.5), b2 = abs63(z - 7.5);
-        return max63(a, b2) < post2 || y >= low && y < high && sides.some(([e, f]) => e ? b2 < half3 && (x - 7.5) * e > 0 : a < half3 && (z - 7.5) * f > 0);
+        const a = abs64(x - 7.5), b2 = abs64(z - 7.5);
+        return max64(a, b2) < post2 || y >= low && y < high && sides.some(([e, f]) => e ? b2 < half3 && (x - 7.5) * e > 0 : a < half3 && (z - 7.5) * f > 0);
       };
     };
     if (/fence/i.test(s) && !/gate/i.test(s)) {
@@ -39347,7 +39484,7 @@ var PlannerCore = (() => {
     if (/_wall\b|\bwall$/i.test(i.id)) return arm2(3, 0, 13, 4);
     if (/pane|iron_bars/i.test(s)) {
       const some = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b2]) => joins2(a, b2));
-      return some ? arm2(1, 0, 16, 1) : (x, y, z) => abs63(x - 7.5) < 1 || abs63(z - 7.5) < 1;
+      return some ? arm2(1, 0, 16, 1) : (x, y, z) => abs64(x - 7.5) < 1 || abs64(z - 7.5) < 1;
     }
     return null;
   }
@@ -39376,12 +39513,12 @@ var PlannerCore = (() => {
     let x0 = W2, y0 = H2, z0 = L, x1 = -1, y1 = -1, z1 = -1;
     for (let i = 0; i < N2; i++) if (ids[i] && !air(idAt(i))) {
       const x = i % W2, z = (i / W2 | 0) % L, y = i / (W2 * L) | 0;
-      x0 = min59(x0, x);
-      x1 = max63(x1, x);
-      y0 = min59(y0, y);
-      y1 = max63(y1, y);
-      z0 = min59(z0, z);
-      z1 = max63(z1, z);
+      x0 = min60(x0, x);
+      x1 = max64(x1, x);
+      y0 = min60(y0, y);
+      y1 = max64(y1, y);
+      z0 = min60(z0, z);
+      z1 = max64(z1, z);
     }
     if (x1 < 0) throw bad2("There are no blocks in that schematic.");
     const w = x1 - x0 + 1, h = y1 - y0 + 1, l = z1 - z0 + 1;
@@ -39420,8 +39557,8 @@ var PlannerCore = (() => {
           if (!u) continue;
           const k2 = ink(String(u.block || ""), u.meta, /colored/i.test(u.tID || "") && u.color != null && (u.color & 16777215) !== 16777215 ? u.color : null);
           if (!k2 || !u.block) continue;
-          for (let b2 = 0; b2 < max63(1, u.bSize | 0); b2++) {
-            const q2 = ["minX", "minY", "minZ", "maxX", "maxY", "maxZ"].map((e) => max63(0, min59(16, u[`bBox${b2}${e}`] | 0)));
+          for (let b2 = 0; b2 < max64(1, u.bSize | 0); b2++) {
+            const q2 = ["minX", "minY", "minZ", "maxX", "maxY", "maxZ"].map((e) => max64(0, min60(16, u[`bBox${b2}${e}`] | 0)));
             if (q2[3] > q2[0] && q2[4] > q2[1] && q2[5] > q2[2]) list.push([q2, k2, u.cutoutType ? cutTest(u, q2) : null]);
           }
         }
@@ -39493,8 +39630,8 @@ var PlannerCore = (() => {
       if (!k) return;
       const p = { x: i % w, z: (i / w | 0) % l, y: i / (w * l) | 0 };
       for (const e of ["x", "y", "z"]) {
-        used[e][0] = min59(used[e][0], p[e]);
-        used[e][1] = max63(used[e][1], p[e]);
+        used[e][0] = min60(used[e][0], p[e]);
+        used[e][1] = max64(used[e][1], p[e]);
       }
     });
     const [w2, h2, l2] = ["x", "y", "z"].map((e) => used[e][1] - used[e][0] + 1), cut2 = new Uint16Array(w2 * h2 * l2);
