@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.38.0 core (93e8b7683ed0). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.38.0 core (d5f2cd3174a7). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -19681,6 +19681,17 @@ var PlannerCore = (() => {
     if (d > r * 0.72 && d < r * 0.72 + 5 && wrap(g2 * 4) < 0.1) return "iron";
     return d > r * 0.62 && d < r * 0.62 + 3.4 ? "glass" : null;
   })];
+  var shaftParts = (up, h0, plates, X, Z) => [
+    lathe2(0, 0, [[0, 17], [up, 17]], "glow"),
+    ...plates.map(([a, b2]) => block(-X, X, a, b2, -Z, Z, (x, y, z) => hypot35(x, z) < 20 ? "copper" : "dark")),
+    ...[0, PI28].flatMap((p) => {
+      const m = max39(2, ceil6(up / 26));
+      return bend(Array.from({ length: m + 1 }, (_, i) => {
+        const y = up * i / m, a = p + (h0 - 6 + y) / 60;
+        return [cos25(a) * 19, y, sin29(a) * 19, 3];
+      }), "whitelight", 3);
+    })
+  ];
   var collectorParts = (y0, y1, up, r, plain2 = false) => plain2 ? [
     lathe2(0, 0, [[y0, 17], [up, 17]], "glow"),
     ...[1, -1].map((s) => bar([s * (r - 8), y1, 0], [s * (r - 8), up, 0], 8, "dark")),
@@ -19875,7 +19886,13 @@ var PlannerCore = (() => {
         for (let y = 0; y <= rise; y++) if (y >= rise - 1 && hypot36(u, v - mid2) > R22 - 1 || y === 0 && !rise) b2.put(U + u, v, y, y === 0 ? "roof" : "base");
       }
       const bot = r && -2 - low >= 1 ? -1 : FC.shut ? 0 : -1;
-      for (let y = bot; y <= rise; y++) for (let u = ceil7(-1.2); u <= 1; u++) for (const v of vs(1)) if (beam2(u, v)) b2.put(U + u, v, y, "glow");
+      if (b2.fine) {
+        const X = ou ? 24 : 32, Z = ov ? 24 : 32, spot2 = (u, v) => abs40(u - U) * 16 < X && abs40(v - mid2) * 16 < Z, cells = [];
+        for (let u = floor38(U) - 2; u <= U + 2; u++) for (let v = floor38(mid2) - 2; v <= mid2 + 2; v++) if (spot2(u, v)) cells.push([u, v]);
+        const shut = [];
+        for (let y = max40(0, bot); y <= rise; y++) if (y === rise || cells.some(([u, v]) => b2.at(u, v, y))) shut.push(y);
+        b2.sculpt("Star collector", art(b2, `shaft|${bot}|${rise}|${low}|${shut}|${X}|${Z}`, () => shaftParts(16 * (rise + 1 - bot), 16 * (bot - low), shut.map((y) => [16 * (y - bot), 16 * (y - bot + 1)]), X, Z), { o: [ou, 0, ov], twin: "z" }), [iu, bot, iv], (u, v, y) => spot2(u, v) && (shut.includes(y) || !b2.at(u, v, y)));
+      } else for (let y = bot; y <= rise; y++) for (let u = ceil7(-1.2); u <= 1; u++) for (const v of vs(1)) if (beam2(u, v)) b2.put(U + u, v, y, "glow");
       if (r && low < -1) {
         const rim2 = min38(-2 - hung2, low + 5), H2 = max40(1, rim2 - low);
         b2.sculpt("Star collector", art(b2, `collector|${r}|${H2}|${-1 - low}`, (plain2) => collectorParts(0, 16 * (H2 + 1), 16 * (-1 - low), 16 * r + 4, plain2), { o: [ou, 0, ov], twin: "z" }), [iu, low, iv], (u, v, y) => hypot36(u - U, v - mid2) <= r + 0.4 && (!rise || y < -1 || !b2.at(u, v, y)));
