@@ -60,8 +60,10 @@ final class MapView {
             for (int i = 0; i < cells.length; i++) {
                 int id = blocks[i] & 255;
                 if (id == 0) continue;
-                cells[i] = colour(names[id], data[i] & 15);
                 solid++;
+                // (paint on the floor is not a block to see the base by: the floor under it shows)
+                if (names[id] != null && names[id].startsWith("modernmarkings:")) continue;
+                cells[i] = colour(names[id], data[i] & 15);
             }
             // ArchitectureCraft shapes and glowing blocks: the block they are cut from, kept in their tile entity
             net.minecraft.nbt.NBTTagList tes = t.getTagList("TileEntities", 10);
