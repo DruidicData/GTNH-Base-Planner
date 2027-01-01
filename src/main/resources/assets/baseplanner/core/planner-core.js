@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.38.0 core (22e146e7078d). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.38.0 core (894e58d4fbb8). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -36291,7 +36291,6 @@ var PlannerCore = (() => {
         { type: "select", key: "chimneys", id: "chimneysF", label: "Chimneys", options: [["theme", "To suit the theme"], ["0", "None"], ["1", "One"], ["2", "Two in a row"], ["3", "Three in a row"], ["4", "Four in a row"]], help: "Hollow chimneys on the roof beside the hall, over the Boiler House where there is one. A mirrored plan has them on both sides." },
         { type: "select", key: "chimneyLook", id: "chimneyLookF", label: "Chimney look", options: [["theme", "To suit the theme"], ["square", "Square, with bands"], ["round", "Round"], ["fluted", "Fluted"]], help: "What the chimneys are like." },
         { type: "select", key: "hallCrane", id: "hallCraneF", label: "Travelling crane", options: [["0", "None"], ["1", "One"], ["2", "Two"]], help: "A crane on rails along both sides of the hall, right under its roof, with a trolley, a hook and a driver's cab. It stands between two machines, never over one." },
-        { type: "select", key: "grandFeature", id: "grandFeatureF", label: "Giga structure", options: [["off", "None"], ["star", "Captive star"], ["rings", "Accelerator rings"]], help: "Captive star: a glowing ball in a cage of rings, held over the hall by four jointed lattice arms that reach in from its corners, with a beam down through the roof into a collector. Accelerator rings: three giant rings of magnets in the ground with the building running through them, joined by beam pipes. With Tiles on they are sculpted in fine detail. The schematic grows on every side to hold them." },
         { type: "check", key: "conveyorBridge", id: "conveyorBridgeC", label: "Conveyor bridge", help: "Twin halls only: a closed passage over the court from one hall's galleries to the other's. It slopes up a floor in a factory of three floors or more, and is level with two, or on a mirrored plan." }
       ] },
       { label: "Pavilions", id: "pavF", ctx: true, items: [
@@ -36491,6 +36490,7 @@ var PlannerCore = (() => {
         { type: "select", key: "monument", id: "monumentF", label: "Monument", options: [["off", "Off"], ["theme", "To suit the theme"], ...MONUMENT_OPTIONS], help: "One great sculpture on a stepped base, with pylons at its corners and paving round it: a far larger and finer version of a centrepiece. Most take 15,000 to 40,000 tiles at the usual size. A base more than 150 blocks across gets a second one, of another design." },
         { type: "range", key: "monumentSize", id: "monumentSizeF", label: "Size of the monument (blocks across)", slider: [12, 35], min: 12, max: 35, help: "How wide its base is. Smaller where there is less room. Twice the size is twice as high and takes about 4 times the tiles." },
         { type: "select", key: "monumentAt", id: "monumentAtF", label: "The monument stands", options: [["auto", "Wherever it fits best"], ["front", "Before the main entrance"], ["court", "In a courtyard"], ["hall", "In a grand hall inside"]], help: "Best is a courtyard or square wide enough for it, or else before the main entrance, where the plot grows to make room. A grand hall makes the core as large as the monument needs and open to the roof; castles and wizard towers have none." },
+        { type: "select", key: "grandFeature", id: "grandFeatureF", label: "Giga structure", options: [["off", "Off"], ["star", "Captive star"], ["rings", "Accelerator rings"]], help: "The one huge piece of a base, to be seen from far away. For now the designs are for the Factory layout. Captive star: a glowing ball in a cage of rings, held over the hall by four jointed lattice arms that reach in from its corners, with a beam down through the roof into a collector. Accelerator rings: three giant rings of magnets in the ground with the building running through them, joined by beam pipes. With Fine detail on they are sculpted in fine detail. The schematic grows on every side to hold them." },
         { type: "select", key: "tunnels", id: "tunnelsF", label: "Glazed tunnels", options: [["off", "Off"], ["theme", "To suit the theme"], ["shell", "White beams and struts"], ["arcade", "Arches"], ["tube", "Round tube"]], help: "The glass hallways between pavilions, or the corridors that cross the courtyards of a Ring or a Cross, as rounded tunnels of clear glass with ribs and lines of light, and a round bay in the middle of the longer ones. Needs the Ring or Cross layout, or Pavilions with its glass skybridges on." },
         { type: "select", key: "tunnelStreets", id: "tunnelStreetsF", label: "Tunnels in place of streets", options: [["off", "Off"], ["theme", "To suit the theme"], ["shell", "White beams and struts"], ["arcade", "Arches"], ["tube", "Round tube"]], help: "A glazed tunnel runs down the main street, and others lead from it to every front door, with round bays where there is room, so you can walk between all the buildings under cover. The roads become lawn. For the Cityscape, Village, Town square, Suburb, Warehouse and Industrial layouts." }
       ] },
@@ -36647,7 +36647,7 @@ var PlannerCore = (() => {
       h.atriumF = h.upperF = h.floorsHint = true;
     }
     const factory = !!STYLES[S.style]?.factory;
-    h.factoryF = h.hallsF = !factory;
+    h.factoryF = h.hallsF = h.grandFeatureF = !factory;
     h.chimneyLookF = factory && !hallLook(S).chimneys;
     h.stairTowerLookF = !stairTowersOn(S);
     const lowHall = factory && ["sawtooth", "stepped"].includes(S.factoryPlan);
@@ -37112,7 +37112,7 @@ var PlannerCore = (() => {
     ["lights", "Lights, colours", "barStyle barTint lineTint lanterns patternTint techLit"],
     ["signs", "Signs, screens", "roomSigns wayFinding directory buildingSign roofSign nameplates screens"],
     ["inside", "Furnishings", "centerpiece furniture desks chairs beds banners chains potPlants insideTiles"],
-    ["outside", "Outside", "monument outsidePattern carvedBand fasciaLines roofVents tunnels tunnelStreets outsideTiles poolTiles castleTiles turretCorbels"],
+    ["outside", "Outside", "monument grandFeature outsidePattern carvedBand fasciaLines roofVents tunnels tunnelStreets outsideTiles poolTiles castleTiles turretCorbels"],
     ["plants", "Plants, garden", "groundPlants wallPlants windowBoxes giantFlowers moss benches"]
   ].map(([id, name2, keys2]) => ({ id, name: name2, keys: keys2.split(" ") }));
   var SUBS = {
@@ -37134,7 +37134,7 @@ var PlannerCore = (() => {
   var SIDE4 = /* @__PURE__ */ new Set(["barTint", "lineTint", "patternTint", "techLit"]);
   var FAMILIES2 = ["Technology", "Space", "Statues", "Nature and water", "Gems and art", "Industry", "Your own"];
   var FAMILY = new RegExp(`^(${FAMILIES2.join("|")}): (?!a mix)`);
-  var OWN2 = ["doors", "doorLook", "beds", "furnitureLook", "monument", "monumentAt", "monumentSize", "signText", "roofSign", "detailAmount", "detailLimit"];
+  var OWN2 = ["doors", "doorLook", "beds", "furnitureLook", "monument", "monumentAt", "monumentSize", "grandFeature", "signText", "roofSign", "detailAmount", "detailLimit"];
   var NATIVE = ["range", "text"];
   var choicesOf = (k, S) => ITEMS[k].type === "check" ? [["false", "Off"], ["true", "On"]] : OWN_CHOICES.includes(k) ? [...ITEMS[k].options, ...ownOptions(S)] : ITEMS[k].options;
   var SAME = { "screens-hub": "screens-rooms", "desks-hub": "desks-rooms", "monumentAt-auto": "monumentAt-court" };
@@ -37434,10 +37434,10 @@ var PlannerCore = (() => {
     part2("walls", "Inside walls", "bands roomWindows bevel", { tiles: ["walls", "Wall panels, patterns, wear"] }),
     part2("ceilings", "Ceilings", "chamfer trim corbelCeilings", { tiles: ["ceilings", "Ribs, vaults, ceiling lights"] }),
     part2("windows", "Windows", "windows courtWindows", { tiles: ["openings", "Frames, stained glass, arches"] }),
-    part2("roof", "Roof", "pyramidRoof roofCombs raisedRoofs roofChimneys roofSlope parapet crenels machicolations bartizans", { tiles: ["outside", "Roof vents, monuments"] }),
+    part2("roof", "Roof", "pyramidRoof roofCombs raisedRoofs roofChimneys roofSlope parapet crenels machicolations bartizans", { tiles: ["outside", "Roof vents, monuments, giga structures"] }),
     part2("outer", "Outer walls, doors", "grandEntrance talus taludTablero wallPiers", { tiles: ["outside", "Patterns, carved bands"] }),
     part2("yards", "Courtyards", "courtyard yards walkways", { tiles: ["plants", "Flowers, moss, benches"] }),
-    part2("grounds", "Grounds", "obelisks yardPieces surround perimeterWall districtCauseway water", { tiles: ["outside", "Monuments, glazed tunnels"] })
+    part2("grounds", "Grounds", "obelisks yardPieces surround perimeterWall districtCauseway water", { tiles: ["outside", "Monuments, giga structures, tunnels"] })
   ];
   var PLAN = [
     part2("rooms", "Rooms", "roomShape center oddRooms roundCrossings roundRoof hangTurrets"),
@@ -37447,7 +37447,7 @@ var PlannerCore = (() => {
     part2("tomb", "Tomb", "tombEntrance tombDescent tombAxis tombWell cryptHalls tombDetails sarcophagus serdab tombLevels", { on: ["tomb"] }),
     part2("necro", "Necropolis", "enclosure avenue causeway sacredLake mastabas necroPlace necroDecor necroSats", { on: ["necropolis"] }),
     part2("factory", "Factory", "factoryPlan frameSpacing machineRows galleries hallWalks hallPits loadingDock", { on: ["factory"] }),
-    part2("hall", "Factory: hall and outside", "hallRoof hallTrusses hallPiers chimneys hallCrane grandFeature conveyorBridge", { on: ["factory"] }),
+    part2("hall", "Factory: hall and outside", "hallRoof hallTrusses hallPiers chimneys hallCrane conveyorBridge", { on: ["factory"] }),
     part2("pav", "Pavilions", "skybridge floatBridges hall"),
     part2("paths", "Paths and doors", "corridor door entrances")
   ];
