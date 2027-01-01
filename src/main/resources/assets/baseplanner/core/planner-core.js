@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.38.0 core (894e58d4fbb8). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.38.0 core (93e8b7683ed0). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -11555,6 +11555,20 @@ var PlannerCore = (() => {
     }
     return [...out, taper(y - 2, y + h * 0.75, [x0, x1, z0, z1], [x0 + (x1 - x0) * 0.35, x1 - (x1 - x0) * 0.35, z0 + (z1 - z0) * 0.35, z1 - (z1 - z0) * 0.35], "gray")];
   };
+  var girder = (pts, sizes, side3, ink, cut2 = 0.25) => {
+    let far2 = 0;
+    return pts.slice(1).map((b2, i) => {
+      const a = pts[i], len = hypot14(...sub(b2, a)), d = unit(sub(b2, a)), S = unit(add(side3, d, -dot2(side3, d))), N = cross(d, S), from = far2, [w0, h0] = sizes[i], [w1, h1] = sizes[i + 1], lap = max16(h0, h1) * 0.3;
+      far2 += len;
+      return { ...boxOf([a, b2], hypot14(max16(w0, w1), max16(h0, h1)) + lap), at: (x, y, z) => {
+        const p = [x - a[0], y - a[1], z - a[2]], s = dot2(p, d);
+        if (s < -lap || s > len + lap) return null;
+        const t = max16(0, min14(1, s / len)), w = w0 + (w1 - w0) * t, h = h0 + (h1 - h0) * t, u = dot2(p, S), v = dot2(p, N);
+        if (abs16(u) > w || abs16(v) > h || abs16(u) - w + abs16(v) - h > -cut2 * w) return null;
+        return typeof ink === "function" ? ink(from + s, u, v, w, h) : ink;
+      } };
+    });
+  };
   var ram = (a, b2, r, t = 0.55, barrel2 = "dark", rod = "pale") => {
     const m = mix(a, b2, t);
     return [ball(...a, r * 1.5, r * 1.5, r * 1.5, "gold"), ball(...b2, r * 1.4, r * 1.4, r * 1.4, "gold"), bar(mix(a, b2, t - 0.05), mix(a, b2, t + 0.02), r * 1.3, "gold"), bar(a, m, r, barrel2), bar(m, b2, r * 0.55, rod)];
@@ -19190,7 +19204,52 @@ var PlannerCore = (() => {
     const runs2 = lengths(st2), { r, w } = jointOf(st2.k), R6 = max39(2, round8(r));
     return barCells([...braces ? [{ at: add(runs2[2].a, [0, R6 - 1, 0]), way: "up", len: 1, t: 1, w: 1, ink: "glow" }] : [], ...braces ? runs2.slice(1).map((q) => ({ at: q.a, way: "drum", r: R6, w: max39(3, round8(w * 1.4)), ink: (f) => f > 0.9 ? "dark" : f > 0.6 ? "accent" : f < 0.34 ? "glow" : "dark" })) : [], ...runs2.flatMap((q) => trussBars(q.a, q.way, q.n, q.truss, "body", braces))], { o, low: st2.up });
   });
+  function bentClaws(st2) {
+    const u = 16 * st2.k, cy = st2.cy * 16 + 8, fy = st2.up * 16, C = [0, cy, 0], [fu, fv] = st2.foot.map((q) => q * 16), w0 = 2.4 * st2.k, bow2 = st2.bent.bow * 16, bu = fu * bow2 / fv, tip = 8.5 * u;
+    return [1, -1].map((s) => {
+      const at7 = (t) => {
+        const q = 1 - t;
+        return [s * (q * q * fu + 2 * q * t * bu + t * t * tip), 2 * q * t * (fy + (cy - fy) * 0.82) + t * t * (cy + 12 * u) + (1.6 * u + fy) * q * q, q * q * fv + 2 * q * t * bow2 + t * t * tip];
+      };
+      const side3 = unit([-s * fv, 0, fu]), size = (t) => (w0 - 1.35 * st2.k * t) * 16, tan = (t) => unit(add(at7(min37(1, t + 0.01)), at7(max39(0, t - 0.01)), -1)), inn = (t) => {
+        const n = cross(tan(t), side3), q = add(C, at7(t), -1);
+        return dot2(n, q) < 0 ? n.map((c) => -c) : n;
+      };
+      return {
+        s,
+        at: at7,
+        side: side3,
+        size,
+        tan,
+        inn,
+        joints: [0.3, 0.62],
+        flipd: dot2(cross(tan(0.5), unit(add(side3, tan(0.5), -dot2(side3, tan(0.5))))), inn(0.5)) < 0 ? -1 : 1
+        /* (which side of it is the star's) */
+      };
+    });
+  }
+  function gapOf(st2, tilt = 0) {
+    const k = st2.k, o = [8, 0, 8], pts = [];
+    let gap2 = 99;
+    for (const c of clawsOf(st2, o)) {
+      const J = jointOf(k), r = (t) => {
+        if (st2.bent) return c.size(t) / 16;
+        const q = c.runs[c.joints.filter((j) => j < t).length];
+        return q.truss.q * (q.way === "up" ? 1.414 : 0.816) + q.truss.t * 0.707;
+      };
+      for (let i = 0; i <= 60; i++) pts.push([c.at(i / 60), r(i / 60), i > 54]);
+      for (const t of c.joints) pts.push([c.at(t), st2.bent ? c.size(t) / 13 : J.r, false]);
+    }
+    for (const [p, r, end] of pts) {
+      const x = p[0] / 16, y = p[1] / 16 - st2.cy - 0.5, z = p[2] / 16;
+      if (!end) gap2 = min37(gap2, hypot35(x, y, z) - 12.5 * k - r);
+      const h = y * cos25(tilt) - x * sin29(tilt), a = x * cos25(tilt) + y * sin29(tilt);
+      gap2 = min37(gap2, hypot35(max39(0, abs39(hypot35(a, z) - 16.1 * k) - 1.5 * k), max39(0, abs39(h) - 1.05 * k)) - r);
+    }
+    return gap2;
+  }
   function clawsOf(st2, o) {
+    if (st2.bent) return bentClaws(st2);
     const runs2 = lengths(st2), pts = [runs2[0].a, ...runs2.map((q) => q.b)], far2 = [0];
     pts.slice(1).forEach((p, i) => far2.push(far2[i] + hypot35(...add(p, pts[i], -1))));
     const all = far2.at(-1), m = max39(2, 2.4 * st2.k) * 16 * 0.82, C = [0, st2.cy * 16 + 8, 0];
@@ -19237,23 +19296,38 @@ var PlannerCore = (() => {
     }
     return out;
   }
+  function latticeParts(st2, o) {
+    const n = 18, T = Array.from({ length: n + 1 }, (_, i) => i / n), W2 = 0.85;
+    return clawsOf(st2, o).flatMap(({ at: at7, side: side3, size, flipd, joints }) => {
+      const arm2 = (l, p, v, w, h) => {
+        v *= flipd;
+        const b2 = 2.6 * w, q = wrap(l / b2), r = l / b2 - floor37(l / b2), rib = min37(q, 1 - q) * b2 < 0.17 * w;
+        if (v < -h + 0.34 * h) return abs39(p) < 0.2 * w ? wrap(l / 72) < 0.3 ? "whitelight" : "dark" : "body";
+        if (v > h - 0.3 * h) return abs39(p) < 0.3 * w ? v > h - 0.12 * h ? null : "glow" : rib ? "gold" : "dark";
+        const e = w - abs39(p), y = v / h;
+        if (abs39(y) > 0.62 || rib) return rib && abs39(y) < 0.5 && abs39(y) > 0.3 && e < 2 ? "gold" : "body";
+        return abs39(y - (floor37(l / b2) & 1 ? 1 - 2 * r : 2 * r - 1) * 0.6) < 0.17 ? "body" : e < 0.3 * w ? null : "dark";
+      };
+      return [...joints.map((t) => drum2(at7(t), side3, size(t) * 1.25, size(t) * 1.12, (r, g2) => r > 0.8 ? wrap(g2 * 14) < 0.35 ? "gold" : "dark" : r > 0.6 ? "accent" : r > 0.3 ? "dark" : "glow")), ...girder(T.map(at7), T.map((t) => [size(t) * W2, size(t)]), side3, arm2, 0.3)];
+    });
+  }
   function tipParts(st2, o) {
     const u = 16 * st2.k, C = [0, st2.cy * 16 + 8, 0], R6 = 8.4 * u, out = [];
     for (const { s, at: at7, side: side3, size, tan, inn, joints: [j0, j1] } of clawsOf(st2, o)) {
-      const end = at7(1), aim = unit(add(C, end, -1)), o1 = unit(cross(aim, side3)), o2 = cross(aim, o1), z1 = size(1) * 0.75;
+      const end = at7(1), aim = unit(add(C, end, -1)), o1 = unit(cross(aim, side3)), o2 = cross(aim, o1), z1 = size(1) * (st2.bent ? 1 : 0.75), off = st2.bent ? 1 : 2;
       out.push(
         ...circle(3, (a) => {
           const d = add(o1.map((q) => q * cos25(a)), o2, sin29(a));
           return [limb([[...add(end, d, z1 * 0.8), z1 * 0.5], [...add(add(end, d, z1 * 1.7), aim, 1.4 * u), z1 * 0.4], [...add(add(end, d, z1 * 0.8), aim, 3 * u), z1 * 0.16]], (x, y, z, t) => t > 0.8 ? "glow" : t < 0.3 ? "accent" : "dark")];
         }),
         ball(...add(end, aim, 1.3 * u), z1 * 0.75, z1 * 0.75, z1 * 0.75, "whitelight"),
-        ...(st2.k > 1.72 ? [0.9, 0.95] : [0.88, 0.92, 0.96]).map((t) => hoop(at7(t), tan(t), size(t) * 1.4, size(t) * 0.25, 0.3 * u, "copper")),
+        ...(st2.bent ? [0.86, 0.9, 0.94] : st2.k > 1.72 ? [0.9, 0.95] : [0.88, 0.92, 0.96]).map((t) => hoop(at7(t), tan(t), size(t) * (st2.bent ? 1.25 : 1.4), size(t) * 0.25, 0.3 * u, "copper")),
         ...bolt(add(end, aim, 1.4 * u), add(C, unit(add(end, C, -1)), R6 - 0.2 * u), s > 0 ? 3 : 8, 2.2 * u, max39(3.4, 0.24 * u), "whitelight", 1)
       );
       for (const [a, b2] of [[0.05, j0 - 0.05], [j0 + 0.06, j1 - 0.06], [j1 + 0.07, 0.84]]) {
         if (b2 - a < 0.06) continue;
         const f = (t, w) => add(at7(t), inn(t), size(t) * w);
-        out.push(...ram(f(a, 2), f(b2, 2), size((a + b2) / 2) * 0.3), bar(at7(a), f(a, 2.1), size(a) * 0.35, "accent"), bar(at7(b2), f(b2, 2.1), size(b2) * 0.35, "accent"));
+        out.push(...ram(f(a, off), f(b2, off), size((a + b2) / 2) * 0.3), bar(at7(a), f(a, off * 1.05), size(a) * 0.35, "accent"), bar(at7(b2), f(b2, off * 1.05), size(b2) * 0.35, "accent"));
       }
     }
     return out;
@@ -19298,13 +19372,12 @@ var PlannerCore = (() => {
     function plainStar() {
       const list = [];
       list.push(...both2(out1).map((d) => drum2(P([d[0], d[0] * out1[0] < 0 ? -out1[1] : out1[1], 0], 14 * u), [d[0], d[0] * out1[0] < 0 ? -out1[1] : out1[1], 0], 1.6 * u, 1.2 * u, "dark")));
-      for (const { at: at7 } of clawsOf(st2, o)) {
-        const e = at7(1);
+      for (const e of st2.bent ? [1, -1].map((a) => [a * st2.legs * 16, st2.arc.top * 16, st2.arc.tip * 16]) : clawsOf(st2, o).map((c) => c.at(1))) {
         list.push(ball(...add(e, unit(add(C, e, -1)), 1.2 * u), 1.7 * u, 1.7 * u, 1.7 * u, "glow"));
       }
       return list;
     }
-    const tilt = round21 || plain2 ? 0 : 0.436, ax = [-sin29(tilt), cos25(tilt), 0], out1 = [cos25(tilt), sin29(tilt), 0], Rm = 11.7 * u, Ro = 16.1 * u;
+    const tilt = round21 || plain2 ? 0 : st2.tilt, ax = [-sin29(tilt), cos25(tilt), 0], out1 = [cos25(tilt), sin29(tilt), 0], Rm = 11.7 * u, Ro = 16.1 * u;
     const upright = hoop(C, [0, 0, 1], Rm, 0.95 * u, 0.85 * u, (t, o2, d) => abs39(o2) < 0.3 * u && d > 0 ? d > 0.6 * u ? null : "glow" : d < -0.55 * u ? "copper" : wrap(t * 24) < 0.14 ? "gold" : wrap(t * 12 + 0.5) < 0.24 ? "accent" : "dark");
     const spun2 = spunRing(C, ax, u);
     const arcOf = (part3, n, r, w) => {
@@ -19342,7 +19415,7 @@ var PlannerCore = (() => {
         lathe2(F4[0], F4[2], [[fy, wide2], [fy + 7, wide2]], (x, y, z) => hypot35(x - F4[0], z - F4[2]) > wide2 * 0.93 ? hazard2(x, y, z) : "dark", 8)
       );
     }
-    out.push(...clawParts(st2, o, smallNear(st2, o)), ...beamParts(st2, base));
+    out.push(...st2.bent ? [...tipParts(st2, o), ...latticeParts(st2, o)] : clawParts(st2, o, smallNear(st2, o)), ...beamParts(st2, base));
     return out;
   }
   function sunParts(st2) {
@@ -19444,9 +19517,26 @@ var PlannerCore = (() => {
     const all = { axis: 0, mid: [(x0 + x1) / 2, cy, cz], half: (x1 - x0) / 2, o }, m = (l) => abs39(wrap((l * 16 - o[0] + 8) / 96) * 96 - 48);
     return [...roundBand({ ...all, a: [(r + 8) / 16, (r + 8) / 16], ink: (p, q, l) => m(l) < 16 ? m(l) < 9 ? "accent" : "dark" : null }), ...roundBand({ ...all, a: [(r - 2) / 16, (r - 2) / 16], ink: (p, q) => hypot35(p, q) < 0.8 ? "glow" : "glass" })];
   }
+  function armBands(st2, o) {
+    const { A: A2, B: B3, y, t0, t1 } = st2.arc, w0 = 2.4 * st2.k, fy = st2.up * 16, bent = (p, q) => (atan228(q / B3, abs39(p) / A2) - t0) / (t1 - t0), cuts = [-0.1, 0.3, 0.64, 1];
+    return [1, -1].map((a) => a * st2.legs * 16).flatMap((x) => [
+      ...[0.3, 0.64].flatMap((e, i) => {
+        const s = t0 + (t1 - t0) * e, r = max39(1.5, w0 * [1.35, 1.1][i]);
+        return [1, -1].flatMap((b2) => roundBand({ axis: 0, mid: [x, (y + B3 * sin29(s)) * 16, b2 * A2 * cos25(s) * 16], half: w0 * [15, 12.5][i] + 8, a: [r, r], o, ink: (p, q) => hypot35(p, q) > r * 0.6 ? "accent" : "dark" }));
+      }),
+      ...[1, 0.78, 0.56].flatMap((f, i) => {
+        const w = max39(0.75, w0 * f * 0.8), a = [A2 + w, B3 + w];
+        return roundBand({ axis: 0, mid: [x, y * 16, 0], half: max39(8, w0 * f * 12), a, inner: [A2 - w, B3 - w], o, ink: (p, q, l) => {
+          const e = bent(p, q);
+          if (e < cuts[i] || e >= cuts[i + 1] || q * 16 + y * 16 < fy) return null;
+          return abs39(l * 16 - o[0] + 8 - x) < 9 && hypot35(p / a[0], q / a[1]) > 1 - 0.8 / A2 ? wrap(e * 14) < 0.25 ? "whitelight" : "dark" : "body";
+        } });
+      })
+    ]);
+  }
   function starBands(st2, base, o, only = "") {
     if (only === "rails") return railCells(st2, o);
-    const k = st2.k, C = [0, st2.cy * 16 + 8, 0], one = (axis, r, w, d, ink) => roundBand({ axis, mid: C, half: d, a: [r + w, r + w], inner: [r - w, r - w], o, ink }), turn = (p, q, n) => wrap(atan228(q, p) / (2 * PI28) * n), fy = st2.up * 16, w0 = 2.4 * k;
+    const k = st2.k, C = [0, st2.cy * 16 + 8, 0], one = (axis, r, w, d, ink) => roundBand({ axis, mid: C, half: d, a: [r + w, r + w], inner: [r - w, r - w], o, ink }), turn = (p, q, n) => wrap(atan228(q, p) / (2 * PI28) * n), fy = st2.up * 16, w0 = 2.4 * k, fu = st2.bent ? st2.legs : st2.foot[0];
     const disc4 = (x, z, y02, y1, r, ink) => roundBand({ axis: 1, mid: [x, (y02 + y1) / 2, z], half: (y1 - y02) / 2, a: [r, r], o, ink }), R22 = max39(3, floor37(4.5 * k + 0.5)) + 0.5, y0 = base * 16, top = C[1] - 7.8 * 16 * k;
     const layers = [], R6 = 8.4 * k;
     for (let d = -floor37(R6); d <= R6; d++) {
@@ -19460,8 +19550,8 @@ var PlannerCore = (() => {
     return [
       ...one(1, 16.1 * k, max39(0.9, 1.05 * k), max39(12, 1.1 * 16 * k), (p, q) => turn(p, q, 12) < 0.3 ? "glow" : turn(p, q, 12) < 0.4 ? "accent" : "dark"),
       ...one(2, 11.7 * k, max39(0.9, 1.1 * k), max39(9, 0.9 * 16 * k), (p, q) => turn(p, q, 8) < 0.12 ? "accent" : "dark"),
-      ...railCells(st2, o, only !== "mixed"),
-      ...[1, -1].flatMap((a) => [1, -1].flatMap((b2) => [disc4(a * st2.foot[0] * 16, b2 * st2.foot[1] * 16, fy, fy + 16, w0 * 1.7, () => "dark"), disc4(a * st2.foot[0] * 16, b2 * st2.foot[1] * 16, fy + 16, fy + 32, w0 * 1.4, () => "accent")].flat())),
+      ...st2.bent ? armBands(st2, o) : railCells(st2, o, only !== "mixed"),
+      ...[1, -1].flatMap((a) => [1, -1].flatMap((b2) => [disc4(a * fu * 16, b2 * st2.foot[1] * 16, fy, fy + 16, w0 * 1.7, () => "dark"), disc4(a * fu * 16, b2 * st2.foot[1] * 16, fy + 16, fy + 32, w0 * 1.4, () => "accent")].flat())),
       ...disc4(0, 0, y0, y0 + 16, R22, (p, q) => hypot35(p, q) > R22 - 1.2 && turn(p, q, 8) < 0.2 ? "whitelight" : "dark"),
       ...disc4(0, 0, y0 + 16, y0 + 32, R22 - 1, () => "accent"),
       ...disc4(0, 0, y0 + 32, top, 2.5, (p, q, l) => (l - base) % 7 === 5 ? "accent" : hypot35(p, q) < 1.6 ? "glow" : null),
@@ -19576,7 +19666,7 @@ var PlannerCore = (() => {
       }),
       block(-X, X, foot, foot + 8, zc - h, zc + h, (x, y, z) => max39(abs39(x) - X, abs39(z - zc) - h) > -5 ? hazard2(x, y, z) : "dark")
     );
-    out.push(...pieces(at7(true), boxes), ...plain2 || joined ? [] : coarse(pieces(at7(false), boxes)));
+    out.push(...pieces(at7(true), boxes), ...plain2 || joined ? [] : pieces(at7(false), boxes));
     return out;
   }
   var beamPipe = (x0, x1, cy, cz, r, plain2 = false) => plain2 ? [tube2(x0, x1, cy, cz, r + 6, (x, g2, q) => {
@@ -19669,6 +19759,7 @@ var PlannerCore = (() => {
     }
     return out;
   }
+  var SMALL3 = 1.1;
   function starOf(FC, rise, chimneys, under = 0, { pitched = false, beside = 0 } = {}) {
     const mid2 = (FC.wide - 1) / 2, half3 = FC.wide / 2 + 1 + FC.d, L1 = FC.len - 1, uc = FC.both ? L1 / 2 : round9(L1 / 2);
     const free = (u2) => {
@@ -19710,13 +19801,14 @@ var PlannerCore = (() => {
       let s0 = ceil7(max40(s1 - 8.5 * k, near2));
       while (s0 < s1 - 1 && top - (s1 - tip) - y0 - (s1 - s0) < 3 * k) s0++;
       if (pitched && rise && !up && s0 - 1.7 * k < FC.wide / 2) return plan(k, force, rise);
-      const tall = top - (s1 - tip) - y0 - (s1 - s0), most = floor38(room2 - g2 - s1), least = -floor38(tip - g2);
+      const tall = top - (s1 - tip) - y0 - (s1 - s0), most = floor38(room2 - g2 - s1);
+      const clear = 17.6 * k + joint.r + 1, least = max40(-floor38(tip - g2), ceil7(sqrt16(max40(0, clear * clear - s1 * s1)) - s1));
       if (!force && (most < least || tall < 2)) return null;
       const hits = (e2) => !chimneys ? 0 : chimneys.at.filter(([x]) => {
         const d = abs40(x - u), w = chimneys.D / 2 + 1 + 2.6 * k;
         return d > s0 + e2 - w && d < s1 + e2 + w;
       }).length;
-      let e = max40(least, min38(0, most)), best = hits(e);
+      let e = least > most ? most : max40(least, min38(0, most)), best = hits(e);
       for (let d = 1; d <= 6 * k; d++) for (const q of [d, -d]) if (q >= least && q <= most && hits(q) < best) {
         best = hits(q);
         e = q;
@@ -19724,25 +19816,53 @@ var PlannerCore = (() => {
       if (beside && up <= beside && s1 + e + g2 > min38(u - e0 > u + 2 ? u : u - e0, e1 > L1 + 2 ? L1 - u : e1 - u)) return plan(k, force, beside);
       return { u, r, k, cy, arm: { at: [s0 + e, y0, s0], runs: [["out", s1 - s0], ["up", max40(2, tall)], ["in", s1 - tip]] }, foot: [s0 + e - ou / 16, s0 - ov / 16], up, half: half3, top: cy + ceil7(15.5 * k) + 3 };
     };
-    for (let f = 1; f > 0.6; f -= 0.04) {
-      const st2 = plan(full * f);
-      if (st2) return st2;
-    }
-    return plan(full * 0.6, true);
+    const bent = (k) => {
+      const reach3 = round9(30 * k), w0 = 2.4 * k, far2 = room2 - 3, inner = FC.court ? mid2 - FC.court[0] + 1 + w0 * 2 : 0, v = round9(max40(min38(reach3, FC.wide / 2 - w0 * 1.95 - 1), inner)), inside = across4 > reach3 * 1.2 && v + w0 * 1.95 < FC.wide / 2, F4 = inside ? v : across4, bow2 = min38(1.5 * F4, max40(F4, (half3 - w0 - 1.5 - 0.25 * F4 - 2.4 * k) / 0.5)), hits = (q) => !chimneys ? 0 : chimneys.at.filter(([x]) => min38(abs40(x - u - q), abs40(x - u + q)) < chimneys.D / 2 + 2 + 2.6 * k).length;
+      const near2 = (q) => !chimneys ? 0 : chimneys.at.filter(([x, z]) => Array.from({ length: 13 }, (_, i) => i / 16).some((t) => {
+        const p = (1 - t) ** 2, m = 2 * t * (1 - t), w = chimneys.D / 2 + 1.5 + 2.4 * k - 1.35 * k * t;
+        return m * 24.6 * k + t * t * 42 * k < chimneys.high + 2 + w && abs40(abs40(z - mid2) - p * F4 - m * bow2 - t * t * 8.5 * k) < w && abs40(abs40(x - u) - q * (p + m * bow2 / F4) - t * t * 8.5 * k) < w;
+      })).length;
+      const base = round9(min38(F4, far2, reach3));
+      let along2 = base;
+      for (let d = 0, best = 99; d < base * 0.5; d++) for (const q of [base + d, base - d]) if (q <= far2 && q > 6 && near2(q) < best) {
+        best = near2(q);
+        along2 = q;
+      }
+      let legs2 = round9(9 * k);
+      for (let d = 0, best = 99; d < 6 * k; d++) {
+        const q = round9(9 * k) + d;
+        if (q <= far2 && hits(q) < best) {
+          best = hits(q);
+          legs2 = q;
+        }
+      }
+      const over = beside && along2 + w0 * 1.95 > min38(u - e0 > u + 2 ? u : u - e0, e1 > L1 + 2 ? L1 - u : e1 - u), up = over ? max40(rise, beside) + 1 : inside ? rise + 1 : 0, cy = round9(max40(30 * k, max40(rise, up) + 7 + 13 * k));
+      const top = cy + 12.5 * k, tip = 7 * k, A2 = max40(F4 + 0.3, min38(F4 * 1.2, inside ? 1e9 : half3 - w0)), sF = sqrt16(1 - (F4 / A2) ** 2), sT = sqrt16(1 - (tip / A2) ** 2), B3 = (top - up) / (sF + sT);
+      return { u, r, k, cy, legs: legs2, arc: { A: A2, B: B3, y: up + B3 * sF, t0: -Math.asin(sF), t1: Math.asin(sT), top, tip }, bent: { bow: bow2 }, foot: [along2, F4], up, half: half3, top: cy + ceil7(15.5 * k) + 3 };
+    };
+    const first2 = (make, from, to) => {
+      for (let f = from; f > to; f -= 0.04) {
+        const st3 = make(full * f);
+        if (st3 && gapOf(st3) >= 0.5) return st3;
+      }
+      return null;
+    };
+    const st2 = (full <= SMALL3 ? null : first2(plan, 1, full <= 1.72 ? 0.9 : 0.6)) || first2(bent, full <= 1.72 ? 1 : 0.62, 0.3) || plan(full * 0.6, true);
+    return { ...st2, tilt: [0.436, 0.35, 0.27, 0.18, 0.09].find((a) => gapOf(st2, a) >= 0.5) || 0 };
   }
   var art = (b2, key3, make, opt) => b2.fine ? bigGrid(key3, () => make(false), opt) : bigBlocks(key3, () => make(true), opt);
   var middle = (m) => [floor38(m + 0.5), m % 1 ? 0 : 8];
   function layStar(b2, FC, st2, { rise, floorY, single, hung: hung2, base }) {
-    const { u: U, r, k, cy, half: half3, up } = st2, small6 = b2.fine && k <= 1.72, foot = st2.foot, mid2 = (FC.wide - 1) / 2, vs = (R6) => {
+    const { u: U, r, k, cy, half: half3, up } = st2, small6 = b2.fine && k <= 1.72, foot = st2.bent && !b2.fine ? [st2.legs, st2.foot[1]] : st2.foot, mid2 = (FC.wide - 1) / 2, vs = (R6) => {
       const a = [];
       for (let v = ceil7(mid2 - R6); v <= mid2 + R6; v++) a.push(v);
       return a;
     };
     const beam2 = (u, v) => hypot36(u, v - mid2) < 1.2, R22 = max40(3, round9(4.5 * k)), floorC = floorY + (single ? 5 : 4), low = r ? max40(floorC, -9) : 0, from = FC.court ? base ?? 0 : rise + 1, round_ = FC.both || FC.mirrored;
-    const [iu, ou] = middle(U), [iv, ov] = middle(mid2), key3 = `${k.toFixed(3)}|${cy}|${foot}|${JSON.stringify(st2.arm)}|${up}|${half3}|${from}|${!!round_}`;
+    const [iu, ou] = middle(U), [iv, ov] = middle(mid2), key3 = `${k.toFixed(3)}|${cy}|${foot}|${JSON.stringify(st2.arm || st2.bent)}|${st2.tilt}|${up}|${half3}|${from}|${!!round_}`;
     const sculpt = (id, parts, free) => {
       const opt = { o: [ou, 0, ov], twin: "z", more: () => starBands(st2, from, [ou, 0, ov], b2.fine ? "mixed" : "").filter((c) => id.includes("air") ? c.j > cy - 18 * k : true), cut: k > 1.1 ? 4 : 2 };
-      b2.sculpt("Captive star", small6 ? bigMix(id, (plain2) => plain2 ? [] : parts(false), smallNear(st2, opt.o), { ...opt, loose: true, more: () => starBands(st2, from, opt.o, "rails") }) : b2.fine ? bigMix(id, (plain2) => plain2 ? parts(true) : starDress(st2, from, opt.o), dressNear(st2, from, opt.o), { ...opt, loose: true }) : art(b2, id, parts, opt), [iu, 0, iv], free);
+      b2.sculpt("Captive star", st2.bent ? art(b2, id, parts, opt) : small6 ? bigMix(id, (plain2) => plain2 ? [] : parts(false), smallNear(st2, opt.o), { ...opt, loose: true, more: () => starBands(st2, from, opt.o, "rails") }) : b2.fine ? bigMix(id, (plain2) => plain2 ? parts(true) : starDress(st2, from, opt.o), dressNear(st2, from, opt.o), { ...opt, loose: true }) : art(b2, id, parts, opt), [iu, 0, iv], free);
     };
     const w0 = 2.4 * k * (up ? 1.95 : 1), solid = [];
     for (const su of [-1, 1]) for (const sv of [-1, 1]) for (let u = ceil7(U + su * foot[0] - w0); u <= U + su * foot[0] + w0; u++) for (let v = ceil7(mid2 + sv * foot[1] - w0); v <= mid2 + sv * foot[1] + w0; v++) if (hypot36(u - U - su * foot[0], v - mid2 - sv * foot[1]) <= w0 - 0.4) {
@@ -19798,10 +19918,10 @@ var PlannerCore = (() => {
   }
   function layRings(b2, FC, g2, us, ground) {
     const mid2 = (FC.wide - 1) / 2, cut2 = g2.A > 42 ? 4 : 2, [iv, ov] = middle(mid2), foot = -(g2.y0 * 16 + 8) + 16, reach3 = (g2.w + 2) * 16, free = (u, v, y) => y > ground && !b2.at(u, v, y);
-    const many = us.length * g2.A > 150, draw = (id, make, near2, opt) => b2.fine ? bigMix(id, make, near2, opt) : art(b2, id, make, opt);
+    const many = us.length * g2.A > 150, whole3 = b2.fine && g2.A <= 38, draw = (id, make, near2, opt) => b2.fine && !whole3 ? bigMix(id, make, near2, opt) : art(b2, id, make, opt);
     us.forEach((U, i) => {
       const [iu, ou] = middle(U), to = reach3 + ou;
-      b2.sculpt("Accelerator ring", draw(`ring|${g2.A}|${g2.B}|${g2.th}|${g2.w}|${foot}|${to}`, (plain2) => ringParts(g2, { foot, to, plain: plain2, joined: b2.fine && !plain2 ? [ou, 8, ov] : null, straps: !many }), ringNear(g2, foot, !many), { more: () => ringBands(g2, foot, [ou, 8, ov], to, !b2.fine), o: [ou, 8, ov], twin: "xz", cut: cut2 }), [iu, ground + g2.y0, iv], free);
+      b2.sculpt("Accelerator ring", draw(`ring|${g2.A}|${g2.B}|${g2.th}|${g2.w}|${foot}|${to}`, (plain2) => ringParts(g2, { foot, to, plain: plain2, joined: b2.fine && !plain2 && !whole3 ? [ou, 8, ov] : null, straps: !many }), ringNear(g2, foot, !many), { more: () => ringBands(g2, foot, [ou, 8, ov], to, !b2.fine), o: [ou, 8, ov], twin: "xz", cut: cut2 }), [iu, ground + g2.y0, iv], free);
       if (i < us.length - 1) {
         const D = (us[i + 1] - U) * 16, a = to, e = D - to;
         if (e > a) b2.sculpt("Beam pipe", art(b2, `pipes|${g2.A}|${g2.B}|${g2.th}|${a}|${e}`, (plain2) => PIPES.flatMap((q) => beamPipe(a, e, sin30(q * PI29 / 180) * (g2.B + g2.th / 2) * 16, cos26(q * PI29 / 180) * (g2.A + g2.th / 2) * 16, g2.th > 5 ? 34 : 24, plain2)), { more: () => PIPES.flatMap((q) => [1, -1].flatMap((s) => pipeBands(a, e, sin30(q * PI29 / 180) * (g2.B + g2.th / 2) * 16, s * cos26(q * PI29 / 180) * (g2.A + g2.th / 2) * 16, g2.th > 5 ? 34 : 24, [ou, 8, ov]))), o: [ou, 8, ov], twin: "z", cut: cut2 }), [iu, ground + g2.y0, iv], free);
@@ -23228,7 +23348,7 @@ var PlannerCore = (() => {
     }
   };
   var half2 = (a, y, mid2, side3, foot) => y < -0.4 || hypot42(a, y * 0.85) > 1 ? null : y < 0 ? a < 0.42 ? foot : null : a < 0.16 + y * 0.28 ? mid2 : side3;
-  var SMALL3 = {
+  var SMALL4 = {
     rose: (a, v, c) => {
       const d = a + abs50(v);
       return d < 0.45 ? c[2] : hypot42(a, v) < 1 ? a > abs50(v) ? c[1] : c[0] : null;
@@ -23346,7 +23466,7 @@ var PlannerCore = (() => {
     }
     const n = h < 6 ? 1 : h < 9 ? 2 : 3, room2 = H2 - foot, each = room2 / n, i = min46(n - 1, floor47((y - foot) / each)), v = y - foot - (i + 0.5) * each, nth = n - 1 - i;
     const s = min46(hw, each / 2), k = nth + (n === 1 ? look2 : 0), name2 = D.motifs[k % D.motifs.length], set2 = D.other?.[name2] || D.sets[(look2 + (nth >> D.motifs.length - 1)) % D.sets.length];
-    const m = SMALL3[name2](a / s, v / s, set2);
+    const m = SMALL4[name2](a / s, v / s, set2);
     if (m) return `${m}m${i}`;
     if (abs50(v) < s + 1.5) return f(0, `by${i}`);
     const t = min46(H2 - y, foot ? 99 : y);
@@ -36490,7 +36610,7 @@ var PlannerCore = (() => {
         { type: "select", key: "monument", id: "monumentF", label: "Monument", options: [["off", "Off"], ["theme", "To suit the theme"], ...MONUMENT_OPTIONS], help: "One great sculpture on a stepped base, with pylons at its corners and paving round it: a far larger and finer version of a centrepiece. Most take 15,000 to 40,000 tiles at the usual size. A base more than 150 blocks across gets a second one, of another design." },
         { type: "range", key: "monumentSize", id: "monumentSizeF", label: "Size of the monument (blocks across)", slider: [12, 35], min: 12, max: 35, help: "How wide its base is. Smaller where there is less room. Twice the size is twice as high and takes about 4 times the tiles." },
         { type: "select", key: "monumentAt", id: "monumentAtF", label: "The monument stands", options: [["auto", "Wherever it fits best"], ["front", "Before the main entrance"], ["court", "In a courtyard"], ["hall", "In a grand hall inside"]], help: "Best is a courtyard or square wide enough for it, or else before the main entrance, where the plot grows to make room. A grand hall makes the core as large as the monument needs and open to the roof; castles and wizard towers have none." },
-        { type: "select", key: "grandFeature", id: "grandFeatureF", label: "Giga structure", options: [["off", "Off"], ["star", "Captive star"], ["rings", "Accelerator rings"]], help: "The one huge piece of a base, to be seen from far away. For now the designs are for the Factory layout. Captive star: a glowing ball in a cage of rings, held over the hall by four jointed lattice arms that reach in from its corners, with a beam down through the roof into a collector. Accelerator rings: three giant rings of magnets in the ground with the building running through them, joined by beam pipes. With Fine detail on they are sculpted in fine detail. The schematic grows on every side to hold them." },
+        { type: "select", key: "grandFeature", id: "grandFeatureF", label: "Giga structure", options: [["off", "Off"], ["star", "Captive star"], ["rings", "Accelerator rings"]], help: "The one huge piece of a base, to be seen from far away. For now the designs are for the Factory layout. Captive star: a glowing ball in a cage of rings, held over the hall by four jointed lattice arms (curved on a small base), with a beam down through the roof into a collector. Accelerator rings: three giant rings of magnets in the ground with the building running through them, joined by beam pipes. With Fine detail on they are sculpted in fine detail. The schematic grows on every side to hold them." },
         { type: "select", key: "tunnels", id: "tunnelsF", label: "Glazed tunnels", options: [["off", "Off"], ["theme", "To suit the theme"], ["shell", "White beams and struts"], ["arcade", "Arches"], ["tube", "Round tube"]], help: "The glass hallways between pavilions, or the corridors that cross the courtyards of a Ring or a Cross, as rounded tunnels of clear glass with ribs and lines of light, and a round bay in the middle of the longer ones. Needs the Ring or Cross layout, or Pavilions with its glass skybridges on." },
         { type: "select", key: "tunnelStreets", id: "tunnelStreetsF", label: "Tunnels in place of streets", options: [["off", "Off"], ["theme", "To suit the theme"], ["shell", "White beams and struts"], ["arcade", "Arches"], ["tube", "Round tube"]], help: "A glazed tunnel runs down the main street, and others lead from it to every front door, with round bays where there is room, so you can walk between all the buildings under cover. The roads become lawn. For the Cityscape, Village, Town square, Suburb, Warehouse and Industrial layouts." }
       ] },
