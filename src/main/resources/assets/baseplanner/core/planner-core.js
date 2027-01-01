@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.38.0 core (d5f2cd3174a7). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.38.0 core (c306f4d21341). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -18654,6 +18654,17 @@ var PlannerCore = (() => {
     const v0 = -2 - (FC.d + 1 >> 1) + (FC.d % 2 ? 0 : 1), side3 = sides ? sides : FC.mirrored ? [0, 1] : [boiler2 ? boiler2[2] : 1];
     return { D, look: look2.chimney, high: Math.max(14, rise + 8) + (D >> 1), at: side3.flatMap((q) => us.map((u) => [u, q ? FC.wide - 1 - v0 : v0])), short: n < per };
   }
+  function slopeOver(roof, u, v) {
+    for (const { along: along2, a, b: b2, t0, s, flip: flip2 } of roof.units) {
+      const q = along2 ? u : v, p = along2 ? v : u, t = flip2 ? t0 - p : p - t0, c = q >= a && q <= b2 && s.at[t];
+      if (!c || !c.run) continue;
+      return { y: c.y, h: (du, dv) => {
+        const f = along2 ? dv : flip2 ? 1 - du : du;
+        return c.y + (c.j + (c.side > 0 ? f : 1 - f)) / c.run;
+      } };
+    }
+    return null;
+  }
   function layHallRoof(b2, FC, roof, trusses) {
     const frames = new Set(FC.frames), mid2 = (FC.wide - 1) / 2;
     for (const { along: along2, a, b: e, t0, s, flip: flip2 } of roof.units) {
@@ -19485,7 +19496,7 @@ var PlannerCore = (() => {
     return (x, y, z) => hypot35(x, y - C, z) < 14 * k || y < (st2.up + 2.4 * st2.k) * 16 + 8 || claw(x, y, z);
   }
   var dressNear = (st2, base, o) => {
-    const claw = clawNear(st2, o), R22 = (max39(3, floor37(4.5 * st2.k + 0.5)) + 1) * 16, top = (st2.cy - 7.8 * st2.k) * 16;
+    const claw = clawNear(st2, o), R22 = (max39(3, floor37(4.5 * st2.k + 0.5)) + 1.3) * 16, top = (st2.cy - 7.8 * st2.k) * 16;
     return (x, y, z) => claw(x, y, z) || abs39(y - st2.cy * 16 - 8) < 1.3 * 16 * st2.k + 8 && abs39(hypot35(x, z) - 16.1 * 16 * st2.k) < 1.7 * 16 * st2.k + 8 || hypot35(x, y - st2.cy * 16 - 8, z) < (abs39(y - st2.cy * 16 - 8) < 8.6 * 16 * st2.k ? 10.3 : 8.6) * 16 * st2.k + 8 || y < top && hypot35(x, z) < (y < (base + 4 * st2.k) * 16 ? R22 : 56);
   };
   var grown2 = (has, d) => (x, y, z) => [[0, 0, 0], [d, 0, 0], [-d, 0, 0], [0, d, 0], [0, -d, 0], [0, 0, d], [0, 0, -d], [0, d * 0.7, d * 0.7], [0, d * 0.7, -d * 0.7], [0, -d * 0.7, d * 0.7], [0, -d * 0.7, -d * 0.7]].some(([a, b2, c]) => has(x + a, y + b2, z + c));
@@ -19692,6 +19703,21 @@ var PlannerCore = (() => {
       }), "whitelight", 3);
     })
   ];
+  var housingParts = (h, R6, ground = () => 0) => {
+    const n = R6 > 100 ? 16 : 8, Rw = R6 - 9, hoops = max39(1, round8((h - 40) / 44)), gapY = (h - 34) / hoops;
+    return [{ lo: [-R6 - 24, 0, -R6 - 24], hi: [R6 + 24, h, R6 + 24], at: (x, y, z) => {
+      const q = hypot35(x, z), g2 = ground(x, z);
+      if (y < g2) return "body";
+      if (q > R6 || q < Rw - 7) return null;
+      const f = abs39(wrap(atan228(z, x) / (2 * PI28) * n) - 0.5) * 2, d = f * PI28 * q / n, end = min37(y, h - y), spread3 = max39(0, 1 - end / 22) ** 2;
+      if (y < g2 + 6 || end < 7) return q > R6 - 3 && f < 0.5 && y > g2 + 2 ? "gold" : "dark";
+      if (d < 5 + 3 * spread3) return q < R6 - 5 + 4 * spread3 ? d < 1.6 && q > R6 - 7 && end > 20 ? "accent" : "dark" : null;
+      if (end < 12 || y < g2 + 10) return q < Rw + 2 ? "copper" : null;
+      const m = (y - 17) / gapY, hoop2 = abs39(m - Math.round(m)) * gapY < 3.2;
+      if (hoop2) return q > Rw - 5 && q < Rw + 2 ? "copper" : null;
+      return d < 10 && q < Rw && q > Rw - 5 ? "body" : null;
+    } }];
+  };
   var collectorParts = (y0, y1, up, r, plain2 = false) => plain2 ? [
     lathe2(0, 0, [[y0, 17], [up, 17]], "glow"),
     ...[1, -1].map((s) => bar([s * (r - 8), y1, 0], [s * (r - 8), up, 0], 8, "dark")),
@@ -19863,7 +19889,7 @@ var PlannerCore = (() => {
   }
   var art = (b2, key3, make, opt) => b2.fine ? bigGrid(key3, () => make(false), opt) : bigBlocks(key3, () => make(true), opt);
   var middle = (m) => [floor38(m + 0.5), m % 1 ? 0 : 8];
-  function layStar(b2, FC, st2, { rise, floorY, single, hung: hung2, base }) {
+  function layStar(b2, FC, st2, { rise, roof, floorY, single, hung: hung2, base }) {
     const { u: U, r, k, cy, half: half3, up } = st2, small6 = b2.fine && k <= 1.72, foot = st2.bent && !b2.fine ? [st2.legs, st2.foot[1]] : st2.foot, mid2 = (FC.wide - 1) / 2, vs = (R6) => {
       const a = [];
       for (let v = ceil7(mid2 - R6); v <= mid2 + R6; v++) a.push(v);
@@ -19883,14 +19909,37 @@ var PlannerCore = (() => {
     for (const [u, v, lamp2] of solid) if (!b2.at(u, v, up)) for (let q = up - 1; q > -12 && !b2.at(u, v, q); q--) b2.put(u, v, q, up > 2 && q === up - 1 ? "accent" : b2.lamps && lamp2 && up > 2 && (q === up - 2 || q === up - 7) ? "light" : "base");
     if (!FC.court) {
       for (let u = -R22; u <= R22; u++) for (const v of vs(R22)) if (hypot36(u, v - mid2) <= R22 + 0.3) {
-        for (let y = 0; y <= rise; y++) if (y >= rise - 1 && hypot36(u, v - mid2) > R22 - 1 || y === 0 && !rise) b2.put(U + u, v, y, y === 0 ? "roof" : "base");
+        if (!rise) b2.put(U + u, v, 0, "roof");
+      }
+      if (rise) {
+        const R6 = R22 + 0.5, cells = /* @__PURE__ */ new Map(), rim2 = [];
+        for (let u = floor38(U - R6); u <= ceil7(U + R6); u++) for (let v = floor38(mid2 - R6); v <= ceil7(mid2 + R6); v++) {
+          let y = rise;
+          while (y > 0 && !b2.at(u, v, y)) y--;
+          const on = hypot36(max40(0, abs40(u - U) - 0.5), max40(0, abs40(v - mid2) - 0.5)) < R6 && hypot36(abs40(u - U) + 0.5, abs40(v - mid2) + 0.5) > R6 - 1.1, s = on && b2.ac && roof ? slopeOver(roof, u, v) : null, shared = s && s.y === y ? s : null;
+          cells.set(u + "," + v, { y, shared });
+          if (on) rim2.push([u, v, y, shared]);
+        }
+        if (b2.fine) {
+          const id = rim2.filter((q) => q[3]).map(([u, v, y, s]) => [u - iu, v - iv, y, s.h(0, 0).toFixed(2), s.h(1, 1).toFixed(2)]).join(), ground = (x, z) => {
+            const a = (x + ou) / 16, c = (z + ov) / 16, i = floor38(a), k2 = floor38(c), q = cells.get(iu + i + "," + (iv + k2));
+            return !q ? 0 : q.shared ? max40(16 * q.shared.h(a - i, c - k2) - 16, 16 * q.y - 14) : 16 * q.y;
+          };
+          b2.sculpt("Star housing", art(b2, `housing|${rise}|${R22}|${ou}|${ov}|${id}|${[...cells.values()].map((q) => q.y)}`, () => housingParts(16 * rise, 16 * R22 + 8, ground), { o: [ou, 0, ov] }), [iu, 1, iv], (u, v, y) => {
+            const q = cells.get(u + "," + v);
+            return !!q && (y > q.y || y === q.y && !!q.shared);
+          });
+        } else for (const [u, v, y] of rim2) {
+          if (y) b2.put(u, v, y, "roof");
+          if (hypot36(u - U, v - mid2) <= R22 + 0.3) for (let q = y + 1; q <= rise; q++) b2.put(u, v, q, q === rise || min38(abs40(u - U), abs40(v - mid2)) >= R22 * 0.3 ? "base" : "glass");
+        }
       }
       const bot = r && -2 - low >= 1 ? -1 : FC.shut ? 0 : -1;
       if (b2.fine) {
         const X = ou ? 24 : 32, Z = ov ? 24 : 32, spot2 = (u, v) => abs40(u - U) * 16 < X && abs40(v - mid2) * 16 < Z, cells = [];
         for (let u = floor38(U) - 2; u <= U + 2; u++) for (let v = floor38(mid2) - 2; v <= mid2 + 2; v++) if (spot2(u, v)) cells.push([u, v]);
         const shut = [];
-        for (let y = max40(0, bot); y <= rise; y++) if (y === rise || cells.some(([u, v]) => b2.at(u, v, y))) shut.push(y);
+        for (let y = max40(0, bot); y <= rise; y++) if (!rise || cells.some(([u, v]) => b2.at(u, v, y))) shut.push(y);
         b2.sculpt("Star collector", art(b2, `shaft|${bot}|${rise}|${low}|${shut}|${X}|${Z}`, () => shaftParts(16 * (rise + 1 - bot), 16 * (bot - low), shut.map((y) => [16 * (y - bot), 16 * (y - bot + 1)]), X, Z), { o: [ou, 0, ov], twin: "z" }), [iu, bot, iv], (u, v, y) => spot2(u, v) && (shut.includes(y) || !b2.at(u, v, y)));
       } else for (let y = bot; y <= rise; y++) for (let u = ceil7(-1.2); u <= 1; u++) for (const v of vs(1)) if (beam2(u, v)) b2.put(U + u, v, y, "glow");
       if (r && low < -1) {
@@ -23894,7 +23943,7 @@ var PlannerCore = (() => {
       add2(x, y, z, "grand", n.what, `art|${n.what}|${c.key}|${n.swap}|${lit}`, (m) => {
         at7.half = n.half;
         return paintedPlain(m, lit, at7, () => true, SHINING);
-      }, { air: true, mat: palette2.wall, ink: dark, tints: [accentOf(), accentOf()], line: lineOf(), outside: n.what !== "Star collector" });
+      }, { air: true, mat: n.what === "Star housing" && (palette2.spire || palette2.slope) || palette2.wall, ink: dark, tints: [accentOf(), accentOf()], line: lineOf(), outside: n.what !== "Star collector" });
     }
     for (const n of of("catwalk")) if (still2(n)) put("rails", "Catwalk", n.x, n.y, n.z, `catwalk|${n.open}|${n.d}|${n.lamp}|${n.foot}`, n.d == null ? (x, y, z) => deckTile(n.open, n.lamp, n.foot, x, y, z) : (x, y, z) => stepTile(n.d, n.open, x, y, z), pick3(palette2.pillar, palette2.frame) || D.gray, pick3(palette2.frame, palette2.pillar) || D.black, null, { any: true });
     for (const n of of("catrail")) if (still2(n)) {
@@ -32847,7 +32896,7 @@ var PlannerCore = (() => {
         if (HR.kind === "flat") hung2 = hangTrusses(b2, FC, HL.trusses, y0 - 1 - F4 - 1);
         else layHallRoof(b2, FC, HR, HL.trusses);
       });
-      if (starM) within(FO.top, () => layStar(hallKit(yT), FC, starM, { rise: HR.rise, floorY, single, hung: hung2, base: FC.court && !lays.monuments?.length && !yardIs && cfg.courtyard !== "glass" ? F4 + 1 - yT : null }));
+      if (starM) within(FO.top, () => layStar(hallKit(yT), FC, starM, { rise: HR.rise, roof: HR, floorY, single, hung: hung2, base: FC.court && !lays.monuments?.length && !yardIs && cfg.courtyard !== "glass" ? F4 + 1 - yT : null }));
       const cranes = +cfg.hallCrane || 0;
       let noCrane = 0;
       if (cranes) eachHall(() => {
