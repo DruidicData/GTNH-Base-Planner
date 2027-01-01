@@ -1,4 +1,4 @@
-// GTNH Base Planner 1.38.0 core (52bea3b721b6). MIT licence. Built from docs/js by tools/core-bundle.
+// GTNH Base Planner 1.38.0 core (71fc92c16135). MIT licence. Built from docs/js by tools/core-bundle.
 var PlannerCore = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -3789,7 +3789,7 @@ var PlannerCore = (() => {
       const i = x + z * p.W;
       if (p.occ[i]) return false;
       const wall2 = x >= r.x0 - 1 && x <= r.x1 + 1 && z >= r.z0 - 1 && z <= r.z1 + 1;
-      if (wall2 && p.ground[i] && p.ground[i] !== G.GREEN && p.ground[i] !== G.YARD) return false;
+      if (wall2 && p.ground[i] && p.ground[i] !== G.GREEN && p.ground[i] !== G.YARD && p.ground[i] !== G.WORKS) return false;
     }
     return true;
   }
@@ -3986,7 +3986,7 @@ var PlannerCore = (() => {
         put(...at7(u0, r - yd - 1 - d, u1, r - yd - 2), toRoad, names, { parts: 1, doorWidth: door });
       };
       const tanks = (u0, u1) => {
-        paint(p, rect(...at7(u0 - 1, 0, u1 + 1, r - 1)), G.YARD);
+        paint(p, rect(...at7(u0 - 1, 0, u1 + 1, r - 1)), G.WORKS);
         const w = Math.min(u1 - u0 + 1, 13), d = clamp2(Math.round(r * 0.3), 7, 11);
         if (r - d - 4 >= 8) put(...at7(u0, r - 3 - d, u0 + w - 1, r - 4), toRoad, [one ? "Power House" : "Pump House"], { parts: 1 });
       };
@@ -21455,8 +21455,9 @@ var PlannerCore = (() => {
     }
     return got;
   }
+  var sitesOf = (S) => ({ district: !!STYLES[S.style]?.district, deep: S.yardPieces === "cooling" ? 19 : void 0, most: S.style === "campus" ? 8 : void 0 });
   function yardSites({ W: W2, L, ground, district: district2, axes: axes3, clear, deep = STRIP, most = district2 ? 3 : 2 }) {
-    const code = district2 ? GROUND.YARD : GROUND.WORKS, used = new Uint8Array(W2 * L), out = [];
+    const code = district2 && !ground.includes(GROUND.WORKS) ? GROUND.YARD : GROUND.WORKS, used = new Uint8Array(W2 * L), out = [];
     const ok = (x, z) => ground[x + W2 * z] === code && !used[x + W2 * z] && clear(x, z);
     const images = (r) => {
       const all2 = [r];
@@ -21812,6 +21813,17 @@ var PlannerCore = (() => {
       a = -1;
     }
     for (const m of tall) for (let z = m.z - 2; z <= m.z + m.n + 1; z++) for (let x = m.x - 2; x <= m.x + m.n + 1; x++) if (inb(x, z)) zone[at7(x, z)] = 0;
+    const maps = axes3.length > 1 ? [(x, z) => [W2 - 1 - x, z], (x, z) => [x, L - 1 - z], (x, z) => [W2 - 1 - x, L - 1 - z]] : axes3.map((a) => a === "x" ? (x, z) => [W2 - 1 - x, z] : (x, z) => [x, L - 1 - z]);
+    if (yardOn(S) && STYLES[S.style]?.district && lays[0].ground) {
+      const doors2 = new Set(lays[0].entrances.concat(lays[0].sideDoors || []).flatMap((e) => e.cells.map(([x, z]) => at7(x, z)))), near2 = (x, z) => {
+        for (let d = -3; d <= 3; d++) for (let e = -3; e <= 3; e++) if (inb(x + d, z + e) && doors2.has(at7(x + d, z + e))) return true;
+        return false;
+      };
+      for (const q of yardSites({ W: W2, L, ground: lays[0].ground, axes: symAxes(S, W2, L) || [], clear: (x, z) => bare(x, z) && !near2(x, z), ...sitesOf(S) })) for (const f of [(x, z) => [x, z], ...maps]) for (let z = q.z0 - 1; z <= q.z0 + q.l; z++) for (let x = q.x0 - 1; x <= q.x0 + q.w; x++) {
+        const [a, b2] = f(x, z);
+        if (inb(a, b2)) zone[at7(a, b2)] = 0;
+      }
+    }
     const way = (k, x, z, dx, dz) => {
       const lay = lays[k], T = (a, b2) => inb(a, b2) ? lay.type[at7(a, b2)] : OUT;
       if (!inb(x, z) || !zone[at7(x - dx, z - dz)] && inb(x - dx, z - dz)) return false;
@@ -21821,7 +21833,6 @@ var PlannerCore = (() => {
       for (let e = -1; e <= 1; e++) for (let q = 1; q <= 3; q++) if (room2(x + q * dx + e * dz, z + q * dz + e * dx) !== A2) return false;
       return true;
     };
-    const maps = axes3.length > 1 ? [(x, z) => [W2 - 1 - x, z], (x, z) => [x, L - 1 - z], (x, z) => [W2 - 1 - x, L - 1 - z]] : axes3.map((a) => a === "x" ? (x, z) => [W2 - 1 - x, z] : (x, z) => [x, L - 1 - z]);
     const seen = new Uint8Array(W2 * L), yards = [], nets = [];
     for (let i = 0; i < W2 * L; i++) if (zone[i] && !seen[i]) {
       const list = [i], box4 = { x0: W2, z0: L, x1: 0, z1: 0 };
@@ -33931,14 +33942,15 @@ var PlannerCore = (() => {
     function yardWorks() {
       const axes3 = symAxes(cfg, W2, L) || [], g2 = lay.ground, courts = (lays.monuments || []).filter((m) => m.kind !== "hall");
       const door = new Set(lay.entrances.concat(lay.sideDoors || []).flatMap((e) => e.cells.map(([x, z]) => at7(x, z))));
+      const under2 = new Set(catwalkAt.cells.flatMap((c) => [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b2) => at7(c.x + a, c.z + b2)))));
       const clear = (x, z) => {
-        if (vox[idx(x, F4, z)] || vox[idx(x, F4 + 1, z)] || lays.some((l) => l.type[at7(x, z)] !== OUT) || courts.some((m) => x >= m.x - m.court - 1 && z >= m.z - m.court - 1 && x <= m.x + m.n + m.court && z <= m.z + m.n + m.court)) return false;
+        if (under2.has(at7(x, z)) || vox[idx(x, F4, z)] || vox[idx(x, F4 + 1, z)] || lays.some((l) => l.type[at7(x, z)] !== OUT) || courts.some((m) => x >= m.x - m.court - 1 && z >= m.z - m.court - 1 && x <= m.x + m.n + m.court && z <= m.z + m.n + m.court)) return false;
         for (let d = -3; d <= 3; d++) for (let e = -3; e <= 3; e++) if (inb(x + d, z + e) && door.has(at7(x + d, z + e))) return false;
         return true;
       };
       const kind = YARD_PIECES.includes(cfg.yardPieces) ? cfg.yardPieces : "tanks";
       let n = 0;
-      for (const r of g2 ? yardSites({ W: W2, L, ground: g2, district: !!STYLES[cfg.style]?.district, axes: axes3, clear, deep: kind === "cooling" ? 19 : void 0, most: cfg.style === "campus" ? 8 : void 0 }) : []) {
+      for (const r of g2 ? yardSites({ W: W2, L, ground: g2, axes: axes3, clear, ...sitesOf(cfg) }) : []) {
         const along2 = r.w >= r.l, own = { x: axes3.includes("x") && 2 * r.x0 + r.w === W2, z: axes3.includes("z") && 2 * r.z0 + r.l === L }, folds2 = [[false, false], ...axes3.includes("x") && !own.x ? [[true, false]] : [], ...axes3.includes("z") && !own.z ? [[false, true]] : [], ...axes3.length > 1 && !own.x && !own.z ? [[true, true]] : []];
         const put3 = (fx, fz) => (u, v) => {
           const x = r.x0 + (along2 ? u : v), z = r.z0 + (along2 ? v : u);
